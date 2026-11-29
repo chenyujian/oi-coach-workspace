@@ -3,14 +3,14 @@
   "title": "八级冲刺 · 793 空间跳跃",
   "mode": "coach",
   "subMode": "gesp8-coach",
-  "model": "gemini-4-neon-high",
+  "model": "gemini-4-hydrogen-medium",
   "conversationId": "d0f693c5-2840-4b64-a2ef-12378ac4db28",
   "previewQuery": "793",
   "activeProbKey": "793",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
   "createdAt": "2026-11-29T13:21:55.147Z",
-  "updatedAt": "2026-11-29T13:58:18.506Z",
+  "updatedAt": "2026-11-29T13:59:59.808Z",
   "messages": [
     {
       "role": "user",
@@ -239,6 +239,30 @@
       "model": "gemini-4-neon-high",
       "duration": 29.6,
       "ts": "2026-11-29T13:58:18.506Z"
+    },
+    {
+      "role": "user",
+      "text": "那这第二点是怎么回事啊？",
+      "ts": "2026-11-29T13:59:29.990Z"
+    },
+    {
+      "role": "assistant",
+      "text": "你代码里写的是 `g = max(g, i)`，这比的是**输入编号 `i` 谁更大**，而不是**高度 `h[i]` 谁更高**！\n万一第 2 块挡板高度 `6`、第 3 块挡板高度 `2`，它们都在你正下方，`max(g, i)` 会因为 `3 > 2` 错选成更矮的第 3 块（相当于直接穿过了第 2 块！）。\n所以要改成比高度：`if (h[i] > h[g]) g = i;`（全局 `h[0] = 0`，而所有挡板 `h[i] ≥ 1`，第一块接住的挡板一定会把 `g` 从 `0` 换掉）。",
+      "model": "gemini-4-hydrogen-medium",
+      "duration": 6.9,
+      "ts": "2026-11-29T13:59:29.990Z"
+    },
+    {
+      "role": "user",
+      "text": "但是我外面那个if判断已经有了呀。",
+      "ts": "2026-11-29T13:59:59.808Z"
+    },
+    {
+      "role": "assistant",
+      "text": "外面的 `if` 只保证了“比当前 `p` 矮”（`h[i] < h[p]`），但 `p` 下面可能有**好几块**都比 `p` 矮且能接住你的挡板！\n比如 2 号高度 `6`、3 号高度 `2`，它们俩都能通过外面的 `if`；你写 `g = max(g, i)` 会因为编号 `3 > 2` 错选成更矮的 3 号，相当于直接穿过了 2 号！\n所以进到 `if` 里面后，必须比**高度**谁更高：`if (h[i] > h[g]) g = i;`。",
+      "model": "gemini-4-hydrogen-medium",
+      "duration": 6,
+      "ts": "2026-11-29T13:59:59.808Z"
     }
   ]
 }
