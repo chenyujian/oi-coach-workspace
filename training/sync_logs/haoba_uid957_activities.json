@@ -8,8 +8,8 @@
     "beginAt": "2026-11-22T16:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-11-28T13:25:09.590Z",
-    "progress": 33,
-    "dateSort": "2026-11-28T14:03:31.550Z",
+    "progress": 50,
+    "dateSort": "2026-11-29T12:26:31.776Z",
     "problems": [
       {
         "pid": "5328",
@@ -37,10 +37,14 @@
         "pid": "5330",
         "title": "热水器供水",
         "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "submissions": 3,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "WA",
+          "AC"
+        ]
       },
       {
         "pid": "5331",
