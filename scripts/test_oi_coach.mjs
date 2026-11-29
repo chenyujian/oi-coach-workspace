@@ -280,12 +280,20 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
 })
 
 await test('GET /api/doc reads allowed docs (POSIX + Windows backslash) & blocks traversal', async () => {
-  // Allowed POSIX
+  // Allowed POSIX (including continuous thinking profile)
   {
     const { res, out, json } = makeRes()
     await routes.get('/dsh-oi-coach/api/doc')(makeReq('GET', '/dsh-oi-coach/api/doc?path=profile/habits_and_bugs.md'), res)
     assert.equal(out.status, 200)
     assert.ok(json().content.length > 50)
+  }
+  {
+    const { res, out, json } = makeRes()
+    await routes.get('/dsh-oi-coach/api/doc')(makeReq('GET', '/dsh-oi-coach/api/doc?path=profile/thinking_profile.md'), res)
+    assert.equal(out.status, 200)
+    const tp = json().content
+    assert.ok(tp.includes('T-01') && tp.includes('T-02'), 'thinking_profile.md must expose T-01/T-02')
+    assert.ok(!/反着跳倍数|固定行号发分表|2n\s*端点/.test(tp), 'thinking_profile.md must not spoil un-AC #790 or closed-book #793 retest')
   }
   // Allowed Windows backslash
   {
@@ -1677,10 +1685,27 @@ if (process.platform !== 'win32') {
     const prevAgyBin = process.env.AGY_BIN
     try {
       const fakeBin = path.join(tmpDir, 'fake_agy.mjs')
+      const capturedPromptFile = path.join(tmpDir, 'captured_prompt_turn1.txt')
+      await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+      await fs.writeFile(
+        path.join(tmpDir, 'profile', 'thinking_profile.md'),
+        [
+          '# 持续思维画像',
+          '## 一、 当前重点训练思维弱点',
+          '- **T-99** `🔴 暴露期` · **测试活跃思维弱点注入**',
+          '  - **教练专项动作**：先画小图再立量',
+          '- **T-98** `🟢 已闭环` · **已掌握旧弱点不应再注入**',
+          '  - **教练专项动作**：已掌握无需提醒',
+          '## 二、 待闭卷复测检验清单',
+          '- [ ] `oilibaitian #793 空间跳跃`（待独立闭卷复测）',
+        ].join('\n'),
+        'utf8',
+      )
       await fs.writeFile(
         fakeBin,
         [
           `#!${process.execPath}`,
+          `import fs from 'node:fs'`,
           `import readline from 'node:readline'`,
           `const args = process.argv.slice(2)`,
           `const mIdx = args.indexOf('--model')`,
@@ -1693,6 +1718,7 @@ if (process.platform !== 'win32') {
           `rl.on('line', (line) => {`,
           `  if (!line.trim()) return`,
           `  turns += 1`,
+          `  if (turns === 1 && !fs.existsSync(${JSON.stringify(capturedPromptFile)})) { fs.writeFileSync(${JSON.stringify(capturedPromptFile)}, line, 'utf8') }`,
           `  const raw1 = Buffer.from(JSON.stringify({ event: 'step_update', step_update: { conversation_id: convId, step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: '收到！' } }) + '\\n', 'utf8')`,
           `  const chIdx = raw1.indexOf(Buffer.from('收', 'utf8'))`,
           `  process.stdout.write(raw1.subarray(0, chIdx + 1))`,
@@ -1739,6 +1765,10 @@ if (process.platform !== 'win32') {
       const cid = j1().chatId
       assert.ok(cid, 'Expected chatId on Turn 1')
       assert.equal(j1().model, 'gemini-4-hydrogen-medium', 'Default auto model for normal turn should be gemini-4-hydrogen-medium')
+      const capturedPrompt = await fs.readFile(capturedPromptFile, 'utf8')
+      assert.ok(capturedPrompt.includes('T-99') && capturedPrompt.includes('测试活跃思维弱点注入'), 'Active 🔴 thinking_profile item must be dynamically injected into Turn-1 coach prompt')
+      assert.ok(!capturedPrompt.includes('T-98') && !capturedPrompt.includes('已掌握旧弱点不应再注入'), 'Closed 🟢 thinking_profile item must NOT bloat coach prompt')
+      assert.ok(capturedPrompt.includes('793 空间跳跃'), 'Pending closed-book retest item must be injected into coach prompt')
 
       // Turn 2: real problem statement + stream=true -> verify NDJSON meta + delta + done & title upgrade!
       const { res: r2, out: o2, text: t2 } = makeRes()

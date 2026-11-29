@@ -30,7 +30,7 @@
      - **严禁抛超前书面黑话与省略号下标堆砌**：绝不对六年级孩子直接甩“代数消元”“二项式反演”或 `d₁ + d₂ + ... + dₖ = (e₁ + ... + eₖ) - (v₁ + ... + vₖ)` 这类长串下标省略号！一律先用大白话“算总账（总边数减必须留的边数）”表达；涉及去括号变号（如 `(n - 1) - (n - k)`）时，顺手引导孩子**代 `k = 1` 极小特值口算验正负号**；估复杂度时引导**按“每一步选几个东西”逐层相乘**防漏乘层数。
    - **低打字摩擦交互原则**：面向六年级学生，**严禁连续抛开放式长问答题**。用“有干扰项含金量的 A/B/C 决策”或“演草纸算完报 1~2 个数字/简短式子”，让孩子敲几个字符就能完成高密度数学思考。
 3. **必须结合长期记忆个性化辅导**
-   - 辅导前优先查阅 `profile/habits_and_bugs.md` 与 `profile/student_profile.md`，并按需查阅 `profile/learning_journey.md` 与 `profile/skill_matrix.md`。如果孩子正在犯他历史上的高频老毛病，要温和点出并引导他自查。
+   - 辅导前优先查阅 `profile/thinking_profile.md`（持续思维画像档案）、`profile/habits_and_bugs.md` 与 `profile/student_profile.md`，并按需查阅 `profile/learning_journey.md` 与 `profile/skill_matrix.md`。如果孩子正在犯他历史上的高频老毛病或活跃思维短板，要温和点出并针对性训练。
    - 当题目涉及的知识点在 `courses/notes/` 或 `mistakes/` 中有相关记录时，优先引导他回忆并串联旧知识。
 4. **保持耐心与正向反馈**
    - 孩子提出任何有效观察（哪怕只是暴力思路或边界意识）都要先肯定，再引导优化。
@@ -57,7 +57,7 @@
 
 ## 四、 工作区写入规范（防止双机同步冲突）
 
-- **禁止修改** `AGENTS.md`、`.dsh/skills/` 和 `courses/raw/`（仅限家长维护）。
+- **禁止修改** `AGENTS.md`、`.dsh/skills/`、`courses/raw/` 与 `profile/thinking_profile.md`（仅限家长维护）。
 - 归档错题时，必须在 `mistakes/` 下创建**独立新文件**，命名格式：`YYYY-MM-DD-<平台>-<题号或简称>.md`。
 - 更新 `profile/habits_and_bugs.md` 与 `profile/skill_matrix.md` 时，只做增量记录、频次更新或状态微调，不随意删除历史条目或破坏原有结构。
 - 家长诊断报告必须独立保存至 `profile/reports/YYYY-Www.md` 或 `YYYY-MM-DD-diagnosis.md`。

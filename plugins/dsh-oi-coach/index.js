@@ -3337,16 +3337,72 @@ export function apply(ctx, config) {
     }
   }
 
+  async function loadActiveThinkingProfileSummary() {
+    try {
+      const raw = await fs.readFile(path.join(workspace, 'profile', 'thinking_profile.md'), 'utf8')
+      const lines = raw.split(/\r?\n/)
+      const activeItems = []
+      const retestItems = []
+      let currentActive = null
+      let inRetestSection = false
+
+      for (const line of lines) {
+        const trimmed = line.trim()
+        if (/^##\s+/.test(trimmed)) {
+          currentActive = null
+          inRetestSection = /^##\s+(?:二、|.*(?:复测|重测))/.test(trimmed)
+          continue
+        }
+        if (!inRetestSection) {
+          const mItem = /^-\s+\*\*(T-\d+)\*\*\s+`([^`]+)`\s*·\s*\*\*(.+?)\*\*/.exec(trimmed)
+          if (mItem) {
+            const [, code, statusTag, title] = mItem
+            if (/🔴|🟡/.test(statusTag) && !/🟢/.test(statusTag)) {
+              currentActive = { code, statusTag, title, action: '' }
+              activeItems.push(currentActive)
+            } else {
+              currentActive = null
+            }
+            continue
+          }
+          if (currentActive && /^-\s+\*\*教练专项动作\*\*[：:]/.test(trimmed)) {
+            currentActive.action = trimmed.replace(/^-\s+\*\*教练专项动作\*\*[：:]\s*/, '').replace(/\*\*/g, '')
+          }
+        } else if (/^-\s+\[\s\]\s+/.test(trimmed)) {
+          retestItems.push(trimmed.replace(/^-\s+\[\s\]\s+/, '').replace(/`/g, '').slice(0, 68))
+        }
+      }
+
+      const parts = []
+      if (activeItems.length > 0) {
+        const formatted = activeItems
+          .slice(0, 6)
+          .map((it) => `${it.code}(${it.statusTag}) ${it.title}${it.action ? `→${it.action.slice(0, 88)}` : ''}`)
+          .join('；')
+        parts.push(`当前重点追踪思维弱点（来自 profile/thinking_profile.md）：${formatted}`)
+      }
+      if (retestItems.length > 0) {
+        parts.push(`待闭卷复测题（遇到请严防“伪懂”，务必独立重推）：${retestItems.slice(0, 4).join('；')}`)
+      }
+      const joined = parts.join('\n')
+      return joined.length > 1050 ? joined.slice(0, 1047) + '…' : joined
+    } catch {
+      return ''
+    }
+  }
+
   async function buildDynamicStudentSummary() {
+    const thinkingSummary = await loadActiveThinkingProfileSummary()
+    const tail = thinkingSummary ? `\n${thinkingSummary}` : '；高频老毛病：WA 后盲改连交、动笔前不估复杂度。'
     try {
       const ov = await loadOverviewData(false)
       const totalSubs = ov?.totals?.submissions ?? '?'
       const uniqueAc = ov?.totals?.uniqueAc ?? '?'
       const atc = (ov?.platforms || []).find((p) => p.id === 'atcoder')
       const atcDetail = atc?.solved ? `，AtCoder ${atc.solved} AC` : ''
-      return `六年级（2015年生；算法与代码能力已达 GESP 7~8 级，但校内数学底座仍在六年级，对满屏纯字母推导容易符号超载；请先从 N=3~4 具体小数字破冰再扶着翻译成字母，不直接甩抽象公式），四平台 ${totalSubs} 交 / ${uniqueAc} 独立 AC${atcDetail}；高频老毛病：WA 后盲改连交、动笔前不估复杂度。`
+      return `六年级（2015年生；算法与代码能力已达 GESP 7~8 级，但校内数学底座仍在六年级，对满屏纯字母推导容易符号超载；请先从 N=3~4 具体小数字破冰再扶着翻译成字母，不直接甩抽象公式），四平台 ${totalSubs} 交 / ${uniqueAc} 独立 AC${atcDetail}${tail}`
     } catch {
-      return '六年级（2015年生；算法与代码能力已达 7~8 级，但校内数学底座仍在六年级，请先从具体小数字破冰再扶着翻译成字母）；高频老毛病：WA 后盲改连交、动笔前不估复杂度。'
+      return `六年级（2015年生；算法与代码能力已达 7~8 级，但校内数学底座仍在六年级，请先从具体小数字破冰再扶着翻译成字母）${tail}`
     }
   }
 
