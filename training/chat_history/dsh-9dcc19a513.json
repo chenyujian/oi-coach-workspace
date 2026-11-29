@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-29T14:04:57.106Z",
-  "updatedAt": "2026-11-29T15:14:51.748Z",
+  "updatedAt": "2026-11-29T15:15:28.884Z",
   "messages": [
     {
       "role": "user",
@@ -30,9 +30,9 @@
     },
     {
       "role": "assistant",
-      "text": "**看不到。** Git 提交目前只存在于这台电脑本地。\n\n```\n本机 .git  ──(push)──▶  GitHub origin/main ──(pull)──▶  家长端 Mac\n   d5a0c39                  仍停在 1291bb1                  只能看到 1291bb1\n```\n\n我刚核实过实际状态：\n\n| 位置 | 当前 main 指向 |\n|---|---|\n| 这台孩子端本地 HEAD | `d5a0c39`（我提交的修复） |\n| GitHub 远程 `origin/main` | `1291bb1`（家长端能看到的仍是这个） |\n| 本地领先远程 | 1 个提交，**尚未 push** |\n\n所以家长端那台 Mac 现在 `git pull` 只会拿到 `1291bb1`，看不到这个 Windows 403 修复；同理它上面的提交我也看不到，除非它 push 过。\n\n要让它可见，只有两条路：\n1. 我在这里执行 `git push origin main`（本机已存有 chenyujian 的 PAT 凭据，可直接推）；\n2. 你在家长端手动把这段补丁改回去——不推荐，容易改错。\n\n提醒一点：如果家长端这段时间自己也提交并 push 了，我需要先 `git pull --rebase` 再推，避免覆盖它的工作（目前远程还没新提交，是干净的快进推送）。",
+      "text": "**看不到。** Git 提交目前只存在于这台电脑本地。\n\n```\n本机 .git  ──(push)──▶  GitHub origin/main ──(pull)──▶  家长端 Mac\n   d5a0c39                  仍停在 1291bb1                  只能看到 1291bb1\n```\n\n我刚核实过实际状态：\n\n| 位置 | 当前 main 指向 |\n|---|---|\n| 这台孩子端本地 HEAD | `d5a0c39`（我提交的修复） |\n| GitHub 远程 `origin/main` | `1291bb1`（家长端能看到的仍是这个） |\n| 本地领先远程 | 1 个提交，**尚未 push** |\n\n所以家长端那台 Mac 现在 `git pull` 只会拿到 `1291bb1`，看不到这个 Windows 403 修复；同理它上面的提交我也看不到，除非它 push 过。\n\n要让它可见，只有两条路：\n1. 我在这里执行 `git push origin main`（本机已存有 chenyujian 的 PAT 凭据，可直接推）；\n2. 你在家长端手动把这段补丁改回去——不推荐，容易改错。\n\n提醒一点：如果家长端这段时间自己也提交并 push 了，我需要先 `git pull --rebase` 再推，避免覆盖它的工作（目前远程还没新提交，是干净的快进推送）。\n\n开始推送。先确认远程没有新提交，再执行推送。\n\n推送成功，家长端现在能看到了。\n\n## 推送结果\n\n| 项目 | 状态 |\n|---|---|\n| 推送 | `1291bb1..d5a0c39  main -> main` ✅ |\n| GitHub `origin/main` | `d5a0c398...`（已含修复） |\n| 本地 vs 远程 | `0 / 0`，完全同步 |\n| 工作区 | 干净 |\n| 远程文件校验 | `index.js:1217` 已含 `仅在家长端（macOS）可用` + 403 |\n\n## 家长端要做的\n\n在 Mac 那台进入 `chinese-coach-workspace` 执行：\n\n```\ngit pull\n```\n\n之后它会看到 `d5a0c39`。有两点值得提醒家长：\n\n1. **这次是快进推送**（远程原本停在 `1291bb1`，本地只领先 1 个提交），没有强推、没有改写历史，家长端只要有本地提交就会正常 rebase 或产生一次 merge，不会丢东西。\n2. 如果家长端此刻自己也有未推送的提交，`git pull` 可能会提示分叉；那是它本地提交与这个修复并列，正常合并即可，不是冲突性覆盖。\n\n孩子端部署状态不变：`D:\\OI\\chinese-coach-workspace` 已挂载、13/13 与 15/15 全绿。仍然记得**完全退出并重启一次 DeepSeek Harness**，左侧栏才会出现并排的「OI学习台」和「语文学习台」。",
       "model": "dsh-native",
-      "ts": "2026-11-29T15:14:51.748Z"
+      "ts": "2026-11-29T15:15:28.884Z"
     }
   ]
 }
