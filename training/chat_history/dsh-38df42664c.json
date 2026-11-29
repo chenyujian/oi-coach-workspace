@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-28T13:06:16.597Z",
-  "updatedAt": "2026-11-29T01:09:46.673Z",
+  "updatedAt": "2026-11-29T07:45:13.241Z",
   "messages": [
     {
       "role": "user",
@@ -247,6 +247,28 @@
       "text": "那就先不用朋友 —— **我自己能测**。我会启动服务器，然后从这台电脑扮演朋友，走一遍 playit 隧道连进来；通了就说明等他来的时候肯定能进。\n\n先把测试脚本和给你朋友的话写好：\n\n脚本写好了。现在跑完整链路测试：启动服务器，然后**用真实 Minecraft 协议**通过 playit 隧道连进来。\n\n本地连接**完美**（服务器返回了 `Qiqi Server - welcome!`，版本 26.3，协议 777），但**隧道没通** —— TCP 连上中继了，可中继那边没人应答。\n\n看看 playit 在刚才那两分钟里记了什么：\n\n抓到根因了。日志里这一行是决定性的：\n\n```\n01:08:49  New TCP Client  peer_addr=117.88.75.92  ← 我的测试连接真的进来了\n01:08:54  ERROR timeout reading claim token response\n          address: [2602:fbaf:854::2]:43784   ← 卡在这个 IPv6 UDP 通道\n```\n\n**中继把连接送到你 agent 了，但 agent 要回一个 UDP 包到 playit 的 IPv6 地址，这个包发不出去。** 验证一下：\n\n## 测试结果：通了 90%，卡在最后一跳\n\n| 环节 | 结果 |\n|---|---|\n| 你的电脑 → playit 中继 | ✅ 通（0.2s） |\n| 中继 → 你的 agent | ✅ **通**（日志里看到你的公网 IP `117.88.75.92` 连进来了） |\n| agent → playit 的 UDP 回执 | ❌ **超时**（`timeout reading claim token response`） |\n\n## 为什么失败：IPv6 那条路又远又丢包\n\n| 目标 | 延迟 | 丢包 |\n|---|---|---|\n| **playit 的 IPv6 入口** `2602:fbaf:854::2` | **209 ms** | **50%** ❌ |\n| Cloudflare IPv6 | 72 ms | 0% ✅ |\n| 阿里 IPv6 | 12 ms | 0% ✅ |\n\n你的 IPv6 本身完全正常。问题是 playit 给的这个入口还在**美国**，而且丢一半的包 —— UDP 握手包发不出去/回不来，隧道就永远建立不了。\n\n## 解法：让 playit 走代理\n\n这是最可能一次解决的方案：\n\n1. **Clash Verge 打开 TUN 模式**（不用管理员，Clash 服务在跑着）\n2. **关掉 playit 窗口，重新双击 `playit.exe`**\n3. 告诉我一声，我**再跑一次端到端测试**\n\n**为什么这条路可行**：playit 是**出站**连接，走代理后，代理节点（日本/香港）到 playit 的路比你从家里直连好得多。而且 **MC 服务器本身不需要任何公网暴露** —— 朋友连的是 playit，你这边只在本地 127.0.0.1 转一圈，所以 TUN 开着完全不影响开服。\n\n## 两个备选（如果代理也不行）\n\n- **禁用 WLAN 的 IPv6**（要管理员）→ 强制 playit 走 IPv4，避开这条烂 IPv6 路由\n- **换 Tailscale** → 直连打洞，但朋友手机得装 App\n\n## 顺便确认个好消息\n\n本地测试拿到了完整回应：\n\n```json\n{\"description\":\"Qiqi Server - welcome!\", \"players\":{\"max\":10,\"online\":0},\n \"version\":{\"name\":\"26.3\",\"protocol\":777}}\n```\n\n**服务器本体、配置、MOTD、版本全部正常**，只差隧道这一环。\n\n去开 TUN + 重启 playit，好了叫我。",
       "model": "dsh-native",
       "ts": "2026-11-29T01:09:46.673Z"
+    },
+    {
+      "role": "user",
+      "text": "OK",
+      "ts": "2026-11-29T07:42:45.118Z"
+    },
+    {
+      "role": "assistant",
+      "text": "TUN 开着 ✅，playit 也重启了 ✅，日志显示 `playit connected ... tunnel_count=1 verified`。\n\n现在重跑测试。这次我直接连中继的真实 IP，避开 TUN 的假 IP 干扰：\n\n隧道还是不通，但错误变了：这次是连上后立刻被关闭（`eof`）。看 playit 这次记了什么：\n\nTUN 也没解决。这次的日志更能说明问题：\n\n```\n07:42:31  address_selector: failed to ping tunnel server\n07:42:36  playit connected ... tunnel_count=1\n（07:43 我的测试连接进来时 —— 日志里连 \"New TCP Client\" 都没出现）\n```\n\n意思是：**中继根本没把连接交给你的 agent**，因为 agent 到 playit 的 UDP 数据通道始终建不起来。上次至少还能看到「New TCP Client」，这次连这一步都没有了。\n\n根因还是那条 IPv6 UDP 路径：**209ms、50% 丢包**。playit 只给 IPv6 地址，你机器就死磕 IPv6。\n\n## 解法：临时关掉 IPv6，逼 playit 走 IPv4\n\n我写了两个一键脚本（可逆，随时恢复）：\n\n## 操作步骤（3 步）\n\n**第 1 步：右键 `ipv6-off.bat` → 以管理员身份运行**\n它会把 WLAN 的 IPv6 关掉（可逆，`ipv6-on.bat` 随时恢复）。\n\n**第 2 步：完全关掉 playit，重新双击 `playit.exe`**\n**TUN 先保持开着**（让 playit 的 IPv4 UDP 走代理，比直连美国好）。\n\n**第 3 步：等 15 秒，然后叫我** —— 我立刻再跑一次端到端测试。\n\n## 如果还不行，第二发\n\n把 **TUN 也关掉**（IPv6 保持关闭），重启 playit，我再测一次。\n这样就是**纯 IPv4 直连**，把变量降到最少。\n\n## 两个方案都不行的话\n\n坦白说，playit 这条路在你这个网络上就是不通（它的数据通道要 UDP，而你的网络对它的 UDP 路径很不友好）。那时候就别耗了，直接换 **Tailscale**：\n\n- 你装 Windows 版，朋友手机装安卓版\n- 登录同一个账号\n- 朋友连 `100.x.x.x:25565`\n- 延迟比 playit 低得多，而且是加密直连\n\n缺点是朋友得装一个 App。但**能用比省事重要**。\n\n---\n\n顺便：关掉 IPv6 之后，之前那条 `[240e:...]:25565` 直连方案就暂时废了。等 playit 或 Tailscale 通了以后，记得跑一次 `ipv6-on.bat` 恢复（IPv6 本身没问题，只是对 playit 不友好）。\n\n跑完 `ipv6-off.bat` 和重启 playit，跟我说「好了」，我就测。",
+      "model": "dsh-native",
+      "ts": "2026-11-29T07:43:47.448Z"
+    },
+    {
+      "role": "user",
+      "text": "OK",
+      "ts": "2026-11-29T07:45:03.020Z"
+    },
+    {
+      "role": "assistant",
+      "text": "IPv6 已关闭 ✅，playit 已重启 ✅。跑测试：",
+      "model": "dsh-native",
+      "ts": "2026-11-29T07:45:13.241Z"
     }
   ]
 }
