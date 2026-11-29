@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-28T13:06:16.597Z",
-  "updatedAt": "2026-11-29T01:05:46.152Z",
+  "updatedAt": "2026-11-29T01:09:46.673Z",
   "messages": [
     {
       "role": "user",
@@ -230,6 +230,23 @@
       "role": "user",
       "text": "woody-ground.tun.ply.gg",
       "ts": "2026-11-29T01:05:46.152Z"
+    },
+    {
+      "role": "assistant",
+      "text": "找到关键信息了 —— **隧道带 SRV 记录，真实端口是 22036**：\n\n```\nwoody-ground.tun.ply.gg  →  147.185.221.218\n_minecraft._tcp  SRV     →  port 22036\n```\n\n测一下这个中继能不能连：\n\n中继注册在**美国俄勒冈州尤金**（playit 自家机房），但标了 `anycast: true` —— 意思是全球多个入口共用这个 IP，你实际会连到**最近的那个**。测一下就知道了：\n\n测出来了，**这条隧道其实是美国节点**：\n\n```\nTCP 握手延迟：180 ms（5 次平均，1 次 1.3s 抖动）\n```\n\n到日本应该是 **50~70ms**，180ms 就是绕美国了。`Auto` 没帮你选到亚洲。\n\n## 但先别急着重建 —— 先验证链路通不通\n\n**你现在就可以让朋友试这条**，5 分钟就知道结果。给朋友的地址：\n\n```\nwoody-ground.tun.ply.gg:22036\n```\n\n**端口 22036 必须带上**（虽然配了 SRV 记录，但 FCL 对 SRV 支持不一定稳，写死端口最保险）。\n\n开服步骤：\n1. 双击 `start.bat`\n2. 看到 `Done` 后敲：`whitelist add 你的ID` 和 `whitelist add 朋友的ID`\n3. playit.exe 保持开着\n4. 朋友在 FCL 里填上面那个地址\n\n## 三种结果，对应三种做法\n\n| 结果 | 说明 | 下一步 |\n|---|---|---|\n| **能进，但卡** | 链路通了，纯粹是延迟问题 | 删隧道，重建时**明确选日本** |\n| **连不上 / 超时** | 中继到你的 agent 这段断 | 看 playit 窗口有没有报错，可能是隧道本地端口没填 25565 |\n| **能进且流畅** | 180ms 对 MC 也还行 | 就用它，不用折腾了 |\n\n## 提醒\n\n- 我刚测 `147.185.221.218:22036` 的 TCP 是**能连通的**，所以中继本身没问题\n- 那个「ip-api 超时」不用管，是因为直连境外被墙，不是你的网有问题\n- 走 playit 之后，防火墙、IPv6、公网 IP 全部不需要了\n\n**朋友试完告诉我结果**，特别是：进得去吗？延迟显示多少（游戏里按 F3 看 ping）？如果显示 300ms+ 就重建选日本。",
+      "model": "dsh-native",
+      "ts": "2026-11-29T01:07:13.014Z"
+    },
+    {
+      "role": "user",
+      "text": "现在我连不上朋友，我没有朋友的联系方式。",
+      "ts": "2026-11-29T01:07:45.723Z"
+    },
+    {
+      "role": "assistant",
+      "text": "那就先不用朋友 —— **我自己能测**。我会启动服务器，然后从这台电脑扮演朋友，走一遍 playit 隧道连进来；通了就说明等他来的时候肯定能进。\n\n先把测试脚本和给你朋友的话写好：\n\n脚本写好了。现在跑完整链路测试：启动服务器，然后**用真实 Minecraft 协议**通过 playit 隧道连进来。\n\n本地连接**完美**（服务器返回了 `Qiqi Server - welcome!`，版本 26.3，协议 777），但**隧道没通** —— TCP 连上中继了，可中继那边没人应答。\n\n看看 playit 在刚才那两分钟里记了什么：\n\n抓到根因了。日志里这一行是决定性的：\n\n```\n01:08:49  New TCP Client  peer_addr=117.88.75.92  ← 我的测试连接真的进来了\n01:08:54  ERROR timeout reading claim token response\n          address: [2602:fbaf:854::2]:43784   ← 卡在这个 IPv6 UDP 通道\n```\n\n**中继把连接送到你 agent 了，但 agent 要回一个 UDP 包到 playit 的 IPv6 地址，这个包发不出去。** 验证一下：\n\n## 测试结果：通了 90%，卡在最后一跳\n\n| 环节 | 结果 |\n|---|---|\n| 你的电脑 → playit 中继 | ✅ 通（0.2s） |\n| 中继 → 你的 agent | ✅ **通**（日志里看到你的公网 IP `117.88.75.92` 连进来了） |\n| agent → playit 的 UDP 回执 | ❌ **超时**（`timeout reading claim token response`） |\n\n## 为什么失败：IPv6 那条路又远又丢包\n\n| 目标 | 延迟 | 丢包 |\n|---|---|---|\n| **playit 的 IPv6 入口** `2602:fbaf:854::2` | **209 ms** | **50%** ❌ |\n| Cloudflare IPv6 | 72 ms | 0% ✅ |\n| 阿里 IPv6 | 12 ms | 0% ✅ |\n\n你的 IPv6 本身完全正常。问题是 playit 给的这个入口还在**美国**，而且丢一半的包 —— UDP 握手包发不出去/回不来，隧道就永远建立不了。\n\n## 解法：让 playit 走代理\n\n这是最可能一次解决的方案：\n\n1. **Clash Verge 打开 TUN 模式**（不用管理员，Clash 服务在跑着）\n2. **关掉 playit 窗口，重新双击 `playit.exe`**\n3. 告诉我一声，我**再跑一次端到端测试**\n\n**为什么这条路可行**：playit 是**出站**连接，走代理后，代理节点（日本/香港）到 playit 的路比你从家里直连好得多。而且 **MC 服务器本身不需要任何公网暴露** —— 朋友连的是 playit，你这边只在本地 127.0.0.1 转一圈，所以 TUN 开着完全不影响开服。\n\n## 两个备选（如果代理也不行）\n\n- **禁用 WLAN 的 IPv6**（要管理员）→ 强制 playit 走 IPv4，避开这条烂 IPv6 路由\n- **换 Tailscale** → 直连打洞，但朋友手机得装 App\n\n## 顺便确认个好消息\n\n本地测试拿到了完整回应：\n\n```json\n{\"description\":\"Qiqi Server - welcome!\", \"players\":{\"max\":10,\"online\":0},\n \"version\":{\"name\":\"26.3\",\"protocol\":777}}\n```\n\n**服务器本体、配置、MOTD、版本全部正常**，只差隧道这一环。\n\n去开 TUN + 重启 playit，好了叫我。",
+      "model": "dsh-native",
+      "ts": "2026-11-29T01:09:46.673Z"
     }
   ]
 }
