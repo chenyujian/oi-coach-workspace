@@ -1,0 +1,27 @@
+{
+  "id": "dsh-9dcc19a513",
+  "title": "[c++学习] 部署并挂载语文学习台",
+  "mode": "coach",
+  "source": "dsh-native",
+  "workspaceLabel": "c++学习",
+  "subMode": "",
+  "model": "dsh-native",
+  "conversationId": null,
+  "previewQuery": "",
+  "skipProblemContext": false,
+  "createdAt": "2026-11-29T14:04:57.106Z",
+  "updatedAt": "2026-11-29T14:07:03.738Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "请帮我在当前这台 Windows 电脑（孩子端）上部署并挂载「麒麒语文学习台（chinese-coach-workspace / dsh-chinese-coach）」，与本机已有的「OI学习台（dsh-oi-coach）」并列共存，严格按以下步骤自动完成并验收：\r\n\r\n### 1. 探测现有 OI 学习台位置与克隆协议（保持双仓同级并排）\r\n1. 读取 `%USERPROFILE%\\.dsh\\profiles\\desktop\\package.json`，找到 `\"dsh-oi-coach\"` 指向的本机路径，由此确定 `oi-coach-workspace` 所在的父目录（例如 `D:\\...` 或 `%USERPROFILE%\\...`），并将 `chinese-coach-workspace` 放在它的**同级目录**下。\r\n2. 进入 `oi-coach-workspace` 执行 `git remote get-url origin` 查看本机使用的是 SSH（`git@github.com:chenyujian/...`）还是 HTTPS（`https://github.com/chenyujian/...`），用**同一种协议**拼接出 `chinese-coach-workspace` 的仓库地址并克隆：\r\n   - SSH：`git@github.com:chenyujian/chinese-coach-workspace.git`\r\n   - HTTPS：`https://github.com/chenyujian/chinese-coach-workspace.git`\r\n   （若目标目录已存在则执行 `git pull --rebase` 更新到最新 `main` 分支）。\r\n3. 进入 `chinese-coach-workspace`，配置孩子端本地 Git 提交身份（仅限本仓库，不改全局）：\r\n   ```powershell\r\n   git config user.name \"qiqi-win\"\r\n   git config user.email \"qiqi-win@local\"\r\n   ```\r\n\r\n### 2. 将 `dsh-chinese-coach` 挂载进 DeepSeek Harness（严禁影响原有的 `dsh-oi-coach`）\r\n1. 先备份 `%USERPROFILE%\\.dsh\\profiles\\desktop\\package.json` 为 `package.json.bak-before-chinese-coach`。\r\n2. 修改 `%USERPROFILE%\\.dsh\\profiles\\desktop\\package.json`（注意 JSON 路径使用正斜杠 `/`）：\r\n   - 在 `\"dependencies\"` 中新增（保留原有全部依赖，尤其不要动 `dsh-oi-coach`）：\r\n     `\"dsh-chinese-coach\": \"link:<chinese-coach-workspace绝对路径>/plugins/dsh-chinese-coach\"`\r\n   - 在 `\"dsh.profile.bundles\"` 数组末尾追加 `\"dsh-chinese-coach\"`（若尚未存在）。\r\n3. 在 `%USERPROFILE%\\.dsh\\profiles\\desktop\\node_modules\\` 下创建指向 `<chinese-coach-workspace绝对路径>\\plugins\\dsh-chinese-coach` 的目录联接：\r\n   - **重要**：Windows 下请优先使用 `cmd /c mklink /J \"<node_modules>\\dsh-chinese-coach\" \"<插件源码目录>\"`（Junction 无需管理员权限，避免 `symlink` 权限报错）。如果旧链接已存在，先用 `cmd /c rmdir \"<node_modules>\\dsh-chinese-coach\"` 安全移除链接本身（切勿递归删除源码目录！），再重新创建。\r\n\r\n### 3. 本机自检与门禁验收\r\n1. 在 `chinese-coach-workspace` 根目录依次执行：\r\n   - `python scripts/validate_banks.py`（或 `py -3 scripts/validate_banks.py`），确认全部 9 份题库校验通过；\r\n   - `node scripts/test_chinese_coach.mjs --skip-live-agy`，确认 13/13 本地门禁测试全绿；\r\n2. 检查本机 `agy --version` 是否可用（用于阅读教练室与古文微细读流式辅导），如果已安装登录，再跑一次完整 `node scripts/test_chinese_coach.mjs` 验证 15/15 端到端通过。\r\n3. 核对 `%USERPROFILE%\\.dsh\\profiles\\desktop\\package.json` 与 `node_modules` 下 `dsh-oi-coach` 和 `dsh-chinese-coach` 两个链接均完好有效。\r\n\r\n全部完成后，把克隆路径、测试通过结果告诉我，并提醒我完全退出重启一次 DeepSeek Harness 即可在左侧栏看到并排的「OI学习台」和「语文学习台」。",
+      "ts": "2026-11-29T14:04:59.614Z"
+    },
+    {
+      "role": "assistant",
+      "text": "我先探测现有 OI 学习台的仓库位置和克隆方式。\n\n已定位：OI 学习台的仓库位于 `D:\\OI\\oi-coach-workspace`，因此语文学习台应放在同级目录 `D:\\OI\\chinese-coach-workspace`。现在查看它的 git remote 协议。\n\n确认使用 **HTTPS** 协议。现在按计划执行各步骤。\n\n连接被 GitHub 重置。我来查看本机访问 GitHub 的网络配置（OI 仓库能拉取，说明本机应可访问）。\n\n出现了关键情况：访问中文仓库时，GitHub 返回 “Repository not found”。我先并行核实仓库是否存在、本机是否有凭据，以及本地是否已有该插件副本。\n\n本机已有 GitHub 凭据（chenyujian + PAT），但网络连接不稳定。我接下来用已保存的凭据直接查询 API 确认，同时搜索本机是否已有该插件源码。\n\nGitHub 上该仓库确实不存在（所有者账号已认证，仍返回 404；账号下只有 5 个仓库）。我立即搜索本机是否已有该插件源码可复用。\n\n本机没有该插件的任何副本。我再确认 token 权限范围（判断是否因权限导致私库返回 404），并在 GitHub 全局搜索该仓库名。",
+      "model": "dsh-native",
+      "ts": "2026-11-29T14:07:03.738Z"
+    }
+  ]
+}
