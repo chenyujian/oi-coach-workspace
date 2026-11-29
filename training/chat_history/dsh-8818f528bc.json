@@ -5,7 +5,7 @@
   "source": "dsh-native",
   "workspaceLabel": "c++学习",
   "subMode": "",
-  "model": "dsh-native",
+  "model": "deepseek-v4.1-flash",
   "conversationId": null,
   "previewQuery": "",
   "skipProblemContext": false,
