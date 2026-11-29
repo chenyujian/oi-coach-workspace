@@ -41,22 +41,31 @@
           "枚举",
           "GESP八级"
         ],
-        "submissions": 2,
+        "submissions": 5,
         "bestScore": 60,
         "bestStatus": "TLE",
         "verdicts": [
           "TLE",
-          "TLE"
+          "TLE",
+          "RE",
+          "TLE",
+          "WA"
         ]
       },
       {
         "pid": "793",
         "title": "[GESP202406 八级] 空间跳跃",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "线性DP",
+          "GESP八级"
+        ],
+        "submissions": 2,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "AC"
+        ]
       }
     ]
   },
