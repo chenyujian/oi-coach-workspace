@@ -1,0 +1,38 @@
+{
+  "id": "dsh-8754c8cdd7",
+  "title": "[c++学习] 反重力添加 agy-powertools 插件",
+  "mode": "coach",
+  "source": "dsh-native",
+  "workspaceLabel": "c++学习",
+  "subMode": "",
+  "model": "deepseek-v4.1-flash",
+  "conversationId": null,
+  "previewQuery": "",
+  "skipProblemContext": false,
+  "createdAt": "2026-11-28T13:20:27.704Z",
+  "updatedAt": "2026-11-28T13:32:38.468Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "给我的反重力加上这个插件。agy-powertools",
+      "ts": "2026-11-28T13:20:37.118Z"
+    },
+    {
+      "role": "assistant",
+      "text": "装好了，而且是**装完就验证过真的接上了**，不是\"文件拷完就交差\"。\n\n**安装结果**\n- 版本：`agy-powertools v2.17.1`（今天 20:36 发布的正式 Release），从 GitHub 官方 ZIP 下载，SHA-256 `33F0CDDF…11F767`\n- 位置：`C:\\Users\\cheny\\.gemini\\config\\plugins\\agy-powertools\\`，88 个文件逐个校验通过（见 [.agy-install.json](C:/Users/cheny/.gemini/config/plugins/agy-powertools/.agy-install.json)）\n- 客户端已登记启用：`config.json` 里 `agy-powertools.enabled = true`，swarm 等其他插件、账号、聊天记录一个没动\n- 桌面 + 开始菜单快捷方式已自动加上 `--remote-debugging-port=0`（你重启时我确认过进程命令行带着这个参数）\n\n**接入验证**（你重启那次的实录）\n- 侧车日志最后一行：`[native-ui] 已接入原生输入框` — 见 [sidecar.log](C:/Users/cheny/.gemini/antigravity/sidecar_data/agy-powertools/inspector/logs/sidecar.log)\n- CDP 页面里出现了插件自己的面板：`plugin://agy-powertools--inspector-…`\n- 插件自己记下了 `lastClientVersion: 2.36.0`，检查更新返回 `status: current` —— 说明它在你的 2.36.0 里跑通了\n\n**两点注意**\n1. 现在 Antigravity 又关着了。下次请从**桌面或开始菜单**的快捷方式打开（这两个已打参数）；如果你平时点的是任务栏固定图标，那个图标没打参数，先取消固定、再从桌面重新固定一次。\n2. 项目 README 标注适配 2.35.x，你装的是 2.36.0。实测界面注入正常，但个别面板若没出现，去 `Powertools → 设置 → 关于 → 检查更新` 就好。\n\n**附带影响**：它同时作为 Antigravity 插件挂了一个 `branch-session` skill 和 538 字节的 rules（会话统计/分支的用语约定），只影响 agy 的这两类回答。\n\n**卸载**（保留设置加 `--keep-settings`）：\n```powershell\npowershell -NoProfile -ExecutionPolicy Bypass -File \"$env:USERPROFILE\\.gemini\\config\\plugins\\agy-powertools\\uninstall.ps1\"\n```\n临时下载目录 `%TEMP%\\agy-powertools-install` 已无用，可随手删掉。",
+      "model": "dsh-native",
+      "ts": "2026-11-28T13:29:56.421Z"
+    },
+    {
+      "role": "user",
+      "text": "agy-fast这个也装一下",
+      "ts": "2026-11-28T13:29:56.530Z"
+    },
+    {
+      "role": "assistant",
+      "text": "`agy-fast` 装好了，v0.3.2（[INK-Q/agy-fast](https://github.com/INK-Q/agy-fast)，MIT，2.2k star），健康检查全绿。\n\n**安装方式**：没走 README 首推的 `irm … | iex`（那等于直接执行没看过的远程脚本），而是下载 v0.3.2 tag 源码、审阅 `install.mjs` 的写入逻辑后，跑项目自带的 `node scripts/install.mjs install`——同一套安装器，效果一致。\n\n**验证结果**（`node …\\agy-fast\\scripts\\install.mjs doctor`）\n```\nVersion      v0.3.2        Node v22.23.5 (OK)\nMCP server   OK (5 tools: batch_search, apply_edits, read_slices, quick_outline, run_checks)\nSessionStart OK (174ms, 469 bytes)\nagy validate PASSED (--strict)\n```\n- `agy plugin list` 现在两个都在：`agy-fast (enabled, 0.3.2)`、`agy-powertools (enabled, 2.17.1)`\n- 是用 **agy 官方 CLI** 启用的（`agy plugin enable`），不是手改 config.json\n- `rg` 没装 → 走内置 Node 搜索回退，功能不缺，只是批量搜索稍慢；想更快可 `winget install BurntSushi.ripgrep.MSVC`\n\n**怎么生效（关键）**\n反重力现在没在运行。下次从桌面快捷方式打开后，**必须新建一个会话**才会加载它的 5 个 MCP 工具和开场快照钩子——已经开着的旧会话不会热加载。\n\n**两点要知道**\n1. 两个插件不冲突：agy-powertools 管界面/统计（hook 名不同），agy-fast 管工具批处理（MCP 名 `fast`）。代价是每个新会话固定多约 1.7k token 的规则+快照开销，换来回合数和额度下降（作者实测 -33.7% 回合 / -31.5% 额度）。\n2. 它默认每 4 小时后台查一次 GitHub release 自动更新。想稳一点改成只提醒：`node \"$env:USERPROFILE\\.gemini\\config\\plugins\\agy-fast\\scripts\\install.mjs\" config --auto-update notify --interval 24`\n\n**实测你自己的收益**（纯本地、不上传）：\n```powershell\nnode \"$env:USERPROFILE\\.gemini\\config\\plugins\\agy-fast\\dist\\benchmark.mjs\" analyze --local --recent 10\n```\n\n**卸载**：`node \"$env:USERPROFILE\\.gemini\\config\\plugins\\agy-fast\\scripts\\install.mjs\" uninstall`\n\n聊天记录、账号、swarm 和其他插件都没动；`%TEMP%\\agy-fast-install` 只是临时源码，可随手删。",
+      "model": "dsh-native",
+      "ts": "2026-11-28T13:32:38.468Z"
+    }
+  ]
+}
