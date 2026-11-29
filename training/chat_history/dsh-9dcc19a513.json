@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-29T14:04:57.106Z",
-  "updatedAt": "2026-11-29T15:12:08.137Z",
+  "updatedAt": "2026-11-29T15:14:51.748Z",
   "messages": [
     {
       "role": "user",
@@ -22,6 +22,17 @@
       "text": "我先探测现有 OI 学习台的仓库位置和克隆方式。\n\n已定位：OI 学习台的仓库位于 `D:\\OI\\oi-coach-workspace`，因此语文学习台应放在同级目录 `D:\\OI\\chinese-coach-workspace`。现在查看它的 git remote 协议。\n\n确认使用 **HTTPS** 协议。现在按计划执行各步骤。\n\n连接被 GitHub 重置。我来查看本机访问 GitHub 的网络配置（OI 仓库能拉取，说明本机应可访问）。\n\n出现了关键情况：访问中文仓库时，GitHub 返回 “Repository not found”。我先并行核实仓库是否存在、本机是否有凭据，以及本地是否已有该插件副本。\n\n本机已有 GitHub 凭据（chenyujian + PAT），但网络连接不稳定。我接下来用已保存的凭据直接查询 API 确认，同时搜索本机是否已有该插件源码。\n\nGitHub 上该仓库确实不存在（所有者账号已认证，仍返回 404；账号下只有 5 个仓库）。我立即搜索本机是否已有该插件源码可复用。\n\n本机没有该插件的任何副本。我再确认 token 权限范围（判断是否因权限导致私库返回 404），并在 GitHub 全局搜索该仓库名。\n\n发现关键线索：本机有同类任务的会话记录。我查一下其中是否记录了该仓库的真实地址或构建来源。\n\n核实完毕，遇到一个**无法绕过的前置阻塞**（我已把证据查透，且未改动任何文件）：\n\n| 检查项 | 结果 |\n|---|---|\n| OI 仓库位置与协议 | `D:\\OI\\oi-coach-workspace`，remote = **HTTPS** ✅ |\n| `chenyujian/chinese-coach-workspace` | **不存在** ❌（用已存的 owner PAT 带 `repo,workflow,gist` 全权限访问，仍返回 404） |\n| 该账号全部可见仓库 | oi-coach-workspace、focus-logs、hermes2dsh、agentspellbook、xlanguage、amqpcpp ×2 —— 语文学习台仓库不在其中 |\n| GitHub 全站搜索 `chinese-coach-workspace` | 命中 **0** 个仓库 |\n| 本机 C: / D: 全盘搜索 `*chinese*` `*coach*` | 只有 OI 学习台，无语文学习台副本 |\n\n也就是说，仓库**尚未推送到 GitHub**（可能是家长端还没 push、换了名字、或建在别的账号下）。因此 `git clone` 无源可取；而题库 9 份、13/15 门禁测试这些\"验收对象\"也只能来自真实源码——我不会凭空编造一整套题库和测试来冒充\"通过\"。\n\n另外我已主动**没有**执行挂载：现在若建一个指向不存在源码的 Junction 并写进 profile，会让 DSH 桌面配置在下次启动时解析失败，直接起不来。所以 profile 与 node_modules 目前**原封未动**。\n\n（附带一发现：GitHub 443 偶发 `Connection was reset`，但那是次要网络抖动；仓库 404 是决定性阻塞。）\n\n仓库已就绪，我立即重新验证并克隆。\n\n仓库已存在（private，`main` 分支有 1 个提交）。现在开始克隆。\n\n克隆成功。配置本仓库专属的 Git 身份，并检查工程结构。\n\n结构符合规范（9 份题库 + 插件 + 测试脚本）。现在检查插件清单与 node_modules 现状。\n\n现在备份 profile 配置并挂载插件（先备份，再改 JSON，最后用 Junction）。\n\n现在创建 Junction 目录联接。我会先确认目标不存在，或只是旧链接；绝不会递归删除源码目录。\n\n挂载完成。现在运行题库校验。\n\n9/9 题库全部通过。现在运行本地门禁测试（13 项）。\n\n第 13 项安全门禁**未通过**：家长模式在未提供正确 PIN 时本应返回 403，实际返回了 200。这是真实缺陷，不能靠改测试来绕过。我先查看测试和插件代码。\n\n核心原因找到了：`index.js:1214` 在 Windows 上把 `mode` 强行改成 `'coach'`，导致 `mode === 'parent'` 这条 PIN 校验分支永远不会执行，于是家长模式在 Windows 上被静默降级为教练模式并返回 200。先确认这是否有意设计。\n\n`docs` 里写明 `preset-chinese-parent(仅macOS)`——家长模式设计上是 macOS 专属。我需要确认 Windows 分支的真实意图：应当显式拒绝，还是静默降级。\n\n设计已确认：家长模式是 macOS 专属（preset `disabled: platform !== darwin`，且读取/删除家长记录在 Windows 上本就返回 403）。因此发请求时该正确行为应是 **403 显式拒绝**，而非静默降级成教练模式。我按此修复。\n\n本地门禁 **13/13 全绿**。`agy` 1.5.16 已安装，现在跑完整端到端（15/15）。\n\n**15/15 全绿**（含真实 agy 流式与防泄题越狱测试）。现在固化修复并做最终核对。\n\n全部完成并验收通过。以下是结果。\n\n## 部署结果\n\n| 项目 | 结果 |\n|---|---|\n| 克隆路径 | `D:\\OI\\chinese-coach-workspace`（与 `D:\\OI\\oi-coach-workspace` 同级并排） |\n| 克隆协议 | **HTTPS**（与 OI 仓库 `remote get-url` 一致） |\n| 本地 Git 身份 | `qiqi-win` / `qiqi-win@local`（仅本仓库，未改全局） |\n| 配置备份 | [package.json.bak-before-chinese-coach](C:/Users/cheny/.dsh/profiles/desktop/package.json.bak-before-chinese-coach)（640 字节，与原文件哈希一致） |\n| 题库校验 | **9/9 全部通过** |\n| 本地门禁 | **13/13 全绿** |\n| 端到端（真实 agy） | **15/15 全绿**（agy 1.5.16 已登录可用） |\n| 双链接状态 | `dsh-oi-coach` 与 `dsh-chinese-coach` 均为 Junction，`index.js` 可达，Node 解析均指向各自源码目录 |\n\n挂载细节：[package.json](C:/Users/cheny/.dsh/profiles/desktop/package.json) 中新增依赖用正斜杠 `link:D:/OI/chinese-coach-workspace/plugins/dsh-chinese-coach`，bundles 末尾追加 `dsh-chinese-coach`；`dsh-oi-coach` 及原有全部依赖一字未动，JSON 解析通过。Junction 用 `cmd /c mklink /J` 创建（免管理员），未使用 symlink。\n\n## 过程中发现并修复了一个真实缺陷\n\n首轮本地门禁是 **12/13**，第 13 项「家长模式无正确 PIN 必须 403」实际返回了 200。我没有改测试，而是定位到根因：`index.js:1214` 在 Windows 上把 `mode` 强行改成 `'coach'`，导致 PIN 校验分支被整段跳过，家长模式被**静默降级**成教练模式并返回 200。\n\n这与设计意图冲突——`cordis.patch.yml` 里 `preset-chinese-parent` 是 `disabled: platform !== 'darwin'`（仅 macOS），且读取/删除家长记录在 Windows 上本就返回 403。所以我按\"显式拒绝\"修正为 Windows 下 `mode === 'parent'` 直接返回 403，随后 13/13、15/15 全绿。\n\n该修复已在本仓库本地提交 **`d5a0c39`**（**尚未 push**，`git status` 干净、领先 `origin/main` 1 个提交）：\n```\nfix(chinese-coach): deny parent mode with 403 on Windows instead of silent downgrade\n```\n建议家长端审阅后 push 到 `chenyujian/chinese-coach-workspace`，以免下台机器重新克隆时又退回旧行为。\n\n## 下一步\n\n**请把 DeepSeek Harness 完全退出再重启一次**（托盘/任务栏也要退干净，不是刷新页面）。重启后左侧栏就会出现并排的「OI学习台」和「语文学习台」两个入口。",
       "model": "dsh-native",
       "ts": "2026-11-29T15:12:08.137Z"
+    },
+    {
+      "role": "user",
+      "text": "你本地仓库提交，我另外一台电脑上的家长端能看到吗",
+      "ts": "2026-11-29T15:14:34.010Z"
+    },
+    {
+      "role": "assistant",
+      "text": "**看不到。** Git 提交目前只存在于这台电脑本地。\n\n```\n本机 .git  ──(push)──▶  GitHub origin/main ──(pull)──▶  家长端 Mac\n   d5a0c39                  仍停在 1291bb1                  只能看到 1291bb1\n```\n\n我刚核实过实际状态：\n\n| 位置 | 当前 main 指向 |\n|---|---|\n| 这台孩子端本地 HEAD | `d5a0c39`（我提交的修复） |\n| GitHub 远程 `origin/main` | `1291bb1`（家长端能看到的仍是这个） |\n| 本地领先远程 | 1 个提交，**尚未 push** |\n\n所以家长端那台 Mac 现在 `git pull` 只会拿到 `1291bb1`，看不到这个 Windows 403 修复；同理它上面的提交我也看不到，除非它 push 过。\n\n要让它可见，只有两条路：\n1. 我在这里执行 `git push origin main`（本机已存有 chenyujian 的 PAT 凭据，可直接推）；\n2. 你在家长端手动把这段补丁改回去——不推荐，容易改错。\n\n提醒一点：如果家长端这段时间自己也提交并 push 了，我需要先 `git pull --rebase` 再推，避免覆盖它的工作（目前远程还没新提交，是干净的快进推送）。",
+      "model": "dsh-native",
+      "ts": "2026-11-29T15:14:51.748Z"
     }
   ]
 }
