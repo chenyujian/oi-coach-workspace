@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-28T13:06:16.597Z",
-  "updatedAt": "2026-11-29T07:49:17.260Z",
+  "updatedAt": "2026-11-29T07:52:12.964Z",
   "messages": [
     {
       "role": "user",
@@ -313,6 +313,17 @@
       "text": "那你自己先进去试 —— 这是最真实的测试，比我的 ping 有用得多。\n\n## 现在就能做\n\n1. 打开 Minecraft **26.3** 客户端（版本必须一致）\n2. **多人游戏 → 直接连接**\n3. 填：`woody-ground.tun.ply.gg:22036`\n4. 点加入\n\n你的 ID `dxj33333` 已经在白名单里了，所以不会卡在 `not white-listed`。\n\n## 进去之后看两件事\n\n**① 能不能进** —— 能进说明整条链路 + 白名单 + 版本全部正确。\n\n**② 按 F3 看 ping** —— 屏幕左上角会显示 `ping` 数值。**把这个数字告诉我**：\n\n| ping | 判断 |\n|---|---|\n| < 150ms | 很流畅，不用优化 |\n| 150~300ms | 能玩，挖方块有点延迟 |\n| > 300ms | 得优化（关 TUN 或换日本节点） |\n\n## 如果进不去\n\n| 报错 | 原因 |\n|---|---|\n| `Incompatible client` | 客户端不是 26.3 |\n| `You are not white-listed` | 名字没对上，看报错里的 ID |\n| `Connection timed out` | `start.bat` 或 `playit.exe` 被关了 |\n| 卡在\"正在连接世界\" | 延迟太高，等 30 秒，不行就关 TUN 重试 |\n\n## 朋友那边\n\n等他联系上、知道他的游戏 ID 了，在 `start.bat` 窗口里敲：\n\n```\nwhitelist add 他的ID\n```\n\n然后把这个地址发他：`woody-ground.tun.ply.gg:22036`\n\n先进去试试，ping 多少告诉我。",
       "model": "dsh-native",
       "ts": "2026-11-29T07:49:17.260Z"
+    },
+    {
+      "role": "user",
+      "text": "咦，我自己就是就是dxj33333，但是他说，他让我进不去。",
+      "ts": "2026-11-29T07:51:53.593Z"
+    },
+    {
+      "role": "assistant",
+      "text": "先看服务器日志，它会明确记下你被拒绝的原因；同时验证一下白名单里的 UUID 对不对：\n\n找到原因了：**白名单里的 UUID 是错的**，名字对但身份对不上。\n\n```\n服务器日志：Disconnecting dxj33333: You are not white-listed on this server!\n白名单里的 UUID  : 1cd7231b-9284-4a8b-a7d7-c9773b9d6553\n离线模式正确 UUID: 514f0c84-e038-3221-8c3f-b68fdf403e84   ← 应该是这个\n```\n\nMinecraft 认的是 **UUID**，并非名字。你这个名字在离线模式下的 UUID 是 `514f...`，但白名单里存的是个完全不同的一串，所以服务器认为你不认识。\n\n## 好消息：隧道其实完全通了\n\n日志这一行说明一切：\n\n```\n[15:50:16] Disconnecting dxj33333 (/127.135.107.220:58632)\n```\n\n**你的客户端已经成功穿过 playit 隧道连到服务器了**，服务器也认出了你的名字 —— 只是最后一步白名单把它踢了出来。隧道、端口、版本全部正确。\n\n## 修复（在 `start.bat` 窗口里敲两行）\n\n```\nwhitelist remove dxj33333\nwhitelist add dxj33333\n```\n\n第一行删掉那条错的，第二行重新加 —— 服务器会自己算出正确的 `514f...` UUID。\n\n然后进游戏再连一次：`woody-ground.tun.ply.gg:22036`\n\n## 小提示\n\n日志里还有一行：\n\n```\n[15:49:17] Server empty for 60 seconds, pausing\n```\n\n服务器空闲 60 秒会「暂停」省 CPU，你进去时可能要多等两三秒才响应，这时**别以为卡死了**。\n\n---\n\n敲完那两行再进一次，这次应该能直接落地。进去了就按 **F3** 看左上角 ping 多少，告诉我。",
+      "model": "dsh-native",
+      "ts": "2026-11-29T07:52:12.964Z"
     }
   ]
 }
