@@ -164,7 +164,6 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
   assert.equal(d.courseNotes[0].pinned, true)
   // Verify Mother-Method 0 ("神仙点菜" + "抄邻居作业") is synced across playbook, AGENTS.md, SKILL.md, cordis.patch.yml, and index.js
   for (const relPath of [
-    'courses/notes/00-ren-teacher-modeling-playbook.md',
     'AGENTS.md',
     '.dsh/skills/socratic-hint/SKILL.md',
     'plugins/dsh-oi-coach/cordis.patch.yml',
@@ -172,6 +171,15 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
   ]) {
     const content = await fs.readFile(path.join(REPO_ROOT, relPath), 'utf8')
     assert.ok(content.includes('神仙点菜') && content.includes('抄邻居作业'), `Mother-Method 0 guardrail missing in ${relPath}`)
+    assert.ok(
+      (content.includes('连偏 2 次') || content.includes('连偏2次') || content.includes('连续 2 次答偏')) &&
+        content.includes('样例 1'),
+      `2-miss brake & Sample-1 self-check guardrail missing in ${relPath}`,
+    )
+  }
+  {
+    const pb = await fs.readFile(path.join(REPO_ROOT, 'courses/notes/00-ren-teacher-modeling-playbook.md'), 'utf8')
+    assert.ok(pb.includes('神仙点菜') && pb.includes('抄邻居作业'), 'Mother-Method 0 guardrail missing in playbook')
   }
   // Audit all courseNotes files: zero leaked full C++ programs, zero raw LaTeX, balanced <details> tags, & strict un-AC anti-spoiler guards
   const SPOILER_RE = /二分|单调栈|单调队列|前缀和|差分|背包|并查集|换根|容斥|斯特林|归并|树状数组|线段树|Dilworth|LIS|Kruskal|SCC|折半枚举/i
