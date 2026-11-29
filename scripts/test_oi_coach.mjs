@@ -173,11 +173,19 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
     assert.ok(content.includes('神仙点菜') && content.includes('抄邻居作业'), `Mother-Method 0 guardrail missing in ${relPath}`)
     assert.ok(
       (content.includes('连偏 2 次') || content.includes('连偏2次') || content.includes('连续 2 次答偏')) &&
-        content.includes('样例 1'),
-      `2-miss brake & Sample-1 self-check guardrail missing in ${relPath}`,
+        content.includes('样例 1') &&
+        content.includes('宁可') &&
+        content.includes('纯实现笔误'),
+      `Thinking-first / 2-miss brake / zero-hint typo-debug guardrail missing in ${relPath}`,
     )
   }
   {
+    const bugClinic = await fs.readFile(path.join(REPO_ROOT, '.dsh/skills/bug-clinic/SKILL.md'), 'utf8')
+    assert.ok(bugClinic.includes('纯实现笔误'), 'Zero-hint pure-typo debug split missing in bug-clinic SKILL.md')
+    const clientJs = await fs.readFile(path.join(REPO_ROOT, 'plugins/dsh-oi-coach/client.js'), 'utf8')
+    assert.ok(!clientJs.includes('🧩 给模块步骤清单') && !clientJs.includes("'下一步呢？'"), 'Slippery-slope quick-reply chips must remain removed from client.js')
+    const habits = await fs.readFile(path.join(REPO_ROOT, 'profile/habits_and_bugs.md'), 'utf8')
+    assert.ok(habits.includes('H-10') && habits.includes('H-11') && habits.includes('H-12'), 'Updated thinking weaknesses H-10..H-12 missing in habits_and_bugs.md')
     const pb = await fs.readFile(path.join(REPO_ROOT, 'courses/notes/00-ren-teacher-modeling-playbook.md'), 'utf8')
     assert.ok(pb.includes('神仙点菜') && pb.includes('抄邻居作业'), 'Mother-Method 0 guardrail missing in playbook')
   }
@@ -256,14 +264,16 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
       d.gesp8.recommendedNext[0].archetype === 'A',
     'recommendedNext should prioritize A-archetype GESP8 problems first',
   )
-  // Verify teacher's latest Oilibaitian homework (1125_1620_1750_陈彦旭: #1344 AC + #790/#793/#797 pending)
-  assert.ok(d.latestHomework && d.latestHomework.title.includes('1125'), `Missing latestHomework: ${JSON.stringify(d.latestHomework)}`)
-  assert.equal(d.latestHomework.total, 4)
-  assert.ok(d.latestHomework.solvedCount >= 1, 'Expected #1344 cross-joined as solved in latestHomework')
+  // Verify teacher's latest Oilibaitian homework structure (resilient as student solves more problems)
+  assert.ok(d.latestHomework && d.latestHomework.total >= 1, `Missing latestHomework: ${JSON.stringify(d.latestHomework)}`)
+  assert.equal(
+    d.latestHomework.solvedCount + d.latestHomework.pendingProblems.length,
+    d.latestHomework.total,
+    'latestHomework solvedCount + pendingProblems must equal total',
+  )
   const hw1344 = d.latestHomework.problems.find((p) => p.pid === '1344')
-  assert.equal(hw1344?.solved, true, '#1344 must be recognized as solved via oilibaitian_uid79_records.json')
-  const pendPids = d.latestHomework.pendingProblems.map((p) => p.pid)
-  assert.ok(pendPids.includes('790') && pendPids.includes('793') && pendPids.includes('797'), `Expected 790/793/797 pending: ${JSON.stringify(pendPids)}`)
+  if (hw1344) assert.equal(hw1344.solved, true, '#1344 must be recognized as solved via oilibaitian_uid79_records.json')
+  assert.ok(d.latestHomework.pendingProblems.every((p) => !p.solved), 'pendingProblems must all be unsolved')
   assert.equal(d.agy.ready, true, `Expected agy.ready=true, got ${JSON.stringify(d.agy)}`)
   liveOverviewData = d
   return `${d.totals.submissions} subs, ${d.totals.uniqueAc} AC, hw=${d.latestHomework.solvedCount}/${d.latestHomework.total}, gesp8=${d.gesp8.summary.progSolved}/${d.gesp8.summary.progTotal}`
