@@ -3,14 +3,14 @@
   "title": "八级冲刺 · 793 空间跳跃",
   "mode": "coach",
   "subMode": "gesp8-coach",
-  "model": "gemini-4-hydrogen-medium",
+  "model": "gemini-4-neon-high",
   "conversationId": "d0f693c5-2840-4b64-a2ef-12378ac4db28",
   "previewQuery": "793",
   "activeProbKey": "793",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
   "createdAt": "2026-11-29T13:21:55.147Z",
-  "updatedAt": "2026-11-29T13:48:07.909Z",
+  "updatedAt": "2026-11-29T13:58:18.506Z",
   "messages": [
     {
       "role": "user",
@@ -227,6 +227,18 @@
       "model": "gemini-4-hydrogen-medium",
       "duration": 11.9,
       "ts": "2026-11-29T13:48:07.909Z"
+    },
+    {
+      "role": "user",
+      "text": "这题说是的迪杰斯特拉呀，然后我的代码也哇了。#include<bits/stdc++.h> #define int long long using namespace std; struct node{ \tint x,y; }; int n,s,t; int l[1111],r[1111],h[1111]; int ans[11111][2]; int dfs(int p,int d){ \tif(ans[p][d]!=INT_MAX){ \t\treturn ans[p][d]; \t} \tint g=0; \tint x=(d==0?l[p]:r[p]); \tfor(int i=1;i<=n;i++){ \t\tif(h[i]<h[p]&&l[i]<=x&&x<=r[i]){ \t\t\tg=max(g,i); \t\t} \t} \tint tx; \tif(g==0){ \t\ttx=INT_MAX; \t}else if(g==t){ \t\ttx=h[p]-h[g]; \t}else{ \t\ttx=(h[p]-h[g])+min((x-l[g])+dfs(g,0),(r[g]-x)+dfs(g,1)); \t} \treturn ans[p][d]=tx; } signed main(){ \tios::sync_with_stdio(0);cin.tie(0);cout.tie(0); \tcin>>n; \tcin>>s>>t; \tfor(int i=1;i<=n;i++){ \t\tcin>>l[i]>>r[i]>>h[i]; \t} \tfor(int i=1;i<=n;i++){ \t\tfor(int j=1;j<=2;j++){ \t\t\tans[i][j]=INT_MAX; \t\t} \t} \tint x=min(dfs(s,0),(r[s]-l[s])+dfs(s,1)); \tif(x>INT_MAX){ \t\tcout<<-1; \t}else{ \t\tcout<<x; \t} \treturn 0; }",
+      "ts": "2026-11-29T13:58:18.506Z"
+    },
+    {
+      "role": "assistant",
+      "text": "放心，思路完全没错！因为高度只降不升、图里没有环，所以**迪杰斯特拉**和你的**记忆化搜索**都是满分做法（记忆化还更短）。\n你的代码 WA 不是算法问题，而是藏了 4 个小 bug，照着改完就稳过：\n① 初始化 `for(int j=1; j<=2; j++)` 越界了，`ans` 第二维是 `0` 和 `1`，导致 `ans[i][0]` 一直是 `0`；且初值建议改成 `-1`（别用 `INT_MAX`，否则摔死的点会反复重搜）。\n② `g = max(g, i)` 比的是**编号**不是**高度**！应改成 `if (h[i] > h[g]) g = i;`（因为全局 `h[0] = 0`，直接比高度就行）。\n③ `if (x > INT_MAX)` 漏了等号（两边都摔死时 `min` 正好等于 `INT_MAX`），要改成 `>=`；再在最前面补个 `if (s == t)` 输出 `0`。\n改完这几处先跑样例再交一发，看看是不是直接绿 AC！",
+      "model": "gemini-4-neon-high",
+      "duration": 29.6,
+      "ts": "2026-11-29T13:58:18.506Z"
     }
   ]
 }
