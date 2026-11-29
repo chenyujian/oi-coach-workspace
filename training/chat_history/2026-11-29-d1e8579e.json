@@ -1,0 +1,28 @@
+{
+  "id": "2026-11-29-d1e8579e",
+  "title": "八级冲刺 · 793 空间跳跃",
+  "mode": "coach",
+  "subMode": "gesp8-coach",
+  "model": "gemini-4-hydrogen-medium",
+  "conversationId": "d0f693c5-2840-4b64-a2ef-12378ac4db28",
+  "previewQuery": "793",
+  "activeProbKey": "793",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "createdAt": "2026-11-29T13:21:55.147Z",
+  "updatedAt": "2026-11-29T13:21:55.147Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "按【🪜 B型·子任务原位升级】攻克【793 [GESP2024.06 八级] 空间跳跃】",
+      "ts": "2026-11-29T13:21:55.147Z"
+    },
+    {
+      "role": "assistant",
+      "text": "麒麒好！咱们先拿一个只有 3 块挡板的小例子热热身（先不提算法和复杂度，纯口算）：\n- 1 号挡板 `[1, 5]`，高度 `10`；2 号挡板 `[3, 8]`，高度 `6`；3 号挡板 `[7, 10]`，高度 `2`。\n规则是从 **1 号左端点（x = 1）** 出发，目标是到达 **3 号挡板**（横着走 1 格或竖着掉 1 格都耗费 1 秒）。\n请口算一下：从 1 号掉到 2 号时会落在 `x = ?` 的位置？最终到达 3 号挡板最少一共需要几秒？",
+      "model": "gemini-4-hydrogen-medium",
+      "duration": 11.7,
+      "ts": "2026-11-29T13:21:55.147Z"
+    }
+  ]
+}
