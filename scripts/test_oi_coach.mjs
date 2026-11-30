@@ -1470,6 +1470,18 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   await askQuizBtn.props.onClick()
   assert.equal(mockAgyPayloads.at(-1)?.subMode, 'gesp8-quiz-drill', 'Quiz card ask-coach must dispatch subMode=gesp8-quiz-drill')
   tree = slots.main()
+  const quizCoachText = flattenText(tree)
+  assert.ok(
+    quizCoachText.includes('收起原题') &&
+      quizCoachText.includes('GESP 八级客观题') &&
+      quizCoachText.includes('题干') &&
+      quizCoachText.includes('你刚才选的选项'),
+    `Launching GESP8 quiz drill must auto-expand full original question and options in Coach Room; got: ${quizCoachText.slice(0, 500)}`,
+  )
+  assert.ok(
+    !quizCoachText.includes('能被 3 整除看各位数字之和') && !quizCoachText.includes('两步秒杀'),
+    'GESP8 quiz inline preview must NOT leak answer explanations',
+  )
   const returnBackBtn = findButtons(tree).find((b) => flattenText(b).includes('返回八级闯关'))
   assert.ok(returnBackBtn, 'CoachRoomTab missing ↩ 返回八级闯关 header button')
   returnBackBtn.props.onClick()

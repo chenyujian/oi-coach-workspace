@@ -954,11 +954,12 @@ window.__ModuleLoader__.load({
         )
         const rec = res.chat
         if (!rec) return
+        const quizInlinePreview = rec.subMode === 'gesp8-quiz-drill' ? findGesp8QuizPreviewByTitle(rec.title) : null
         setState({
           tab: 'coach',
           returnNav: null,
-          problemPreview: null,
-          showProblemPreview: false,
+          problemPreview: quizInlinePreview,
+          showProblemPreview: Boolean(quizInlinePreview),
           agyChat: {
             open: true,
             chatId: rec.id,
@@ -975,8 +976,8 @@ window.__ModuleLoader__.load({
           },
         })
         const effectivePreview = rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || '')
-        if (effectivePreview && !rec.skipProblemContext) {
-          void fetchProblemPreview(effectivePreview)
+        if (!quizInlinePreview && effectivePreview && !rec.skipProblemContext) {
+          void fetchProblemPreview(effectivePreview, rec.subMode === 'gesp8-obj-review')
         }
       } catch (err) {
         if (/鉴权|口令|403/.test(String(err?.message || ''))) activeParentPin = ''
@@ -1105,7 +1106,37 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function fetchProblemPreview(queryText) {
+    function buildGesp8QuizPreview(groupTitle, q, pickedStr = '') {
+      if (!q || !q.q) return null
+      const lines = [`**题干**：${q.q}`, '']
+      for (const opt of q.options || []) lines.push(`- ${opt}`)
+      if (pickedStr) {
+        lines.push('', `> 你刚才选的选项：**${pickedStr}**`)
+      }
+      return {
+        title: `${groupTitle || 'GESP 八级闯关'} · ${q.id}`,
+        platform: 'GESP 八级客观题',
+        statement: lines.join('\n'),
+      }
+    }
+
+    function findGesp8QuizPreviewByTitle(chatTitle) {
+      const m = /([a-z]+(?:-[a-z]+)*-\d+)\b/i.exec(String(chatTitle || ''))
+      if (!m) return null
+      const qid = m[1].toLowerCase()
+      const allPacks = [...GESP8_BLIND_PACKS, ...GESP8_TEMPLATE_PACKS]
+      for (const pk of allPacks) {
+        const hit = (pk.questions || []).find((q) => String(q.id || '').toLowerCase() === qid)
+        if (hit) {
+          const pickedIdx = state.gesp8QuizAnswers?.[hit.id]
+          const pickedStr = pickedIdx !== undefined && hit.options?.[pickedIdx] ? hit.options[pickedIdx] : ''
+          return buildGesp8QuizPreview(pk.title, hit, pickedStr)
+        }
+      }
+      return null
+    }
+
+    async function fetchProblemPreview(queryText, autoOpen = false) {
       const q = String(queryText || '').trim()
       if (!q) {
         setState({ problemPreview: null, showProblemPreview: false })
@@ -1115,7 +1146,7 @@ window.__ModuleLoader__.load({
         const res = await fetchJson(`${API}/problem-preview?q=${encodeURIComponent(q.slice(0, 200))}`)
         setState({
           problemPreview: res.found ? res.problem : null,
-          showProblemPreview: false,
+          showProblemPreview: Boolean(res.found && autoOpen),
         })
       } catch {
         setState({ problemPreview: null, showProblemPreview: false })
@@ -1217,7 +1248,12 @@ window.__ModuleLoader__.load({
         notice: null,
         intakeText: '',
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
-        ...(isNew ? { problemPreview: null, showProblemPreview: false } : {}),
+        ...(isNew
+          ? {
+              problemPreview: opts.inlinePreview || null,
+              showProblemPreview: Boolean(opts.inlinePreview && opts.autoOpenPreview !== false),
+            }
+          : {}),
         agyChat: {
           open: true,
           chatId,
@@ -1234,8 +1270,8 @@ window.__ModuleLoader__.load({
         },
       })
 
-      if (isNew && mode === 'coach' && !skipProblemContext && previewQuery) {
-        void fetchProblemPreview(previewQuery)
+      if (isNew && mode === 'coach' && !opts.inlinePreview && !skipProblemContext && previewQuery) {
+        void fetchProblemPreview(previewQuery, Boolean(opts.autoOpenPreview))
       }
 
       try {
@@ -1407,6 +1443,8 @@ window.__ModuleLoader__.load({
       subMode = '',
       intakeMode = '',
       returnNav = null,
+      inlinePreview = null,
+      autoOpenPreview = false,
     }) {
       const wantsParent = !state.data?.isWindows && presetId === 'oi-parent'
       const pin = wantsParent ? ensureParentPin('请输入家长口令以进入家长教研模式：') : ''
@@ -1423,6 +1461,8 @@ window.__ModuleLoader__.load({
           intakeMode: wantsParent ? '' : intakeMode,
           parentPin: wantsParent ? pin : undefined,
           returnNav,
+          inlinePreview,
+          autoOpenPreview,
         })
         return
       }
@@ -3185,6 +3225,7 @@ window.__ModuleLoader__.load({
           title: `八级客观复盘 · ${p.session || p.pid}`,
           displayText: `慢放复盘作业客观卷【${p.displayTitle || p.title}】（当前最高折算 ${scaled}/50 分）`,
           previewQuery: p.pid,
+          autoOpenPreview: true,
           prompt: `教练，我刚在信奥李拜天交了老师布置的【${p.displayTitle || p.title}】（题号 ${p.pid}，折算得分 ${scaled}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！如果系统已识别出我答错的题号，请先挑第 1 道错题用六年级具体小数字带我推算；如果没有识别到具体错题号，请先问我想先复盘第几题！`,
         })
         return
@@ -4724,6 +4765,7 @@ window.__ModuleLoader__.load({
           title: `八级客观复盘 · ${paper.session}`,
           displayText: `慢放复盘【${paper.title}】的错题（当前最高折算 ${paper.scaledBest ?? '--'}/50 分）`,
           previewQuery: paper.pid,
+          autoOpenPreview: true,
           returnNav: { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' },
           prompt: `教练，我刚在信奥李拜天交了【${paper.title}】（题号 ${paper.pid}，折算得分 ${paper.scaledBest ?? '?'}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！如果系统已识别出我答错的题号，请先挑第 1 道错题用六年级具体小数字带我推算；如果没有识别到具体错题号，请先问我想先复盘第几题！`,
         })
@@ -4742,6 +4784,8 @@ window.__ModuleLoader__.load({
             : `这道八级闯关题我有点卡壳，请别直接报答案，拿小例子带我推【${q.q.slice(0, 32)}…】`,
           previewQuery: '',
           skipProblemContext: true,
+          inlinePreview: buildGesp8QuizPreview(groupTitle, q, pickedStr),
+          autoOpenPreview: true,
           returnNav: navBack,
           prompt: [
             `教练，我在做八级冲刺【${groupTitle}】的这道题：`,
