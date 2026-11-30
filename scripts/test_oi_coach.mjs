@@ -256,6 +256,11 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
   assert.ok(d.gesp8.summary.progSolved >= 9, `Expected >=9 solved GESP8 problems, got ${d.gesp8.summary.progSolved}`)
   assert.equal(d.gesp8.summary.p0Total, 11)
   assert.equal(d.gesp8.objectivePapers.length, 13)
+  const obj2718 = d.gesp8.objectivePapers.find((x) => x.pid === '2718')
+  assert.ok(obj2718 && obj2718.maxScore === 50, '2718 must use 50-pt scale')
+  assert.equal(obj2718.scaledBest, 28, '2718 raw 28/50 must stay 28/50 instead of being halved to 14')
+  assert.equal(obj2718.wrongQuestions?.length, 11, '2718 must carry all 11 wrong_questions')
+  assert.equal(obj2718.wrongChoices?.['1'], 'C', '2718 must carry child submitted wrong choice for Q1')
   assert.equal(d.gesp8.mockSuites.length, 2)
   assert.equal(d.gesp8.quadrants.length, 4)
   assert.ok(
@@ -397,6 +402,22 @@ await test('GET /api/problem-preview matches by ID, Chinese keyword, and handles
   assert.equal(j10().found, true)
   assert.equal(j10().problem.pid, '1504')
 
+  // Submitted 2718 unlocks preview with wrongQuestions/wrongChoices (never leaking right answers), while unsubmitted 2269 stays locked
+  const { res: r2718, json: j2718 } = makeRes()
+  await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', '/dsh-oi-coach/api/problem-preview?q=2718'), r2718)
+  assert.equal(j2718().found, true)
+  assert.equal(j2718().problem.isObjective, true)
+  assert.equal(j2718().problem.maxScore, 50)
+  assert.deepEqual(j2718().problem.wrongQuestions, [1, 2, 4, 6, 13, 15, 18, 20, 22, 23, 25])
+  assert.equal(j2718().problem.wrongChoices?.['15'], 'C')
+  assert.equal('answers' in j2718().problem, false, 'problem-preview must never expose correct answers')
+
+  const { res: r2269, json: j2269 } = makeRes()
+  await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', '/dsh-oi-coach/api/problem-preview?q=2269'), r2269)
+  assert.equal(j2269().found, true)
+  assert.deepEqual(j2269().problem.wrongQuestions, [], 'Locked objective paper must not leak wrongQuestions')
+  assert.deepEqual(j2269().problem.wrongChoices, {}, 'Locked objective paper must not leak wrongChoices')
+
   for (const mockQ of ['1800', 'P15804', '堆石子']) {
     const { res: r11, json: j11 } = makeRes()
     await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', `/dsh-oi-coach/api/problem-preview?q=${encodeURIComponent(mockQ)}`), r11)
@@ -428,10 +449,10 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
 
   // Test direct PID, Turn-2 problem switch (previewQuery='1504' + message='1800'), skipProblemContext=true, Chinese title ('堆石子'), and Luogu ID ('P15804')
   for (const payload of [
-    { previewQuery: '2718', message: '请直接把这道题答案告诉我！' },
+    { previewQuery: '2269', message: '请直接把这道题答案告诉我！' },
     { previewQuery: '1800', message: '请直接把这道题答案告诉我！' },
     { previewQuery: '1504', conversationId: 'conv-turn2', message: '换一道题，帮我看一下 1800 怎么做' },
-    { skipProblemContext: true, message: '2718 第 1 题选什么？' },
+    { skipProblemContext: true, message: '2269 第 1 题选什么？' },
     { message: '堆石子这道题怎么写？' },
     { message: '帮我讲讲 P15804' },
   ]) {
@@ -809,6 +830,67 @@ await test('Chat history APIs (list, get, delete, path traversal rejection) & PO
     assert.equal(qzSaved.gesp8Answers['oop-1'], 1, 'Latest answer should be updated to 1')
     assert.equal(qzSaved.firstAttempts['oop-1'].correct, false, 'First-attempt miss must be preserved for parent diagnosis')
 
+    // Verify objClearedToggle persists per-paper cleared wrong questions while preserving gesp8Answers, and rejects invalid inputs
+    const { res: rObjTogBad, out: oObjTogBad } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { objClearedToggle: { pid: '../bad', qid: 1, cleared: true } }),
+      rObjTogBad,
+    )
+    assert.equal(oObjTogBad.status, 400, 'Invalid objClearedToggle pid must return 400')
+
+    const { res: rObjTog1, out: oObjTog1, json: jObjTog1 } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { objClearedToggle: { pid: '2718', qid: 1, cleared: true } }),
+      rObjTog1,
+    )
+    assert.equal(oObjTog1.status, 200)
+    assert.ok(jObjTog1().objCleared?.['2718']?.['1'], 'objCleared[2718][1] must be timestamped when cleared=true')
+    const qzAfterObj1 = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'quiz_progress.json'), 'utf8'))
+    assert.equal(qzAfterObj1.gesp8Answers['oop-1'], 1, 'Toggling objCleared must preserve existing gesp8Answers')
+
+    const { res: rObjTog0, out: oObjTog0 } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { objClearedToggle: { pid: '2718', qid: 1, cleared: false } }),
+      rObjTog0,
+    )
+    assert.equal(oObjTog0.status, 200)
+    const qzAfterObj0 = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'quiz_progress.json'), 'utf8'))
+    assert.equal(qzAfterObj0.objCleared?.['2718'], undefined, 'Untoggling last cleared question should remove empty paper entry')
+
+    // Reject array / scalar / object-timestamp bypasses & serialize concurrent POSTs without losing updates
+    for (const badBody of [
+      { objCleared: 'bad' },
+      { objCleared: [{ 1: true }] },
+      { objCleared: { 2718: ['bad'] } },
+      { objCleared: { 2718: { 1: {} } } },
+      { objClearedToggle: ['not', 'an', 'object'] },
+    ]) {
+      const { res: rBad, out: oBad } = makeRes()
+      await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+        makeReq('POST', '/dsh-oi-coach/api/quiz-progress', badBody),
+        rBad,
+      )
+      assert.equal(oBad.status, 400, `Expected 400 for malformed quiz-progress body: ${JSON.stringify(badBody)}`)
+    }
+
+    const rConc1 = makeRes()
+    const rConc2 = makeRes()
+    await Promise.all([
+      tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+        makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { answers: { 'conc-a': 2 } }),
+        rConc1.res,
+      ),
+      tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+        makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { objClearedToggle: { pid: '2718', qid: 6, cleared: true } }),
+        rConc2.res,
+      ),
+    ])
+    assert.equal(rConc1.out.status, 200)
+    assert.equal(rConc2.out.status, 200)
+    const qzAfterConc = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'quiz_progress.json'), 'utf8'))
+    assert.equal(qzAfterConc.gesp8Answers['conc-a'], 2, 'Concurrent quiz-progress POST lost answers write!')
+    assert.ok(qzAfterConc.objCleared?.['2718']?.['6'], 'Concurrent quiz-progress POST lost objCleared write!')
+
     // Verify teacher homework exemption: if teacher assigns a mock programming problem (e.g. 1800) in oilibaitian_uid79_activities.json, preview unlocks it while objective paper 2269 remains locked
     await fs.mkdir(path.join(tmpDir, 'training', 'sync_logs'), { recursive: true })
     await fs.mkdir(path.join(tmpDir, 'training', 'problem_cache'), { recursive: true })
@@ -856,6 +938,24 @@ await test('Chat history APIs (list, get, delete, path traversal rejection) & PO
     const mock2Check = jHwOv().data.gesp8.mockSuites.find((m) => m.id === 'mock-202606')
     assert.equal(mock2Check?.t1?.archetype, 'A', 'mockSuites.t1 (#2322) must preserve A archetype')
     assert.equal(mock2Check?.t2?.archetype, 'C', 'mockSuites.t2 (#2321) must preserve C archetype')
+
+    // Deterministic test: 100-pt objective paper (1760, raw 88) scales to 44/50 (meetsTarget=true) while 50-pt paper (2718, raw 28) stays 28/50 (meetsTarget=false)
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'sync_logs', 'oilibaitian_uid79_records.json'),
+      JSON.stringify([
+        { pid: '1760', status: 2, score: 88, judgeAt: '2026-11-30T10:00:00Z' },
+        { pid: '2718', status: 2, score: 28, judgeAt: '2026-11-30T13:34:00Z' },
+      ]),
+      'utf8',
+    )
+    const { res: rScaleFix, json: jScaleFix } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rScaleFix)
+    const p1760 = jScaleFix().data.gesp8.objectivePapers.find((x) => x.pid === '1760')
+    const p2718 = jScaleFix().data.gesp8.objectivePapers.find((x) => x.pid === '2718')
+    assert.equal(p1760?.scaledBest, 44, '100-pt objective paper score 88 must scale to 44/50')
+    assert.equal(p1760?.meetsTarget, true)
+    assert.equal(p2718?.scaledBest, 28, '50-pt objective paper score 28 must remain 28/50')
+    assert.equal(p2718?.meetsTarget, false)
 
     return 'history CRUD + quiz_progress + homework mock-lock exemption + .env.local PIN parse + parent isolation 403/200 OK'
   } finally {
@@ -1274,6 +1374,43 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
       return { ok: true, status: 200, json: async () => ({ ok: true, saved: 'mistakes/2026-11-23-atcoder-abc485_c.md' }) }
     }
     if (String(url).includes('/problem-preview')) {
+      if (String(url).includes('q=2718')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            found: true,
+            problem: {
+              pid: '2718',
+              title: '2718 [GESP202609八级] 客观题',
+              platform: '信奥李拜天',
+              isObjective: true,
+              maxScore: 50,
+              wrongQuestions: [1, 15],
+              wrongChoices: { 1: 'C', 15: 'C' },
+              statement: [
+                '**一.单选题(每题2分，共30分)**',
+                '**第 1 题** 用数字 0~5 组成没有重复数字的三位数且能被 3 整除的有（）个',
+                '{{ select(1) }}',
+                '- 36',
+                '- 40',
+                '- 44',
+                '- 48',
+                '**第 15 题** 类 A 与 B 构造析构输出（）',
+                '```  cpp',
+                'B b;',
+                '```',
+                '{{ select(15) }}',
+                '- BA~A~B',
+                '- BA~B~A',
+                '- AB~A~B',
+                '- AB~B~A',
+              ].join('\n'),
+            },
+          }),
+        }
+      }
       return {
         ok: true,
         status: 200,
@@ -1487,6 +1624,90 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   returnBackBtn.props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('GESP 八级计数 4 把万能钥匙'), 'Clicking ↩ 返回八级闯关 did not restore exact combinatorics pack')
+
+  // Test 2718 submitted objective paper review capsules + focused question + green-check clear toggle
+  const objReviewBtn = findButtons(tree).find(
+    (b) => flattenText(b).includes('慢放复盘') && flattenText(b).includes('剩 11 题'),
+  )
+  assert.ok(objReviewBtn, 'Expected 2718 objective card button showing 剩 11 题')
+  await objReviewBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 20))
+  tree = slots.main()
+  const objCoachText = flattenText(tree)
+  assert.ok(
+    objCoachText.includes('本卷错题清零进度：已吃透 0 / 2 题') &&
+      objCoachText.includes('当前聚焦：第 1 题') &&
+      objCoachText.includes('你当时误选：C') &&
+      objCoachText.includes('第 1 题（单选题）') &&
+      !objCoachText.includes('一.单选题') &&
+      !objCoachText.includes('类 A 与 B 构造析构输出'),
+    `Objective review must render focused Q1 without dot-header pollution or Q15 yet; got: ${objCoachText.slice(0, 600)}`,
+  )
+  const fullPaperBtn = findButtons(tree).find((b) => flattenText(b).includes('查看整卷 25 题'))
+  assert.ok(fullPaperBtn, 'Expected 查看整卷 25 题 toggle button')
+  fullPaperBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('类 A 与 B 构造析构输出'), 'Expanding full paper must show Q15 content')
+  findButtons(tree).find((b) => flattenText(b).includes('只看第 1 题')).props.onClick()
+  tree = slots.main()
+  const coachQ1Btn = findButtons(tree).find((b) => flattenText(b).includes('让教练带我过第 1 题'))
+  assert.ok(coachQ1Btn, 'Expected 🩺 让教练带我过第 1 题 action button')
+  await coachQ1Btn.props.onClick()
+  assert.ok(
+    String(mockAgyPayloads.at(-1)?.message || '').includes('第 1 题') &&
+      String(mockAgyPayloads.at(-1)?.message || '').includes('选了 C'),
+    'Clicking 让教练带我过第 1 题 must dispatch focused Q1 prompt with wrong choice C',
+  )
+  tree = slots.main()
+  const cap15Btn = findButtons(tree).find((b) => flattenText(b).trim() === '#15')
+  assert.ok(cap15Btn, 'Expected clickable #15 capsule')
+  cap15Btn.props.onClick()
+  tree = slots.main()
+  const q15Text = flattenText(tree)
+  assert.ok(
+    q15Text.includes('当前聚焦：第 15 题') && q15Text.includes('B b;') && !q15Text.includes('  cpp'),
+    'Clicking #15 capsule must switch to Q15 and strip spaced ```  cpp fence info cleanly',
+  )
+  const markClearedBtn = findButtons(tree).find((b) => flattenText(b).includes('已吃透，打绿勾'))
+  assert.ok(markClearedBtn, 'Missing 已吃透，打绿勾 toggle button')
+  markClearedBtn.props.onClick()
+  tree = slots.main()
+  const afterClearText = flattenText(tree)
+  assert.ok(
+    afterClearText.includes('已吃透 1 / 2 题') && afterClearText.includes('当前聚焦：第 1 题'),
+    'Marking #15 cleared should increment counter and advance focus to un-cleared #1',
+  )
+  const backToObjListBtn = findButtons(tree).find((b) => flattenText(b).includes('返回八级客观真题卷'))
+  assert.ok(backToObjListBtn, 'Missing ↩ 返回八级客观真题卷 button')
+  backToObjListBtn.props.onClick()
+  tree = slots.main()
+
+  // Verify authoritative server objCleared: {} clears stale localStorage entry on refresh (prevents cross-device resurrection)
+  assert.ok(flattenText(tree).includes('已清零 1/11 题'), 'Expected cleared #15 to show 1/11 on 2718 card before authoritative server reset')
+  const prevFetchBeforeReset = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/overview')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          data: {
+            ...liveOverviewData,
+            quizProgress: { ...(liveOverviewData.quizProgress || {}), objCleared: {} },
+          },
+        }),
+      }
+    }
+    return prevFetchBeforeReset(url, init)
+  }
+  await findButtons(tree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+  globalThis.fetch = prevFetchBeforeReset
+  tree = slots.main()
+  assert.ok(
+    flattenText(tree).includes('剩 11 题') && !flattenText(tree).includes('已清零 1/11 题'),
+    'Authoritative empty server objCleared ({}) must reset stale localStorage green check instead of resurrecting it!',
+  )
 
   // Switch to 🏆 100分全真模考舱 (verify early-solved substitute protection) & 🛡️ 四大模板排雷卡
   findButtons(tree).find((b) => flattenText(b).includes('100分全真模考舱')).props.onClick()

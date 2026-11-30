@@ -754,6 +754,97 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function loadSavedObjCleared() {
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('oi_gesp8_obj_cleared_v1') : null
+        return raw ? JSON.parse(raw) || {} : {}
+      } catch {
+        return {}
+      }
+    }
+
+    function formatObjChoiceLabel(qid, choice) {
+      const c = String(choice || '').toUpperCase()
+      if (!c) return ''
+      if (Number(qid) >= 16) {
+        if (c === 'A') return 'A（正确）'
+        if (c === 'B') return 'B（错误）'
+      }
+      return c
+    }
+
+    function parseObjectiveQuestionBlocks(statement) {
+      const lines = String(statement || '').replace(/\r\n/g, '\n').split('\n')
+      const blocks = {}
+      let i = 0
+      let stemLines = []
+      while (i < lines.length) {
+        const line = lines[i]
+        const s = line.trim()
+        const m = /^\{\{\s*select\((\d+)\)\s*\}\}$/.exec(s)
+        if (!m) {
+          if (stemLines.every((l) => !l.trim()) && /^(?:#{1,4}\s|\*\*[一二三][、.．])/.test(s)) {
+            stemLines = []
+            i++
+            continue
+          }
+          stemLines.push(line)
+          i++
+          continue
+        }
+        const qid = Number(m[1])
+        const fenceCnt = stemLines.filter((l) => l.trim().startsWith('```')).length
+        if (fenceCnt % 2 === 1) stemLines.push('```')
+        let j = i + 1
+        const opts = []
+        let inOptFence = false
+        while (j < lines.length) {
+          const raw = lines[j]
+          const sj = raw.trim()
+          if (inOptFence) {
+            opts[opts.length - 1].push(raw)
+            if (sj.startsWith('```')) inOptFence = false
+            j++
+            continue
+          }
+          if (sj === '') {
+            j++
+            continue
+          }
+          if (sj.startsWith('- ')) {
+            const firstOpt = sj.slice(2).trim()
+            opts.push([firstOpt])
+            if (firstOpt.startsWith('```')) inOptFence = true
+            j++
+            continue
+          }
+          if (opts.length > 0 && (raw.startsWith('  ') || raw.startsWith('\t'))) {
+            opts[opts.length - 1].push(raw)
+            if (sj.startsWith('```')) inOptFence = true
+            j++
+            continue
+          }
+          break
+        }
+        const letters = ['A', 'B', 'C', 'D', 'E', 'F']
+        const stemText = stemLines.join('\n').trim()
+        const cleanStem = stemText.replace(/^\*\*第\s*\d+\s*题\*\*\s*/, '').replace(/^\d+\.\s*/, '')
+        const typeLabel = qid >= 16 ? '判断题' : '单选题'
+        const optMd = opts
+          .map((linesArr, idx) => {
+            const letter = letters[idx] || String(idx + 1)
+            const body = linesArr.join('\n').trim()
+            if (body.startsWith('```')) return `- **${letter}.**\n${body}`
+            return `- **${letter}.** ${body}`
+          })
+          .join('\n')
+        blocks[qid] = `**第 ${qid} 题（${typeLabel}）** ${cleanStem}\n\n${optMd}`.trim()
+        stemLines = []
+        i = j
+      }
+      return blocks
+    }
+
     const listeners = new Set()
     let state = {
       loading: true,
@@ -765,6 +856,7 @@ window.__ModuleLoader__.load({
       gesp8PackId: 'oop',
       gesp8TplId: 'dijkstra',
       gesp8QuizAnswers: loadSavedGesp8Quiz(),
+      gesp8ObjCleared: loadSavedObjCleared(),
       fallbackSolvedPids: ['787', '788', '789', '791', '794', '795', '799', '800', '1505', '1344', '2322'],
       problemSubTab: 'unsolved',
       platformFilter: 'ALL',
@@ -794,6 +886,8 @@ window.__ModuleLoader__.load({
       },
       problemPreview: null,
       showProblemPreview: false,
+      objFocusQid: null,
+      objShowFullPaper: false,
       previewLang: 'bi',
       returnNav: null,
       studyFoldersInfo: null,
@@ -918,6 +1012,27 @@ window.__ModuleLoader__.load({
             body: JSON.stringify({ answers: mergedQuiz }),
           }).catch(() => {})
         }
+        const serverObjRaw = ovRes.data?.quizProgress?.objCleared
+        const serverHasObjCleared = Boolean(
+          serverObjRaw && typeof serverObjRaw === 'object' && !Array.isArray(serverObjRaw),
+        )
+        const localObjCleared = loadSavedObjCleared()
+        const mergedObjCleared = serverHasObjCleared ? serverObjRaw : localObjCleared
+        if (serverHasObjCleared) {
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('oi_gesp8_obj_cleared_v1', JSON.stringify(mergedObjCleared))
+            }
+          } catch {
+            // ignore storage quota
+          }
+        } else if (Object.keys(localObjCleared).length > 0) {
+          fetchJson(`${API}/quiz-progress`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ objCleared: localObjCleared }),
+          }).catch(() => {})
+        }
         setState({
           loading: false,
           data: ovRes.data,
@@ -925,6 +1040,7 @@ window.__ModuleLoader__.load({
           syncStatus: nextSync,
           fallbackSolvedPids: nextFallbackPids,
           gesp8QuizAnswers: mergedQuiz,
+          gesp8ObjCleared: mergedObjCleared,
           studyFoldersInfo: studyRes?.ok ? studyRes : state.studyFoldersInfo,
         })
       } catch (err) {
@@ -1169,17 +1285,25 @@ window.__ModuleLoader__.load({
     async function fetchProblemPreview(queryText, autoOpen = false) {
       const q = String(queryText || '').trim()
       if (!q) {
-        setState({ problemPreview: null, showProblemPreview: false })
+        setState({ problemPreview: null, showProblemPreview: false, objFocusQid: null, objShowFullPaper: false })
         return
       }
       try {
         const res = await fetchJson(`${API}/problem-preview?q=${encodeURIComponent(q.slice(0, 200))}`)
+        const prob = res.found ? res.problem : null
+        let nextFocusQid = null
+        if (prob?.isObjective && Array.isArray(prob.wrongQuestions) && prob.wrongQuestions.length > 0) {
+          const clearedMap = state.gesp8ObjCleared?.[prob.pid] || {}
+          nextFocusQid = prob.wrongQuestions.find((num) => !clearedMap[String(num)]) ?? prob.wrongQuestions[0]
+        }
         setState({
-          problemPreview: res.found ? res.problem : null,
-          showProblemPreview: Boolean(res.found && autoOpen),
+          problemPreview: prob,
+          showProblemPreview: Boolean(prob && autoOpen),
+          objFocusQid: nextFocusQid,
+          objShowFullPaper: false,
         })
       } catch {
-        setState({ problemPreview: null, showProblemPreview: false })
+        setState({ problemPreview: null, showProblemPreview: false, objFocusQid: null, objShowFullPaper: false })
       }
     }
 
@@ -1219,7 +1343,7 @@ window.__ModuleLoader__.load({
         agyTimerId = null
       }
       setState({
-        ...(clearMessages ? { problemPreview: null, showProblemPreview: false, returnNav: null } : {}),
+        ...(clearMessages ? { problemPreview: null, showProblemPreview: false, objFocusQid: null, objShowFullPaper: false, returnNav: null } : {}),
         agyChat: {
           ...state.agyChat,
           sending: false,
@@ -1282,6 +1406,8 @@ window.__ModuleLoader__.load({
           ? {
               problemPreview: opts.inlinePreview || null,
               showProblemPreview: Boolean(opts.inlinePreview && opts.autoOpenPreview !== false),
+              objFocusQid: null,
+              objShowFullPaper: false,
             }
           : {}),
         agyChat: {
@@ -1549,6 +1675,49 @@ window.__ModuleLoader__.load({
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ answers: next, event: { qid, picked: idx, correct: Boolean(isCorrect) } }),
+      }).catch(() => {})
+    }
+
+    function toggleObjWrongCleared(pid, qid, wrongQuestions = []) {
+      const pidStr = String(pid || '').trim()
+      const qNum = Number(qid)
+      if (!pidStr || !Number.isInteger(qNum) || qNum <= 0) return
+      const prevAll = state.gesp8ObjCleared || {}
+      const prevPaper = { ...(prevAll[pidStr] || {}) }
+      const nextCleared = !prevPaper[String(qNum)]
+      if (nextCleared) {
+        prevPaper[String(qNum)] = new Date().toISOString()
+      } else {
+        delete prevPaper[String(qNum)]
+      }
+      const nextAll = { ...prevAll }
+      if (Object.keys(prevPaper).length > 0) nextAll[pidStr] = prevPaper
+      else delete nextAll[pidStr]
+
+      let nextFocus = state.objFocusQid
+      if (nextCleared && Array.isArray(wrongQuestions) && wrongQuestions.length > 0) {
+        const idxNow = wrongQuestions.indexOf(qNum)
+        const afterNow = idxNow >= 0 ? wrongQuestions.slice(idxNow + 1) : []
+        const remaining =
+          afterNow.find((q) => !prevPaper[String(q)]) ??
+          wrongQuestions.find((q) => !prevPaper[String(q)])
+        if (remaining !== undefined) nextFocus = remaining
+      }
+      setState({
+        gesp8ObjCleared: nextAll,
+        objFocusQid: nextFocus,
+      })
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('oi_gesp8_obj_cleared_v1', JSON.stringify(nextAll))
+        }
+      } catch {
+        // ignore storage quota
+      }
+      fetchJson(`${API}/quiz-progress`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ objClearedToggle: { pid: pidStr, qid: qNum, cleared: nextCleared } }),
       }).catch(() => {})
     }
 
@@ -2834,7 +3003,7 @@ window.__ModuleLoader__.load({
       }
 
       // 1. Split out fenced code blocks ```...```
-      const codeSplitRe = /```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g
+      const codeSplitRe = /```[ \t]*([a-zA-Z0-9_+-]*)[ \t]*\n?([\s\S]*?)```/g
       const blocks = []
       let last = 0
       let m
@@ -3242,23 +3411,41 @@ window.__ModuleLoader__.load({
       })
     }
 
+    function buildObjReviewPromptHint(paper, clearedMap = {}) {
+      const wrongList = Array.isArray(paper?.wrongQuestions) ? paper.wrongQuestions : []
+      const nextQ = wrongList.find((q) => !clearedMap[String(q)]) ?? wrongList[0] ?? null
+      const clearedCnt = wrongList.filter((q) => Boolean(clearedMap[String(q)])).length
+      const nextChoice =
+        nextQ && paper?.wrongChoices?.[String(nextQ)] ? formatObjChoiceLabel(nextQ, paper.wrongChoices[String(nextQ)]) : ''
+      return nextQ
+        ? `系统已定位我答错的 ${wrongList.length} 道题（已清零 ${clearedCnt} 题）。本轮请先从第 ${nextQ} 题切入${nextChoice ? `（我当时误选了 ${nextChoice}）` : ''}！`
+        : '如果系统已识别出我答错的题号，请先挑第 1 道错题用六年级具体小数字带我推算；如果没有识别到具体错题号，请先问我想先复盘第几题！'
+    }
+
     function launchHomeworkItem(p) {
       if (p.isObjective) {
         if (!p.attempts) {
           openOjUrl(p.url, `${p.pid} ${p.displayTitle || p.title}`)
           return
         }
-        const scaled = p.scaledBest ?? (p.bestScore !== null && p.bestScore !== undefined ? Math.round(Number(p.bestScore) * 5) / 10 : '--')
-        void launchCoachSession({
+        const rawNum = p.bestScore !== null && p.bestScore !== undefined ? Number(p.bestScore) : null
+        const scaled =
+          p.scaledBest ??
+          (rawNum !== null
+            ? p.maxScore === 100 || rawNum > 50
+              ? Math.round(rawNum * 5) / 10
+              : Math.round(rawNum * 10) / 10
+            : '--')
+        const nextHint = buildObjReviewPromptHint(p, state.gesp8ObjCleared?.[p.pid] || {})
+        return launchCoachSession({
           presetId: 'oi-coach',
           subMode: 'gesp8-obj-review',
           title: `八级客观复盘 · ${p.session || p.pid}`,
           displayText: `慢放复盘作业客观卷【${p.displayTitle || p.title}】（当前最高折算 ${scaled}/50 分）`,
           previewQuery: p.pid,
           autoOpenPreview: true,
-          prompt: `教练，我刚在信奥李拜天交了老师布置的【${p.displayTitle || p.title}】（题号 ${p.pid}，折算得分 ${scaled}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！如果系统已识别出我答错的题号，请先挑第 1 道错题用六年级具体小数字带我推算；如果没有识别到具体错题号，请先问我想先复盘第几题！`,
+          prompt: `教练，我刚在信奥李拜天交了老师布置的【${p.displayTitle || p.title}】（题号 ${p.pid}，折算得分 ${scaled}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！${nextHint}`,
         })
-        return
       }
       if (p.isGesp8) {
         startGesp8ProbSession(p, null)
@@ -3791,83 +3978,244 @@ window.__ModuleLoader__.load({
               ),
             ),
             pv && pv.statement && st.showProblemPreview
-              ? h(
-                  'div',
-                  {
-                    style: {
-                      maxWidth: pv.statementZh ? 960 : 840,
-                      margin: '10px auto 2px',
-                      padding: '12px 16px',
-                      borderRadius: 12,
-                      background: C.layer,
-                      border: `1px solid ${C.border}`,
-                      maxHeight: 290,
-                      overflowY: 'auto',
-                      fontSize: 13.5,
-                      lineHeight: 1.7,
-                      display: 'grid',
-                      gap: 8,
-                    },
-                  },
-                  h(
+              ? (() => {
+                  const hasObjWrong = Boolean(pv.isObjective && Array.isArray(pv.wrongQuestions) && pv.wrongQuestions.length > 0)
+                  const objWrong = hasObjWrong ? pv.wrongQuestions : []
+                  const clearedMap = hasObjWrong ? (st.gesp8ObjCleared?.[pv.pid] || {}) : {}
+                  const clearedCount = objWrong.filter((q) => Boolean(clearedMap[String(q)])).length
+                  const allCleared = hasObjWrong && clearedCount >= objWrong.length
+                  const activeObjQ = hasObjWrong
+                    ? objWrong.includes(Number(st.objFocusQid))
+                      ? Number(st.objFocusQid)
+                      : objWrong.find((q) => !clearedMap[String(q)]) ?? objWrong[0]
+                    : null
+                  const parsedObjBlocks = hasObjWrong ? parseObjectiveQuestionBlocks(pv.statement) : null
+                  const focusedBlockMd = activeObjQ && parsedObjBlocks?.[activeObjQ] ? parsedObjBlocks[activeObjQ] : ''
+                  const activePickedRaw = activeObjQ ? pv.wrongChoices?.[String(activeObjQ)] : ''
+                  const activePickedLabel = activePickedRaw ? formatObjChoiceLabel(activeObjQ, activePickedRaw) : ''
+                  const isActiveCleared = Boolean(activeObjQ && clearedMap[String(activeObjQ)])
+
+                  return h(
                     'div',
-                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
-                    h('div', { style: { fontWeight: 800, fontSize: 13.5 } }, `${pv.title}（${pv.platform}）`),
-                    pv.statementZh
+                    {
+                      style: {
+                        maxWidth: pv.statementZh ? 960 : 840,
+                        margin: '10px auto 2px',
+                        padding: '12px 16px',
+                        borderRadius: 12,
+                        background: C.layer,
+                        border: `1px solid ${C.border}`,
+                        maxHeight: hasObjWrong ? 370 : 290,
+                        overflowY: 'auto',
+                        fontSize: 13.5,
+                        lineHeight: 1.7,
+                        display: 'grid',
+                        gap: 8,
+                      },
+                    },
+                    h(
+                      'div',
+                      { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                      h('div', { style: { fontWeight: 800, fontSize: 13.5 } }, `${pv.title}（${pv.platform}）`),
+                      pv.statementZh
+                        ? h(
+                            'div',
+                            { className: 'oi-nav-seg', style: { padding: 2 } },
+                            ...[
+                              { id: 'bi', label: '🌐 中英对照' },
+                              { id: 'zh', label: '🇨🇳 中文题意' },
+                              { id: 'en', label: '🇬🇧 英文原卷' },
+                            ].map((opt) =>
+                              h(
+                                'button',
+                                {
+                                  key: opt.id,
+                                  type: 'button',
+                                  className: `oi-nav-btn ${st.previewLang === opt.id ? 'oi-nav-btn-active' : ''}`,
+                                  style: { padding: '3px 9px', fontSize: 12 },
+                                  onClick: () => setState({ previewLang: opt.id }),
+                                },
+                                opt.label,
+                              ),
+                            ),
+                          )
+                        : null,
+                    ),
+                    hasObjWrong
                       ? h(
                           'div',
-                          { className: 'oi-nav-seg', style: { padding: 2 } },
-                          ...[
-                            { id: 'bi', label: '🌐 中英对照' },
-                            { id: 'zh', label: '🇨🇳 中文题意' },
-                            { id: 'en', label: '🇬🇧 英文原卷' },
-                          ].map((opt) =>
+                          {
+                            style: {
+                              padding: '10px 12px',
+                              borderRadius: 10,
+                              background: C.base,
+                              border: `1px solid ${allCleared ? C.ok : C.border}`,
+                              display: 'grid',
+                              gap: 8,
+                            },
+                          },
+                          h(
+                            'div',
+                            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
                             h(
-                              'button',
-                              {
-                                key: opt.id,
-                                type: 'button',
-                                className: `oi-nav-btn ${st.previewLang === opt.id ? 'oi-nav-btn-active' : ''}`,
-                                style: { padding: '3px 9px', fontSize: 12 },
-                                onClick: () => setState({ previewLang: opt.id }),
-                              },
-                              opt.label,
+                              'div',
+                              { style: { fontSize: 12.5, fontWeight: 700, color: allCleared ? C.ok : C.text } },
+                              allCleared
+                                ? `🎉 全部 ${objWrong.length} 道错题已吃透！建议回李拜天闭卷重交冲 44+ 分`
+                                : `🎯 本卷错题清零进度：已吃透 ${clearedCount} / ${objWrong.length} 题`,
                             ),
+                            h(
+                              'div',
+                              { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                              allCleared
+                                ? h(
+                                    'button',
+                                    {
+                                      type: 'button',
+                                      className: 'oi-chip',
+                                      style: { borderColor: C.ok, color: C.ok, fontWeight: 700 },
+                                      onClick: () => openOjUrl(`https://www.oilibaitian.cn/p/${pv.pid}`, pv.title),
+                                    },
+                                    '🔗 回李拜天闭卷重交冲 44+',
+                                  )
+                                : null,
+                              focusedBlockMd
+                                ? h(
+                                    'button',
+                                    {
+                                      type: 'button',
+                                      className: 'oi-chip',
+                                      onClick: () => setState({ objShowFullPaper: !st.objShowFullPaper }),
+                                    },
+                                    st.objShowFullPaper ? `🔍 只看第 ${activeObjQ} 题` : '📄 查看整卷 25 题',
+                                  )
+                                : null,
+                            ),
+                          ),
+                          h(
+                            'div',
+                            { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                            ...objWrong.map((qNum) => {
+                              const qCleared = Boolean(clearedMap[String(qNum)])
+                              const isActive = qNum === activeObjQ
+                              const qWrongRaw = pv.wrongChoices?.[String(qNum)]
+                              const qWrongLbl = qWrongRaw ? formatObjChoiceLabel(qNum, qWrongRaw) : ''
+                              return h(
+                                'button',
+                                {
+                                  key: `obj-cap-${qNum}`,
+                                  type: 'button',
+                                  title: qWrongLbl ? `第 ${qNum} 题 · 当时误选 ${qWrongLbl}` : `第 ${qNum} 题`,
+                                  className: 'oi-chip',
+                                  style: {
+                                    padding: '3px 9px',
+                                    fontSize: 12,
+                                    fontWeight: isActive ? 800 : 600,
+                                    borderColor: isActive ? C.accent : qCleared ? C.ok : C.warn,
+                                    color: qCleared ? C.ok : isActive ? C.accent : C.text,
+                                    background: isActive ? C.layer : 'transparent',
+                                  },
+                                  onClick: () => setState({ objFocusQid: qNum, objShowFullPaper: false }),
+                                },
+                                `${qCleared ? '✓ ' : ''}#${qNum}`,
+                              )
+                            }),
+                          ),
+                          activeObjQ
+                            ? h(
+                                'div',
+                                { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 2 } },
+                                h(
+                                  'div',
+                                  { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 } },
+                                  h('span', { style: { fontWeight: 700, color: C.accent } }, `当前聚焦：第 ${activeObjQ} 题`),
+                                  activePickedLabel
+                                    ? h(
+                                        'span',
+                                        { className: 'oi-pill', style: { color: C.warn, borderColor: C.warn, fontSize: 11.5 } },
+                                        `你当时误选：${activePickedLabel}`,
+                                      )
+                                    : null,
+                                ),
+                                h(
+                                  'div',
+                                  { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                                  chat.mode !== 'parent'
+                                    ? h(
+                                        'button',
+                                        {
+                                          type: 'button',
+                                          className: 'oi-btn oi-btn-primary',
+                                          style: { padding: '4px 10px', fontSize: 12 },
+                                          disabled: Boolean(chat.sending),
+                                          onClick: () => {
+                                            const pickedNote = activePickedLabel ? `，我当时选了 ${activePickedLabel}` : ''
+                                            void sendAgyMessage(
+                                              `教练，我现在想专门过【${pv.title}】的第 ${activeObjQ} 题${pickedNote}。请只围绕第 ${activeObjQ} 题带我慢放推演：先用六年级小数字或 3 行小例子让我看清为什么我选的思路不对，让我自己重新选出正确答案（先别直接报答案）！`,
+                                              {
+                                                subMode: 'gesp8-obj-review',
+                                                displayText: `🩺 请带我慢放复盘第 ${activeObjQ} 题${pickedNote}`,
+                                              },
+                                            )
+                                          },
+                                        },
+                                        `🩺 让教练带我过第 ${activeObjQ} 题`,
+                                      )
+                                    : null,
+                                  h(
+                                    'button',
+                                    {
+                                      type: 'button',
+                                      className: 'oi-btn',
+                                      style: {
+                                        padding: '4px 10px',
+                                        fontSize: 12,
+                                        borderColor: isActiveCleared ? C.sub : C.ok,
+                                        color: isActiveCleared ? C.sub : C.ok,
+                                      },
+                                      onClick: () => toggleObjWrongCleared(pv.pid, activeObjQ, objWrong),
+                                    },
+                                    isActiveCleared ? '↩ 取消绿勾' : '✓ 已吃透，打绿勾',
+                                  ),
+                                ),
+                              )
+                            : null,
+                        )
+                      : null,
+                    Array.isArray(pv.vocab) && pv.vocab.length > 0
+                      ? h(
+                          'div',
+                          { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                          h('span', { style: { fontSize: 12, color: C.accent, fontWeight: 700 } }, '📖 本题竞赛英语词卡：'),
+                          ...pv.vocab.map((v, vi) =>
+                            h('span', { key: vi, className: 'oi-pill', style: { fontSize: 11.5, color: C.text } }, v),
                           ),
                         )
                       : null,
-                  ),
-                  Array.isArray(pv.vocab) && pv.vocab.length > 0
-                    ? h(
-                        'div',
-                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
-                        h('span', { style: { fontSize: 12, color: C.accent, fontWeight: 700 } }, '📖 本题竞赛英语词卡：'),
-                        ...pv.vocab.map((v, vi) =>
-                          h('span', { key: vi, className: 'oi-pill', style: { fontSize: 11.5, color: C.text } }, v),
-                        ),
-                      )
-                    : null,
-                  pv.statementZh && st.previewLang === 'bi'
-                    ? h(
-                        'div',
-                        { className: 'oi-grid-2', style: { alignItems: 'start', gap: 14 } },
-                        h(
-                          'div',
-                          { style: { paddingRight: 6, borderRight: `1px solid ${C.border}` } },
-                          h('div', { style: { fontSize: 12, fontWeight: 800, color: C.ok, marginBottom: 4 } }, '🇨🇳 中文题意与数据范围'),
-                          ...renderRichMessage(pv.statementZh, 'pv-zh'),
-                        ),
-                        h(
-                          'div',
-                          null,
-                          h('div', { style: { fontSize: 12, fontWeight: 800, color: C.sub, marginBottom: 4 } }, '🇬🇧 AtCoder 英文原题对照'),
-                          ...renderRichMessage(pv.statement, 'pv-en'),
-                        ),
-                      )
-                    : pv.statementZh && st.previewLang === 'zh'
-                      ? h('div', null, ...renderRichMessage(pv.statementZh, 'pv-zh-only'))
-                      : h('div', null, ...renderRichMessage(pv.statement, 'pv')),
-                )
+                    hasObjWrong && !st.objShowFullPaper && focusedBlockMd
+                      ? h('div', null, ...renderRichMessage(focusedBlockMd, `pv-obj-${activeObjQ}`))
+                      : pv.statementZh && st.previewLang === 'bi'
+                        ? h(
+                            'div',
+                            { className: 'oi-grid-2', style: { alignItems: 'start', gap: 14 } },
+                            h(
+                              'div',
+                              { style: { paddingRight: 6, borderRight: `1px solid ${C.border}` } },
+                              h('div', { style: { fontSize: 12, fontWeight: 800, color: C.ok, marginBottom: 4 } }, '🇨🇳 中文题意与数据范围'),
+                              ...renderRichMessage(pv.statementZh, 'pv-zh'),
+                            ),
+                            h(
+                              'div',
+                              null,
+                              h('div', { style: { fontSize: 12, fontWeight: 800, color: C.sub, marginBottom: 4 } }, '🇬🇧 AtCoder 英文原题对照'),
+                              ...renderRichMessage(pv.statement, 'pv-en'),
+                            ),
+                          )
+                        : pv.statementZh && st.previewLang === 'zh'
+                          ? h('div', null, ...renderRichMessage(pv.statementZh, 'pv-zh-only'))
+                          : h('div', null, ...renderRichMessage(pv.statement, 'pv')),
+                  )
+                })()
               : null,
           ),
 
@@ -4619,19 +4967,19 @@ window.__ModuleLoader__.load({
     ]
 
     const CLIENT_GESP8_OBJS = [
-      { pid: '2718', session: '2026.09', title: '[GESP202609 八级] 客观题', week: 'W1', isMock: false, focus: '圆排列 · 杨辉三角从0编号 · 哈夫曼合并 · Prim/Kruskal' },
-      { pid: '1734', session: '2025.12', title: '[GESP202512 八级] 客观题', week: 'W1', isMock: false, focus: '分治递推复杂度 · 排列组合 · 图论基础' },
-      { pid: '1717', session: '2025.09', title: '[GESP202509 八级] 客观题', week: 'W2', isMock: false, focus: '组合恒等式 · 最短路与生成树辨析 · C++ 多态' },
-      { pid: '1726', session: '2025.06', title: '[GESP202506 八级] 客观题', week: 'W2', isMock: false, focus: '古典概率 · 二项式展开系数 · 倍增与树性质' },
-      { pid: '1709', session: '2025.03', title: '[GESP202503 八级] 客观题', week: 'W2', isMock: false, focus: '容斥计数 · 类构造析构顺序 · 几何公式' },
-      { pid: '1702', session: '2024.12', title: '[GESP202412 八级] 客观题', week: 'W3', isMock: false, focus: '球盒计数 · 邻接表复杂度 · 树遍历还原' },
-      { pid: '1694', session: '2024.09', title: '[GESP202409 八级] 客观题', week: 'W3', isMock: false, focus: '类与对象访问权限 · 虚函数 · 组合计数' },
-      { pid: '1686', session: '2024.06', title: '[GESP202406 八级] 客观题', week: 'W4', isMock: false, focus: '平面几何基础 · 倍增快速幂 · 图连通性' },
-      { pid: '1677', session: '2024.03', title: '[GESP202403 八级] 客观题', week: 'W4', isMock: false, focus: '数论 GCD/LCM · 动态规划转移 · OOP 继承' },
-      { pid: '1761', session: '2023.12', title: '[GESP202312 八级] 客观题', week: '选刷', isMock: false, focus: '加乘原理 · 杨辉三角 · 最短路适用条件' },
-      { pid: '1760', session: '样题', title: '[GESP样题 八级] 客观题', week: '选刷', isMock: false, focus: '八级考纲基线样卷 · 概念全覆盖自测' },
-      { pid: '2269', session: '2026.03', title: '[GESP202603 八级] 客观题', week: 'W3模考', isMock: true, mockId: 'mock-202603', focus: '全真黑盒模考卷一（上半场 50 分）' },
-      { pid: '2632', session: '2026.06', title: '[GESP202606 八级] 客观题', week: 'W4模考', isMock: true, mockId: 'mock-202606', focus: '全真黑盒模考卷二（上半场 50 分）' },
+      { pid: '2718', session: '2026.09', title: '[GESP202609 八级] 客观题', week: 'W1', isMock: false, maxScore: 50, focus: '圆排列 · 杨辉三角从0编号 · 哈夫曼合并 · Prim/Kruskal' },
+      { pid: '1734', session: '2025.12', title: '[GESP202512 八级] 客观题', week: 'W1', isMock: false, maxScore: 50, focus: '分治递推复杂度 · 排列组合 · 图论基础' },
+      { pid: '1717', session: '2025.09', title: '[GESP202509 八级] 客观题', week: 'W2', isMock: false, maxScore: 50, focus: '组合恒等式 · 最短路与生成树辨析 · C++ 多态' },
+      { pid: '1726', session: '2025.06', title: '[GESP202506 八级] 客观题', week: 'W2', isMock: false, maxScore: 50, focus: '古典概率 · 二项式展开系数 · 倍增与树性质' },
+      { pid: '1709', session: '2025.03', title: '[GESP202503 八级] 客观题', week: 'W2', isMock: false, maxScore: 50, focus: '容斥计数 · 类构造析构顺序 · 几何公式' },
+      { pid: '1702', session: '2024.12', title: '[GESP202412 八级] 客观题', week: 'W3', isMock: false, maxScore: 50, focus: '球盒计数 · 邻接表复杂度 · 树遍历还原' },
+      { pid: '1694', session: '2024.09', title: '[GESP202409 八级] 客观题', week: 'W3', isMock: false, maxScore: 50, focus: '类与对象访问权限 · 虚函数 · 组合计数' },
+      { pid: '1686', session: '2024.06', title: '[GESP202406 八级] 客观题', week: 'W4', isMock: false, maxScore: 50, focus: '平面几何基础 · 倍增快速幂 · 图连通性' },
+      { pid: '1677', session: '2024.03', title: '[GESP202403 八级] 客观题', week: 'W4', isMock: false, maxScore: 50, focus: '数论 GCD/LCM · 动态规划转移 · OOP 继承' },
+      { pid: '1761', session: '2023.12', title: '[GESP202312 八级] 客观题', week: '选刷', isMock: false, maxScore: 100, focus: '加乘原理 · 杨辉三角 · 最短路适用条件' },
+      { pid: '1760', session: '样题', title: '[GESP样题 八级] 客观题', week: '选刷', isMock: false, maxScore: 100, focus: '八级考纲基线样卷 · 概念全覆盖自测' },
+      { pid: '2269', session: '2026.03', title: '[GESP202603 八级] 客观题', week: 'W3模考', isMock: true, maxScore: 50, mockId: 'mock-202603', focus: '全真黑盒模考卷一（上半场 50 分）' },
+      { pid: '2632', session: '2026.06', title: '[GESP202606 八级] 客观题', week: 'W4模考', isMock: true, maxScore: 50, mockId: 'mock-202606', focus: '全真黑盒模考卷二（上半场 50 分）' },
     ]
 
     function buildClientFallbackGesp8(solvedPidArr) {
@@ -4789,7 +5137,8 @@ window.__ModuleLoader__.load({
       }
 
       const launchObjReview = (paper) => {
-        void launchCoachSession({
+        const nextHint = buildObjReviewPromptHint(paper, st.gesp8ObjCleared?.[paper.pid] || {})
+        return launchCoachSession({
           presetId: 'oi-coach',
           subMode: 'gesp8-obj-review',
           title: `八级客观复盘 · ${paper.session}`,
@@ -4797,7 +5146,7 @@ window.__ModuleLoader__.load({
           previewQuery: paper.pid,
           autoOpenPreview: true,
           returnNav: { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' },
-          prompt: `教练，我刚在信奥李拜天交了【${paper.title}】（题号 ${paper.pid}，折算得分 ${paper.scaledBest ?? '?'}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！如果系统已识别出我答错的题号，请先挑第 1 道错题用六年级具体小数字带我推算；如果没有识别到具体错题号，请先问我想先复盘第几题！`,
+          prompt: `教练，我刚在信奥李拜天交了【${paper.title}】（题号 ${paper.pid}，折算得分 ${paper.scaledBest ?? '?'}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！${nextHint}`,
         })
       }
 
@@ -5299,6 +5648,10 @@ window.__ModuleLoader__.load({
                       { className: 'oi-grid-2' },
                       ...regularObjs.map((p) => {
                         const done = p.attempts > 0
+                        const wrongList = Array.isArray(p.wrongQuestions) ? p.wrongQuestions : []
+                        const clearedMap = st.gesp8ObjCleared?.[p.pid] || {}
+                        const clearedCnt = wrongList.filter((q) => Boolean(clearedMap[String(q)])).length
+                        const remainCnt = Math.max(0, wrongList.length - clearedCnt)
                         return h(
                           'div',
                           {
@@ -5331,6 +5684,40 @@ window.__ModuleLoader__.load({
                             ),
                           ),
                           h('div', { style: { fontSize: 12, color: C.sub } }, `核心题眼：${p.focus}`),
+                          done && wrongList.length > 0
+                            ? h(
+                                'div',
+                                { style: { display: 'grid', gap: 5 } },
+                                h(
+                                  'div',
+                                  { style: { fontSize: 12, fontWeight: 700, color: remainCnt === 0 ? C.ok : C.warn } },
+                                  remainCnt === 0
+                                    ? `🎉 错 ${wrongList.length} 题已全部清零（${clearedCnt}/${wrongList.length}）`
+                                    : `错 ${wrongList.length} 题 · 已清零 ${clearedCnt}/${wrongList.length} 题（还差 ${remainCnt} 题）`,
+                                ),
+                                h(
+                                  'div',
+                                  { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                                  ...wrongList.map((qNum) => {
+                                    const qOk = Boolean(clearedMap[String(qNum)])
+                                    return h(
+                                      'span',
+                                      {
+                                        key: `card-cap-${p.pid}-${qNum}`,
+                                        className: 'oi-pill',
+                                        style: {
+                                          fontSize: 11,
+                                          padding: '1px 6px',
+                                          color: qOk ? C.ok : C.warn,
+                                          borderColor: qOk ? C.ok : C.warn,
+                                        },
+                                      },
+                                      `${qOk ? '✓ ' : ''}#${qNum}`,
+                                    )
+                                  }),
+                                ),
+                              )
+                            : null,
                           h(
                             'div',
                             { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
@@ -5354,7 +5741,13 @@ window.__ModuleLoader__.load({
                                     ? launchObjReview(p)
                                     : setState({ notice: { text: `请先在信奥李拜天完成交卷（#${p.pid}）并点顶栏同步，交卷后即解锁逐题慢放复盘！` } }),
                               },
-                              done ? '🩺 错题逐题慢放复盘' : '🔒 交卷后解锁复盘',
+                              done
+                                ? wrongList.length > 0
+                                  ? remainCnt === 0
+                                    ? '🎉 错题全清零 · 再聊复盘'
+                                    : `🩺 继续慢放复盘（剩 ${remainCnt} 题）`
+                                  : '🩺 错题逐题慢放复盘'
+                                : '🔒 交卷后解锁复盘',
                             ),
                           ),
                         )
@@ -5508,7 +5901,14 @@ window.__ModuleLoader__.load({
                                         className: 'oi-btn oi-btn-primary',
                                         onClick: () =>
                                           isObj
-                                            ? launchObjReview({ pid: item.pid, title: item.title, session: m.title.slice(8, 15), scaledBest: item.points })
+                                            ? launchObjReview({
+                                                pid: item.pid,
+                                                title: item.title,
+                                                session: m.title.slice(8, 15),
+                                                scaledBest: item.points,
+                                                wrongQuestions: item.wrongQuestions,
+                                                wrongChoices: item.wrongChoices,
+                                              })
                                             : launchGesp8Prob({
                                                 pid: item.pid,
                                                 luoguPid: item.luoguPid,

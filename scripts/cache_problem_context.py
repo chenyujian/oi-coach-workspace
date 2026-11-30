@@ -293,10 +293,36 @@ def cache_oilibaitian_problems(pids: list[str]) -> int:
                         if is_obj:
                             for idx_tc, tc in enumerate(rdoc.get("testCases") or [], 1):
                                 if tc.get("status") != 1:
-                                    qid = tc.get("id") if isinstance(tc.get("id"), int) and tc.get("id") > 0 else idx_tc
+                                    sub_id = tc.get("subtaskId")
+                                    raw_id = tc.get("id")
+                                    qid = (
+                                        sub_id
+                                        if isinstance(sub_id, int) and sub_id > 0
+                                        else (raw_id if isinstance(raw_id, int) and raw_id > 0 else idx_tc)
+                                    )
                                     wrong_qids.append(int(qid))
                     except Exception:
                         pass
+
+            sorted_wrong_qids = sorted(set(wrong_qids))
+            wrong_choices: dict[str, str] = {}
+            max_score: int | None = None
+            if is_obj:
+                max_score = (
+                    100
+                    if re.search(r"每题\s*4\s*分|共计\s*60\s*分|共\s*40\s*分", content) or (latest_score or 0) > 50
+                    else 50
+                )
+                if sorted_wrong_qids and latest_code:
+                    submitted_map = {
+                        str(q): str(ans).upper()
+                        for q, ans in re.findall(r"['\"]?(\d+)['\"]?\s*:\s*([A-Za-z0-9]+)", latest_code)
+                    }
+                    wrong_choices = {
+                        str(q): submitted_map[str(q)]
+                        for q in sorted_wrong_qids
+                        if str(q) in submitted_map
+                    }
 
             payload = {
                 "platform": "信奥李拜天",
@@ -312,7 +338,9 @@ def cache_oilibaitian_problems(pids: list[str]) -> int:
                 "latest_verdict": latest_verdict,
                 "latest_score": latest_score,
                 "latest_code": latest_code,
-                **({"wrong_questions": sorted(set(wrong_qids))} if is_obj and wrong_qids else {}),
+                **({"max_score": max_score} if is_obj and max_score is not None else {}),
+                **({"wrong_questions": sorted_wrong_qids} if is_obj and sorted_wrong_qids else {}),
+                **({"wrong_choices": wrong_choices} if is_obj and wrong_choices else {}),
             }
             save_cache(f"oilibaitian_{pid}", payload)
             print(f"[Oilibaitian] cached {pid} ({title}) stmt={len(content)} chars code={len(latest_code)} chars")
@@ -460,6 +488,8 @@ def filter_uncached(prefix: str, items: list[tuple[str, int | None]], incrementa
             if not has_stmt:
                 todo.append(pid)
             elif expected_attempts is not None and cached_attempts != expected_attempts:
+                todo.append(pid)
+            elif obj.get("is_objective") and bool(obj.get("wrong_questions")) and "wrong_choices" not in obj:
                 todo.append(pid)
         except Exception:
             todo.append(pid)

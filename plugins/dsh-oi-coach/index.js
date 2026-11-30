@@ -847,20 +847,62 @@ const GESP8_PROG_CATALOG = [
 ]
 
 const GESP8_OBJ_CATALOG = [
-  { pid: '2718', session: '2026.09', title: '[GESP202609 八级] 客观题', week: 'W1', isMock: false, focus: '圆排列 · 杨辉三角从0编号 · 哈夫曼合并 · Prim/Kruskal' },
-  { pid: '1734', session: '2025.12', title: '[GESP202512 八级] 客观题', week: 'W1', isMock: false, focus: '分治递推复杂度 · 排列组合 · 图论基础' },
-  { pid: '1717', session: '2025.09', title: '[GESP202509 八级] 客观题', week: 'W2', isMock: false, focus: '组合恒等式 · 最短路与生成树辨析 · C++ 多态' },
-  { pid: '1726', session: '2025.06', title: '[GESP202506 八级] 客观题', week: 'W2', isMock: false, focus: '古典概率 · 二项式展开系数 · 倍增与树性质' },
-  { pid: '1709', session: '2025.03', title: '[GESP202503 八级] 客观题', week: 'W2', isMock: false, focus: '容斥计数 · 类构造析构顺序 · 几何公式' },
-  { pid: '1702', session: '2024.12', title: '[GESP202412 八级] 客观题', week: 'W3', isMock: false, focus: '球盒计数 · 邻接表复杂度 · 树遍历还原' },
-  { pid: '1694', session: '2024.09', title: '[GESP202409 八级] 客观题', week: 'W3', isMock: false, focus: '类与对象访问权限 · 虚函数 · 组合计数' },
-  { pid: '1686', session: '2024.06', title: '[GESP202406 八级] 客观题', week: 'W4', isMock: false, focus: '平面几何基础 · 倍增快速幂 · 图连通性' },
-  { pid: '1677', session: '2024.03', title: '[GESP202403 八级] 客观题', week: 'W4', isMock: false, focus: '数论 GCD/LCM · 动态规划转移 · OOP 继承' },
-  { pid: '1761', session: '2023.12', title: '[GESP202312 八级] 客观题', week: '选刷', isMock: false, focus: '加乘原理 · 杨辉三角 · 最短路适用条件' },
-  { pid: '1760', session: '样题', title: '[GESP样题 八级] 客观题', week: '选刷', isMock: false, focus: '八级考纲基线样卷 · 概念全覆盖自测' },
-  { pid: '2269', session: '2026.03', title: '[GESP202603 八级] 客观题', week: 'W3模考', isMock: true, mockId: 'mock-202603', focus: '全真黑盒模考卷一（上半场 50 分）' },
-  { pid: '2632', session: '2026.06', title: '[GESP202606 八级] 客观题', week: 'W4模考', isMock: true, mockId: 'mock-202606', focus: '全真黑盒模考卷二（上半场 50 分）' },
+  { pid: '2718', session: '2026.09', title: '[GESP202609 八级] 客观题', week: 'W1', isMock: false, maxScore: 50, focus: '圆排列 · 杨辉三角从0编号 · 哈夫曼合并 · Prim/Kruskal' },
+  { pid: '1734', session: '2025.12', title: '[GESP202512 八级] 客观题', week: 'W1', isMock: false, maxScore: 50, focus: '分治递推复杂度 · 排列组合 · 图论基础' },
+  { pid: '1717', session: '2025.09', title: '[GESP202509 八级] 客观题', week: 'W2', isMock: false, maxScore: 50, focus: '组合恒等式 · 最短路与生成树辨析 · C++ 多态' },
+  { pid: '1726', session: '2025.06', title: '[GESP202506 八级] 客观题', week: 'W2', isMock: false, maxScore: 50, focus: '古典概率 · 二项式展开系数 · 倍增与树性质' },
+  { pid: '1709', session: '2025.03', title: '[GESP202503 八级] 客观题', week: 'W2', isMock: false, maxScore: 50, focus: '容斥计数 · 类构造析构顺序 · 几何公式' },
+  { pid: '1702', session: '2024.12', title: '[GESP202412 八级] 客观题', week: 'W3', isMock: false, maxScore: 50, focus: '球盒计数 · 邻接表复杂度 · 树遍历还原' },
+  { pid: '1694', session: '2024.09', title: '[GESP202409 八级] 客观题', week: 'W3', isMock: false, maxScore: 50, focus: '类与对象访问权限 · 虚函数 · 组合计数' },
+  { pid: '1686', session: '2024.06', title: '[GESP202406 八级] 客观题', week: 'W4', isMock: false, maxScore: 50, focus: '平面几何基础 · 倍增快速幂 · 图连通性' },
+  { pid: '1677', session: '2024.03', title: '[GESP202403 八级] 客观题', week: 'W4', isMock: false, maxScore: 50, focus: '数论 GCD/LCM · 动态规划转移 · OOP 继承' },
+  { pid: '1761', session: '2023.12', title: '[GESP202312 八级] 客观题', week: '选刷', isMock: false, maxScore: 100, focus: '加乘原理 · 杨辉三角 · 最短路适用条件' },
+  { pid: '1760', session: '样题', title: '[GESP样题 八级] 客观题', week: '选刷', isMock: false, maxScore: 100, focus: '八级考纲基线样卷 · 概念全覆盖自测' },
+  { pid: '2269', session: '2026.03', title: '[GESP202603 八级] 客观题', week: 'W3模考', isMock: true, maxScore: 50, mockId: 'mock-202603', focus: '全真黑盒模考卷一（上半场 50 分）' },
+  { pid: '2632', session: '2026.06', title: '[GESP202606 八级] 客观题', week: 'W4模考', isMock: true, maxScore: 50, mockId: 'mock-202606', focus: '全真黑盒模考卷二（上半场 50 分）' },
 ]
+
+function scaleObjectiveTo50(rawScore, maxScore = 50) {
+  if (rawScore === null || rawScore === undefined) return null
+  const num = Number(rawScore)
+  if (!Number.isFinite(num)) return null
+  if (Number(maxScore) === 100 || num > 50) return Math.round(num * 5) / 10
+  return Math.round(num * 10) / 10
+}
+
+function parseObjectiveChoicesFromCode(codeStr) {
+  const out = {}
+  const re = /['"]?(\d+)['"]?\s*:\s*([A-Za-z0-9]+)/g
+  let m
+  while ((m = re.exec(String(codeStr || ''))) !== null) {
+    out[String(m[1])] = String(m[2]).toUpperCase()
+  }
+  return out
+}
+
+function pickWrongChoices(wrongQuestions, cached) {
+  if (!Array.isArray(wrongQuestions) || wrongQuestions.length === 0) return {}
+  const source =
+    cached?.wrong_choices && typeof cached.wrong_choices === 'object'
+      ? cached.wrong_choices
+      : parseObjectiveChoicesFromCode(cached?.latest_code)
+  const out = {}
+  for (const q of wrongQuestions) {
+    const k = String(q)
+    if (source[k]) out[k] = String(source[k]).toUpperCase()
+  }
+  return out
+}
+
+function formatObjChoiceLabel(qid, choice) {
+  const c = String(choice || '').toUpperCase()
+  if (!c) return ''
+  if (Number(qid) >= 16) {
+    if (c === 'A') return 'A（正确）'
+    if (c === 'B') return 'B（错误）'
+  }
+  return c
+}
 
 const GESP8_MOCK_DEFS = [
   {
@@ -886,7 +928,7 @@ const GESP8_MOCK_PID_SET = new Set([
   ...GESP8_MOCK_DEFS.flatMap((m) => [m.objPid, m.t1Pid, m.t2Pid]),
 ])
 
-function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assignedPidSet = new Set()) {
+function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assignedPidSet = new Set(), objCacheByPid = new Map()) {
   const recsByPid = new Map()
   for (const r of Array.isArray(oiRecords) ? oiRecords : []) {
     const pid = String(r?.pid || '')
@@ -936,19 +978,27 @@ function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assigne
   const objByPid = new Map()
   const objectivePapers = GESP8_OBJ_CATALOG.map((item) => {
     const recs = recsByPid.get(item.pid) || []
+    const cached = objCacheByPid instanceof Map ? objCacheByPid.get(item.pid) || null : null
+    const maxScore = cached?.max_score ?? item.maxScore ?? 50
     const rawBest = recs.length > 0 ? Math.max(...recs.map((r) => Number(r?.score) || 0)) : null
-    const scaledBest = rawBest !== null ? Math.round(rawBest * 5) / 10 : null
+    const scaledBest = scaleObjectiveTo50(rawBest, maxScore)
     const latestAt = recs.length > 0
       ? recs.map((r) => String(r?.judgeAt || '')).sort().at(-1) || null
       : null
+    const wrongQuestions =
+      recs.length > 0 && Array.isArray(cached?.wrong_questions) ? cached.wrong_questions : []
+    const wrongChoices = pickWrongChoices(wrongQuestions, cached)
     const enriched = {
       ...item,
+      maxScore,
       url: `https://www.oilibaitian.cn/p/${item.pid}`,
       attempts: recs.length,
       rawBest,
       scaledBest,
       meetsTarget: scaledBest !== null && scaledBest >= 44,
       latestAt,
+      wrongQuestions,
+      wrongChoices,
     }
     objByPid.set(item.pid, enriched)
     return enriched
@@ -998,7 +1048,16 @@ function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assigne
       : null
     return {
       ...m,
-      obj: { pid: m.objPid, title: obj?.title || '', url: obj?.url || '', attempts: obj?.attempts || 0, points: objPts, maxPoints: 50 },
+      obj: {
+        pid: m.objPid,
+        title: obj?.title || '',
+        url: obj?.url || '',
+        attempts: obj?.attempts || 0,
+        points: objPts,
+        maxPoints: 50,
+        wrongQuestions: obj?.wrongQuestions || [],
+        wrongChoices: obj?.wrongChoices || {},
+      },
       t1: {
         pid: m.t1Pid,
         luoguPid: t1?.luoguPid || '',
@@ -1167,10 +1226,12 @@ async function buildLatestOiliHomework(workspace, oiActivities, oiRecords, gesp8
         : rawP?.bestScore !== undefined && rawP?.bestScore !== null
           ? Number(rawP.bestScore)
           : null
-    const scaledBest = isObjective && rawBestNum !== null ? Math.round(rawBestNum * 5) / 10 : null
+    const scaledBest = isObjective
+      ? scaleObjectiveTo50(rawBestNum, objHit?.maxScore ?? cached?.max_score ?? 50)
+      : null
     const rawStatusStr = String(rawP?.bestStatus ?? '').trim().toUpperCase()
     const solved = isObjective
-      ? Boolean(attempts > 0 && rawBestNum !== null && rawBestNum >= 88)
+      ? Boolean(attempts > 0 && scaledBest !== null && scaledBest >= 44)
       : Boolean(
           gHit?.solved ||
             recs.some((r) => Number(r?.status) === 1 || Number(r?.score) >= 100) ||
@@ -1193,7 +1254,10 @@ async function buildLatestOiliHomework(workspace, oiActivities, oiRecords, gesp8
       displayTitle,
       isGesp8: Boolean(gHit),
       isObjective,
+      maxScore: isObjective ? (objHit?.maxScore ?? cached?.max_score ?? 50) : null,
       scaledBest,
+      wrongQuestions: isObjective ? (objHit?.wrongQuestions || []) : [],
+      wrongChoices: isObjective ? (objHit?.wrongChoices || {}) : {},
       archetype: gHit?.archetype || '',
       archBadge: isObjective
         ? attempts > 0
@@ -2689,8 +2753,20 @@ export function apply(ctx, config) {
       workspace,
       solvedMd,
     )
+    const attemptedObjPids = new Set(
+      (Array.isArray(oiRecords) ? oiRecords : [])
+        .map((r) => String(r?.pid || ''))
+        .filter((pid) => GESP8_OBJ_PID_SET.has(pid)),
+    )
+    const objCacheByPid = new Map()
+    await Promise.all(
+      [...attemptedObjPids].map(async (pid) => {
+        const cachedObj = await readJsonFile(path.join(workspace, 'training', 'problem_cache', `oilibaitian_${pid}.json`))
+        if (cachedObj) objCacheByPid.set(pid, cachedObj)
+      }),
+    )
     data.courseNotes = courseNotes
-    data.gesp8 = buildGesp8SprintStats(oiRecords || [], solved || [], mistakeCards || [], assignedHomeworkPids)
+    data.gesp8 = buildGesp8SprintStats(oiRecords || [], solved || [], mistakeCards || [], assignedHomeworkPids, objCacheByPid)
     const hwInfo = await buildLatestOiliHomework(workspace, oiActivities || [], oiRecords || [], data.gesp8)
     data.latestHomework = hwInfo.latestHomework
     data.quizProgress = quizProg || null
@@ -3313,7 +3389,14 @@ export function apply(ctx, config) {
         lines.push(`- 内部教学节奏指引（第 1 轮仍必须先拿 N=3~4 小数字破冰，严禁首轮向孩子剧透算法名）：${archMeta.guide}`)
       }
       if (Array.isArray(matched.wrong_questions) && matched.wrong_questions.length > 0) {
-        lines.push(`- 孩子最近一次交卷答错的小题题号：第 ${matched.wrong_questions.join('、')} 题`)
+        const wrongChoiceMap = pickWrongChoices(matched.wrong_questions, matched)
+        const items = matched.wrong_questions.map((q) => {
+          const ch = wrongChoiceMap[String(q)]
+          return ch ? `第 ${q} 题（当时误选 ${formatObjChoiceLabel(q, ch)}）` : `第 ${q} 题`
+        })
+        lines.push(
+          `- 孩子最近一次交卷答错的小题（共 ${matched.wrong_questions.length} 道，严禁剧透正确选项或一次性给答案表，每轮只带 1 道慢放拆解）：${items.join('、')}`,
+        )
       }
       if (matched.statement_zh) {
         lines.push('- 中文题意与样例对照：')
@@ -3574,7 +3657,8 @@ export function apply(ctx, config) {
                   ? [
                       '【专项模式 · GESP 八级客观真题卷错题慢放清零（目标客观题稳拿 ≥ 44/50 分）】',
                       '- 孩子已经在信奥李拜天交过本套客观卷，现在来逐道清零错题。**严禁一次性列出整套卷 1~25 题的完整答案表！**',
-                      '- 每轮只针对孩子点名的 **1 道错题**（若孩子没报题号且上方已列出答错题号，优先挑第 1 道错题切入）：先用六年级能秒懂的具体小数字（如 N = 3~4、小二叉树、3 行 C++ 继承小例子）带他推算一遍，让他自己重新报出正确选项（A/B/C/D 或 对/错），确认懂了再送他 1 句考场防坑口诀！',
+                      '- 如果孩子通过上方错题胶囊点名了具体哪一道（例如“第 15 题，我当时选了 C”），本轮就**只聚焦这一道题**：先用极简小例子（如 N = 3~4、小二叉树、3 行 C++ 继承小片段）精准拆穿他误选选项为什么错，让他自己重新推出并报出正确选项（A/B/C/D 或 对/错），确认懂了再送 1 句考场防坑口诀，并提醒他点击上方 `✓ 已吃透，打绿勾` 打卡后再点下一颗错题胶囊！',
+                      '- 若孩子未指定题号且上方已列出答错题号，优先挑第 1 道未清零错题用同样方式单步切入！',
                     ]
                   : subMode === 'gesp8-quiz-drill'
                     ? [
@@ -3913,6 +3997,11 @@ export function apply(ctx, config) {
       const displayTitle = matched?.title_zh
         ? `${mPid} · ${matched.title_zh}`
         : matched?.title || noteHit?.problemTitle || mPid || q
+      const unlockedObj = Boolean(isObjPaper && liveAttempts > 0)
+      const catalogObj = isObjPaper ? GESP8_OBJ_CATALOG.find((x) => x.pid === mPid) : null
+      const objWrongQuestions =
+        unlockedObj && Array.isArray(matched?.wrong_questions) ? matched.wrong_questions : []
+      const objWrongChoices = unlockedObj ? pickWrongChoices(objWrongQuestions, matched) : {}
       return sendJson(
         res,
         {
@@ -3930,6 +4019,9 @@ export function apply(ctx, config) {
             vocab: Array.isArray(matched?.vocab) ? matched.vocab : [],
             hasCode: Boolean(matched?.latest_code && !isObjPaper),
             isObjective: isObjPaper,
+            maxScore: isObjPaper ? (matched?.max_score ?? catalogObj?.maxScore ?? 50) : null,
+            wrongQuestions: objWrongQuestions,
+            wrongChoices: objWrongChoices,
             lockedMock: Boolean(isMockProtected && liveAttempts === 0),
             note: matched?.note || '',
             lectureNote: noteHit ? { file: noteHit.file, title: noteHit.noteTitle } : null,
@@ -4011,43 +4103,137 @@ export function apply(ctx, config) {
     }
   }
 
+  let quizProgMutex = Promise.resolve()
+
   async function handleQuizProgress(req, res) {
     if ((req.method || 'GET').toUpperCase() !== 'POST') {
       return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
     }
     try {
       const body = await readNodeJsonBody(req, 64 * 1024)
-      const progPath = path.join(workspace, 'training', 'quiz_progress.json')
-      await fs.mkdir(path.dirname(progPath), { recursive: true })
-      const existing = (await readJsonFile(progPath)) || { gesp8Answers: {}, firstAttempts: {}, history: [] }
-      const incoming = body?.answers && typeof body.answers === 'object' ? body.answers : {}
-      const cleanAnswers = { ...(existing.gesp8Answers || {}) }
-      for (const [k, v] of Object.entries(incoming)) {
-        if (/^[a-z0-9_-]{1,32}$/i.test(k) && Number.isInteger(v) && v >= 0 && v <= 9) {
-          cleanAnswers[k] = v
+      const isPlainObj = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v))
+
+      if (body?.objCleared !== undefined && !isPlainObj(body.objCleared)) {
+        return sendJson(res, { ok: false, error: '非法 objCleared 参数（须为 JSON 对象）' }, 400)
+      }
+      if (isPlainObj(body?.objCleared)) {
+        for (const [pid, qmap] of Object.entries(body.objCleared).slice(0, 100)) {
+          if (!/^\d{1,8}$/.test(pid) || !isPlainObj(qmap)) {
+            return sendJson(res, { ok: false, error: '非法 objCleared 参数（题号必须为 1~8 位数字且值为对象）' }, 400)
+          }
+          for (const [qid, ts] of Object.entries(qmap).slice(0, 50)) {
+            const nq = Number(qid)
+            if (!Number.isInteger(nq) || nq < 1 || nq > 50) {
+              return sendJson(res, { ok: false, error: '非法 objCleared 小题号（须为 1~50 整数）' }, 400)
+            }
+            if (ts !== undefined && ts !== false && ts !== null && ts !== true && typeof ts !== 'string') {
+              return sendJson(res, { ok: false, error: '非法 objCleared 时间戳类型' }, 400)
+            }
+          }
         }
       }
-      const firstAttempts = { ...(existing.firstAttempts || {}) }
-      const history = Array.isArray(existing.history) ? existing.history.slice(-499) : []
-      const ev = body?.event
-      const nowIso = new Date().toISOString()
-      if (ev && typeof ev === 'object' && /^[a-z0-9_-]{1,32}$/i.test(String(ev.qid || '')) && Number.isInteger(ev.picked)) {
-        const qid = String(ev.qid)
-        const correct = Boolean(ev.correct)
-        if (!(qid in firstAttempts)) {
-          firstAttempts[qid] = { picked: ev.picked, correct, ts: nowIso }
+
+      const toggle = body?.objClearedToggle
+      if (toggle !== undefined) {
+        if (!isPlainObj(toggle)) {
+          return sendJson(res, { ok: false, error: '非法 objClearedToggle 参数' }, 400)
         }
-        history.push({ ts: nowIso, qid, picked: ev.picked, correct })
+        const tPid = String(toggle.pid || '').trim()
+        const tQid = Number(toggle.qid)
+        if (!/^\d{1,8}$/.test(tPid) || !Number.isInteger(tQid) || tQid < 1 || tQid > 50) {
+          return sendJson(res, { ok: false, error: '非法 objClearedToggle 题号（pid 须为数字，qid 须为 1~50 整数）' }, 400)
+        }
       }
-      const nextDoc = {
-        updatedAt: nowIso,
-        gesp8Answers: cleanAnswers,
-        firstAttempts,
-        history,
+
+      const runUpdate = async () => {
+        const progPath = path.join(workspace, 'training', 'quiz_progress.json')
+        await fs.mkdir(path.dirname(progPath), { recursive: true })
+        const existing = (await readJsonFile(progPath)) || { gesp8Answers: {}, firstAttempts: {}, history: [], objCleared: {} }
+        const incoming = isPlainObj(body?.answers) ? body.answers : {}
+        const cleanAnswers = { ...(existing.gesp8Answers || {}) }
+        for (const [k, v] of Object.entries(incoming)) {
+          if (/^[a-z0-9_-]{1,32}$/i.test(k) && Number.isInteger(v) && v >= 0 && v <= 9) {
+            cleanAnswers[k] = v
+          }
+        }
+        const firstAttempts = { ...(existing.firstAttempts || {}) }
+        const history = Array.isArray(existing.history) ? existing.history.slice(-499) : []
+        const nowIso = new Date().toISOString()
+
+        const cleanObjCleared = {}
+        const seedObj = isPlainObj(existing.objCleared) ? existing.objCleared : {}
+        for (const [pid, qmap] of Object.entries(seedObj).slice(0, 100)) {
+          if (!/^\d{1,8}$/.test(pid) || !isPlainObj(qmap)) continue
+          const nextMap = {}
+          for (const [qid, ts] of Object.entries(qmap)) {
+            const nq = Number(qid)
+            if (Number.isInteger(nq) && nq >= 1 && nq <= 50 && ts) {
+              nextMap[String(nq)] = String(ts).slice(0, 40)
+            }
+          }
+          if (Object.keys(nextMap).length > 0) cleanObjCleared[pid] = nextMap
+        }
+
+        if (isPlainObj(body?.objCleared)) {
+          for (const [pid, qmap] of Object.entries(body.objCleared).slice(0, 100)) {
+            const nextMap = { ...(cleanObjCleared[pid] || {}) }
+            for (const [qid, ts] of Object.entries(qmap).slice(0, 50)) {
+              const nq = Number(qid)
+              if (ts) nextMap[String(nq)] = String(ts === true ? nowIso : ts).slice(0, 40)
+            }
+            if (Object.keys(nextMap).length > 0) cleanObjCleared[pid] = nextMap
+            else delete cleanObjCleared[pid]
+          }
+        }
+
+        if (toggle !== undefined) {
+          const tPid = String(toggle.pid || '').trim()
+          const tQid = Number(toggle.qid)
+          const nextMap = { ...(cleanObjCleared[tPid] || {}) }
+          if (toggle.cleared) {
+            nextMap[String(tQid)] = nowIso
+            cleanObjCleared[tPid] = nextMap
+          } else {
+            delete nextMap[String(tQid)]
+            if (Object.keys(nextMap).length > 0) cleanObjCleared[tPid] = nextMap
+            else delete cleanObjCleared[tPid]
+          }
+        }
+
+        const ev = body?.event
+        if (isPlainObj(ev) && /^[a-z0-9_-]{1,32}$/i.test(String(ev.qid || '')) && Number.isInteger(ev.picked)) {
+          const qid = String(ev.qid)
+          const correct = Boolean(ev.correct)
+          if (!(qid in firstAttempts)) {
+            firstAttempts[qid] = { picked: ev.picked, correct, ts: nowIso }
+          }
+          history.push({ ts: nowIso, qid, picked: ev.picked, correct })
+        }
+        const nextDoc = {
+          updatedAt: nowIso,
+          gesp8Answers: cleanAnswers,
+          firstAttempts,
+          history,
+          objCleared: cleanObjCleared,
+        }
+        await fs.writeFile(progPath, JSON.stringify(nextDoc, null, 2) + '\n', 'utf8')
+        scheduleAutoSync('quiz-progress', 10_000)
+        return { ok: true, count: Object.keys(cleanAnswers).length, objCleared: cleanObjCleared }
       }
-      await fs.writeFile(progPath, JSON.stringify(nextDoc, null, 2) + '\n', 'utf8')
-      scheduleAutoSync('quiz-progress', 10_000)
-      return sendJson(res, { ok: true, count: Object.keys(cleanAnswers).length }, 200)
+
+      const prevMutex = quizProgMutex
+      let releaseMutex
+      quizProgMutex = new Promise((resolve) => {
+        releaseMutex = resolve
+      })
+      let result
+      try {
+        await prevMutex
+        result = await runUpdate()
+      } finally {
+        releaseMutex()
+      }
+      return sendJson(res, result, 200)
     } catch (err) {
       return sendJson(res, { ok: false, error: err?.message || String(err) }, 400)
     }
