@@ -12,11 +12,21 @@
       {
         "pid": "797",
         "title": "[GESP202412 八级] 排队",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "组合数学",
+          "并查集",
+          "GESP八级"
+        ],
+        "submissions": 5,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "WA",
+          "WA",
+          "WA",
+          "AC"
+        ]
       },
       {
         "pid": "1344",
