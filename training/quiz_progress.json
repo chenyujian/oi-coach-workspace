@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-30T13:08:52.398Z",
+  "updatedAt": "2026-11-30T13:11:14.924Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 1,
@@ -19,7 +19,9 @@
     "gr-4": 1,
     "gr-5": 1,
     "gr-6": 0,
-    "gm-1": 1
+    "gm-1": 1,
+    "gm-2": 1,
+    "gm-3": 1
   },
   "firstAttempts": {
     "gr-1": {
@@ -56,6 +58,16 @@
       "picked": 1,
       "correct": true,
       "ts": "2026-11-30T13:08:52.398Z"
+    },
+    "gm-2": {
+      "picked": 1,
+      "correct": false,
+      "ts": "2026-11-30T13:11:09.769Z"
+    },
+    "gm-3": {
+      "picked": 1,
+      "correct": false,
+      "ts": "2026-11-30T13:11:14.924Z"
     }
   },
   "history": [
@@ -100,6 +112,18 @@
       "qid": "gm-1",
       "picked": 1,
       "correct": true
+    },
+    {
+      "ts": "2026-11-30T13:11:09.769Z",
+      "qid": "gm-2",
+      "picked": 1,
+      "correct": false
+    },
+    {
+      "ts": "2026-11-30T13:11:14.924Z",
+      "qid": "gm-3",
+      "picked": 1,
+      "correct": false
     }
   ]
 }
