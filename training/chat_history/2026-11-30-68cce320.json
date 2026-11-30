@@ -10,7 +10,7 @@
   "noteFullInjectedFor": {},
   "skipProblemContext": true,
   "createdAt": "2026-11-30T13:06:34.674Z",
-  "updatedAt": "2026-11-30T13:06:56.526Z",
+  "updatedAt": "2026-11-30T13:07:49.549Z",
   "messages": [
     {
       "role": "user",
@@ -35,6 +35,18 @@
       "model": "gemini-4-hydrogen-low",
       "duration": 4.4,
       "ts": "2026-11-30T13:06:56.526Z"
+    },
+    {
+      "role": "user",
+      "text": "4000000w，20000w",
+      "ts": "2026-11-30T13:07:49.549Z"
+    },
+    {
+      "role": "assistant",
+      "text": "哈哈，单位差点看花啦：`2000 × 2000 = 4,000,000`，正好是 **400 万**（不是 400 万万哦）！\n而 `2²¹ ≈ 200 万`，所以 `log₂(200 万) ≈ 21`，Kruskal 大约是 `200 万 × 21 = 4200 万` 次（还要存 200 万条边排序）。\n\n**400 万次 vs 4200 万次**，现在你心里有数了吗？这道题应该选 **A** 还是 **B**？",
+      "model": "gemini-4-hydrogen-low",
+      "duration": 5.8,
+      "ts": "2026-11-30T13:07:49.549Z"
     }
   ]
 }
