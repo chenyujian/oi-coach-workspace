@@ -954,12 +954,19 @@ window.__ModuleLoader__.load({
         )
         const rec = res.chat
         if (!rec) return
-        const quizInlinePreview = rec.subMode === 'gesp8-quiz-drill' ? findGesp8QuizPreviewByTitle(rec.title) : null
+        const quizCtx = rec.subMode === 'gesp8-quiz-drill' ? findGesp8QuizContextByTitle(rec.title) : null
+        const restoredReturnNav =
+          quizCtx?.returnNav ||
+          (rec.subMode === 'gesp8-obj-review'
+            ? { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' }
+            : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
+              ? { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' }
+              : null)
         setState({
           tab: 'coach',
-          returnNav: null,
-          problemPreview: quizInlinePreview,
-          showProblemPreview: Boolean(quizInlinePreview),
+          returnNav: restoredReturnNav,
+          problemPreview: quizCtx?.preview || null,
+          showProblemPreview: Boolean(quizCtx?.preview),
           agyChat: {
             open: true,
             chatId: rec.id,
@@ -976,7 +983,7 @@ window.__ModuleLoader__.load({
           },
         })
         const effectivePreview = rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || '')
-        if (!quizInlinePreview && effectivePreview && !rec.skipProblemContext) {
+        if (!quizCtx?.preview && effectivePreview && !rec.skipProblemContext) {
           void fetchProblemPreview(effectivePreview, rec.subMode === 'gesp8-obj-review')
         }
       } catch (err) {
@@ -1120,17 +1127,40 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function findGesp8QuizPreviewByTitle(chatTitle) {
+    function findGesp8QuizContextByTitle(chatTitle) {
       const m = /([a-z]+(?:-[a-z]+)*-\d+)\b/i.exec(String(chatTitle || ''))
       if (!m) return null
       const qid = m[1].toLowerCase()
-      const allPacks = [...GESP8_BLIND_PACKS, ...GESP8_TEMPLATE_PACKS]
-      for (const pk of allPacks) {
+      for (const pk of GESP8_BLIND_PACKS) {
         const hit = (pk.questions || []).find((q) => String(q.id || '').toLowerCase() === qid)
         if (hit) {
           const pickedIdx = state.gesp8QuizAnswers?.[hit.id]
           const pickedStr = pickedIdx !== undefined && hit.options?.[pickedIdx] ? hit.options[pickedIdx] : ''
-          return buildGesp8QuizPreview(pk.title, hit, pickedStr)
+          return {
+            preview: buildGesp8QuizPreview(pk.title, hit, pickedStr),
+            returnNav: {
+              tab: 'gesp8',
+              gesp8SubTab: 'objective',
+              gesp8PackId: pk.id,
+              label: `↩ 返回八级闯关 · ${pk.title.replace(/^盲区\s*\S+\s*·\s*/, '')}`,
+            },
+          }
+        }
+      }
+      for (const pk of GESP8_TEMPLATE_PACKS) {
+        const hit = (pk.questions || []).find((q) => String(q.id || '').toLowerCase() === qid)
+        if (hit) {
+          const pickedIdx = state.gesp8QuizAnswers?.[hit.id]
+          const pickedStr = pickedIdx !== undefined && hit.options?.[pickedIdx] ? hit.options[pickedIdx] : ''
+          return {
+            preview: buildGesp8QuizPreview(pk.title, hit, pickedStr),
+            returnNav: {
+              tab: 'gesp8',
+              gesp8SubTab: 'templates',
+              gesp8TplId: pk.id,
+              label: `↩ 返回模板排雷 · ${pk.title.replace(/^模板\s*\S+\s*·\s*/, '')}`,
+            },
+          }
         }
       }
       return null
