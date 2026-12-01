@@ -1407,7 +1407,17 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
       try { mockAgyPayloads.push(JSON.parse(opts.body)) } catch { /* ignore */ }
     }
     if (String(url).includes('/overview')) {
-      return { ok: true, status: 200, json: async () => ({ ok: true, data: liveOverviewData }) }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          data: {
+            ...liveOverviewData,
+            quizProgress: { ...(liveOverviewData.quizProgress || {}), objCleared: {} },
+          },
+        }),
+      }
     }
     if (String(url).includes('/sync-status')) {
       return {
@@ -1679,7 +1689,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   findButtons(tree).find((b) => flattenText(b).includes('新题')).props.onClick()
   tree = slots.main()
   const coachRootText = flattenText(tree)
-  assert.ok(coachRootText.includes('闭卷回炉闹钟') && coachRootText.includes('793 空间跳跃'), 'Empty Coach Room missing retestAlarm card')
+  assert.ok(coachRootText.includes('闭卷回炉闹钟') && coachRootText.includes('793 空间跳跃') && coachRootText.includes('2718 GESP202609客观题重测'), 'Empty Coach Room missing retestAlarm items')
   const retestCheckBtn = findButtons(tree).find((b) => flattenText(b).includes('独立 AC 打卡'))
   assert.ok(retestCheckBtn, 'Missing ✓ 独立 AC 打卡 button on retest card')
   retestCheckBtn.props.onClick()
@@ -1783,7 +1793,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   findButtons(tree).find((b) => flattenText(b).includes('客观题 44+ 特训')).props.onClick()
   tree = slots.main()
-  assert.ok(flattenText(tree).includes('C++ 类、继承与虚函数多态') && flattenText(tree).includes('[GESP202609 八级] 客观题'), 'GESP8 objective subtab missing blind packs or papers')
+  assert.ok(flattenText(tree).includes('C++ 类、继承与虚函数多态') && flattenText(tree).includes('[GESP202609 八级] 客观题') && flattenText(tree).includes('27 题即点即判'), 'GESP8 objective subtab missing blind packs, 27-question count, or papers')
   const oopRightBtn = findButtons(tree).find((b) => flattenText(b).includes('B. class 默认 private，struct 默认 public'))
   assert.ok(oopRightBtn, 'Missing OOP blind-spot option B')
   oopRightBtn.props.onClick()

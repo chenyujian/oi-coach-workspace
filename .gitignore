@@ -28,6 +28,8 @@ __pycache__/
 *.pyc
 .dsh/cache/
 .dsh/logs/
+training/chat_history/*.tmp
+training/chat_history/.*.tmp
 
 # Large raw course slides/PDFs (only refined Markdown notes in courses/notes/ are synced)
 courses/raw/*.pdf

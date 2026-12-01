@@ -3982,7 +3982,7 @@ window.__ModuleLoader__.load({
                               color: C.sub,
                             },
                           },
-                          h('span', null, `⚡ 45 分钟不累配方：先点 1 组 8 分钟客观题微卡热身（已通 ${blindDone}/24），再做上面 1 道老师作业题就收工！`),
+                          h('span', null, `⚡ 45 分钟不累配方：先点 1 组 8 分钟客观题微卡热身（已通 ${blindDone}/${allBlindIds.length}），再做上面 1 道老师作业题就收工！`),
                           h(
                             'div',
                             { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
@@ -4038,7 +4038,7 @@ window.__ModuleLoader__.load({
                               style: { fontSize: 12 },
                               onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'objective', gesp8PackId: nextBlindPack.id }),
                             },
-                            `📝 客观微卡（${blindDone}/24）→`,
+                            `📝 客观微卡（${blindDone}/${allBlindIds.length}）→`,
                           ),
                           (data?.unsolvedRecent || []).length > 0
                             ? h(
@@ -4217,7 +4217,7 @@ window.__ModuleLoader__.load({
                                   displayText: `申请闭卷回炉检验【${it.platform} #${it.pid} ${it.title}】（请严格考我，绝不给提示！）`,
                                   previewQuery: it.pid,
                                   autoOpenPreview: true,
-                                  prompt: `考官好，我来对【${it.platform} #${it.pid} ${it.title}】做闭卷独立回炉检验！请开启最严【闭卷回炉考官】模式：绝不要给我任何算法或状态提示，先用第 1 关考考我怎么自己画图看清核心状态或数学目标！`,
+                                  prompt: `考官好，我来对【${it.platform} #${it.pid} ${it.title}】（检验重点：${it.reason}）做闭卷独立回炉检验！请开启最严【闭卷回炉考官】模式：绝不要给我任何算法、公式或选项提示，直接出第 1 关考我！`,
                                 }),
                             },
                             '🔒 闭卷口述考官',
@@ -4230,7 +4230,7 @@ window.__ModuleLoader__.load({
                               style: { padding: '4px 10px', fontSize: 12 },
                               onClick: () => openOjUrl(it.url, `${it.pid} ${it.title}`),
                             },
-                            '🔗 去 OJ 空白重写',
+                            /客观/.test(it.title) ? '🔗 去 OJ 闭卷重交' : '🔗 去 OJ 空白重写',
                           ),
                           h(
                             'button',
@@ -5302,6 +5302,13 @@ window.__ModuleLoader__.load({
             ans: 2,
             explain: '遇到「至少 1 个」立刻想「正难则反（总概率减一个都没有）」！5 个球摸 2 个共 C(5,2) = 10 种等可能结果，2 个全是白球只有 C(2,2) = 1 种，所以概率是 1 - 1/10 = 9/10！',
           },
+          {
+            id: 'cb-7',
+            q: '【复盘加练】7 个人围着圆桌坐一圈（座位不编号，整体旋转相同算同一种坐法，但区分顺逆时针），要求甲和乙必须相邻，共有几种坐法？',
+            options: ['A. 120 种', 'B. 240 种', 'C. 720 种'],
+            ans: 1,
+            explain: '先把甲乙捆成一个「乐乐块」，桌上共剩 6 个东西；把「乐乐块」钉死在 12 点钟不动（千万别忘了圆排列要减 1！），剩下 5 个空位全排列有 5! = 120 种，再乘上甲乙内部左右互换 2 种，共 120 × 2 = 240 种！',
+          },
         ],
       },
       {
@@ -5352,6 +5359,13 @@ window.__ModuleLoader__.load({
             ans: 0,
             explain: '任意正整数都能唯一拆成二进制 2 的幂之和：11 = 8 + 2 + 1，所以只需跳 2³、2¹、2⁰ 三步就能走完 11 步，查询复杂度从 O(N) 降为 O(log N)！',
           },
+          {
+            id: 'gr-7',
+            q: '【复盘加练】下列排序算法中，全部都是「不稳定排序」（相同大小的数排完后原本的前后顺序可能被打乱）的是哪一组？',
+            options: ['A. 归并排序、冒泡排序、插入排序', 'B. 堆排序、快速排序、选择排序', 'C. 堆排序、归并排序、计数排序'],
+            ans: 1,
+            explain: '拿 [2ₐ, 2ᵦ, 1] 跑一遍堆排序：堆顶 2ₐ 直接和队尾 1 隔空交换，结果变成 [1, 2ᵦ, 2ₐ]，顺序翻了！记住口诀「隔空交换不讲武德：堆排、快排、选择、希尔全都不稳定」，而归并/冒泡/插入是稳定的！',
+          },
         ],
       },
       {
@@ -5401,6 +5415,13 @@ window.__ModuleLoader__.load({
             options: ['A. v 在 u 的逆时针方向，且以 u, v 为邻边的平行四边形面积为 12', 'B. u 与 v 互相垂直', 'C. v 在 u 的顺时针方向'],
             ans: 0,
             explain: '二维叉积符号判转向（>0 逆时针左拐，<0 顺时针右拐，=0 共线），绝对值正好等于两向量张成的平行四边形面积（除以 2 就是三角形面积 = 6）！',
+          },
+          {
+            id: 'gm-7',
+            q: '【复盘加练】把 O(n²)、O(log n)、O(n log n)、O(n) 按「渐近增长速度从慢到快」排列，正确的是？',
+            options: ['A. O(n²) < O(n log n) < O(n) < O(log n)', 'B. O(log n) < O(n) < O(n log n) < O(n²)', 'C. O(log n) < O(n log n) < O(n) < O(n²)'],
+            ans: 1,
+            explain: '「增长速度」看的是操作次数随 n 变大涨得多快，不是程序跑得多慢！代 n = 1024 秒比：log n = 10，n = 1024，n log n = 10240，n² ≈ 100万，从小到大就是从慢到快！',
           },
         ],
       },
@@ -5838,7 +5859,7 @@ window.__ModuleLoader__.load({
                 },
                 s.objRecentAvg50 !== null ? `${s.objRecentAvg50} / 50 分` : '待首卷摸底',
               ),
-              h('div', { style: { fontSize: 12.5, color: C.sub } }, `平时真题卷 ${s.objRegularDone}/${s.objRegularTotal} 套 · 扫盲微卡已通 ${blindDone}/24 题（答对 ${blindCorrect}）`),
+              h('div', { style: { fontSize: 12.5, color: C.sub } }, `平时真题卷 ${s.objRegularDone}/${s.objRegularTotal} 套 · 扫盲微卡已通 ${blindDone}/${allBlindIds.length} 题（答对 ${blindCorrect}）`),
             ),
             h(
               'div',
@@ -5918,7 +5939,7 @@ window.__ModuleLoader__.load({
                   className: `oi-nav-btn ${st.gesp8SubTab === 'objective' ? 'oi-nav-btn-active' : ''}`,
                   onClick: () => setState({ gesp8SubTab: 'objective' }),
                 },
-                `📝 客观题 44+ 特训（${blindDone}/24）`,
+                `📝 客观题 44+ 特训（${blindDone}/${allBlindIds.length}）`,
               ),
               h(
                 'button',
@@ -6080,7 +6101,7 @@ window.__ModuleLoader__.load({
                     h(
                       'div',
                       { style: { display: 'grid', gap: 4 } },
-                      h('div', { style: { fontWeight: 800, fontSize: 15.5 } }, '⚡ 第一步：六年级四大客观题盲区扫盲闯关（24 题即点即判）'),
+                      h('div', { style: { fontWeight: 800, fontSize: 15.5 } }, `⚡ 第一步：六年级四大客观题盲区扫盲闯关（${allBlindIds.length} 题即点即判）`),
                       h('div', { style: { fontSize: 13, color: C.sub } }, '每天花 8 分钟点完 1 组，把平时刷算法题碰不到的 OOP 多态、圆排列/杨辉三角从 0 编号、图论文字坑与海伦公式彻底清零！'),
                     ),
                     h(
