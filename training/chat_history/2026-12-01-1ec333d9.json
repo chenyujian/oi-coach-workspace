@@ -10,7 +10,7 @@
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
   "createdAt": "2026-12-01T13:26:26.719Z",
-  "updatedAt": "2026-12-01T13:50:33.329Z",
+  "updatedAt": "2026-12-01T13:51:00.530Z",
   "messages": [
     {
       "role": "user",
@@ -215,6 +215,18 @@
       "model": "gemini-4-hydrogen-medium",
       "duration": 8.2,
       "ts": "2026-12-01T13:50:33.329Z"
+    },
+    {
+      "role": "user",
+      "text": "🩺 请带我慢放复盘第 15 题，我当时选了 C",
+      "ts": "2026-12-01T13:51:00.530Z"
+    },
+    {
+      "role": "assistant",
+      "text": "第 15 题你选了 C（`AB~A~B`），前半段 `AB` 全对！但后半段“拆房子”的顺序写反啦！\n\n想一下：**父类 `A` 是地基，子类 `B` 是盖在上面的二楼**。造的时候必须先打地基 `A` 再盖二楼 `B`（所以先输出 `AB`）；但拆的时候如果先把地基 `A` 拆了，二楼 `B` 悬在半空不就塌了吗？\n\n**所以程序结束销毁 `b` 时必须反过来拆：先输出哪个析构、再输出哪个？合起来第 15 题该选 A/B/C/D 哪个选项？**",
+      "model": "gemini-4-hydrogen-medium",
+      "duration": 7.4,
+      "ts": "2026-12-01T13:51:00.530Z"
     }
   ]
 }
