@@ -1,0 +1,27 @@
+{
+  "id": "dsh-aacb0bc8f5",
+  "title": "[c++学习] CMD窗口突然弹出被最小化",
+  "mode": "coach",
+  "source": "dsh-native",
+  "workspaceLabel": "c++学习",
+  "subMode": "",
+  "model": "dsh-native",
+  "conversationId": null,
+  "previewQuery": "",
+  "skipProblemContext": false,
+  "createdAt": "2026-12-01T13:30:11.028Z",
+  "updatedAt": "2026-12-01T13:31:27.231Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "你帮我查一下，我的电脑为什么会突然跳出来一个CMD窗口，然后又被最小化掉？",
+      "ts": "2026-12-01T13:30:24.754Z"
+    },
+    {
+      "role": "assistant",
+      "text": "我来帮你查。这种“CMD 窗口一闪而过 / 闪一下就被最小化”的情况，通常是**后台计划任务或开机自启程序**在跑批处理脚本。先收集证据。\n\n发现两个可疑目标。先查它们的**触发频率**和**脚本内容**。\n\n**基本可以确定问题来源**：有一个叫 `FocusReportSync` 的计划任务，**最后一次运行时间是 2026/12/1 21:30:01**，正好是你提问的时间点，而且每 15 分钟重复一次。接下来查看它的脚本和设置。\n\n关键证据已经拿到。再确认两件事：**默认终端是不是 Windows Terminal**（这是 `-WindowStyle Hidden` 失效的最常见原因），以及 21:30 那次运行到底做了什么。\n\n证据链已经很完整了。再排除最后两个可能：Windows 自带的 Hotpatch 任务，以及有没有其他定时任务在同一时间触发。",
+      "model": "dsh-native",
+      "ts": "2026-12-01T13:31:27.231Z"
+    }
+  ]
+}
