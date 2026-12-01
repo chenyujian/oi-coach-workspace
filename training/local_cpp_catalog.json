@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-01T13:19:15.819Z",
+  "updatedAt": "2026-12-01T13:45:46.699Z",
   "folders": [
     {
       "label": "c++学习",
@@ -16,9 +16,9 @@
       "relPath": "verify_out.txt",
       "name": "verify_out.txt",
       "ext": ".txt",
-      "sizeBytes": 969,
-      "updatedAt": "2026-11-30T13:46:48.417Z",
-      "snippet": "desktop docx: ['C:\\\\Users\\\\cheny\\\\Desktop\\\\麒麒常用π值速查表.docx']\r\npicked: C:\\Users\\cheny\\Desktop\\麒麒常用π值速查表.docx 40430 bytes\r\nparagraphs: 14 tables: 3\r\n-- table 1: rows=11 cols=2\r\n-- table 2: rows=10 cols=2\r\n-- table 3: rows=27 cols=6\r\nt1 header: ['n', 'n × π']\r\nt1 last: ['10', '31.4']\r\nt2 last: ['9.5', '29.83']\r\nt3 row0: ['整数\\u30001² ~ 25²', '整数\\u30001² ~ 25²', '整数\\u30001² ~ 25²', '半点\\u30001.5² ~ 24.5²', '半点\\u30001.5² ~ 24.5²', '半点\\u30001.5² ~ 24.5²']\r\nt3 row1: ['n', 'n²', 'n² × π', 'n', 'n²', 'n² × π']\r\nt3 row2: ['1', '1', '3.14', '1.5', '2.25', '7.065']\r\nt3 row3: ['2', '4', '12.56', '2.5', '6.25', '19.625']\r\nt3 row25: ['24', '576', '1808.64', '24.5', '600.25', '1884.785']\r\nt3 last: ['25', '625', '1962.5', '（半点到 24.5 为止）', '（半点到 24.5 为止）', '（半点到 24.5 为止）']\r\n校验错误数: 0\r\nfooter: 麒麒专用 · 常用 π 值速查表（π = 3.14）\r\n"
+      "sizeBytes": 1122,
+      "updatedAt": "2026-12-01T13:45:42.541Z",
+      "snippet": "desktop docx: ['C:\\\\Users\\\\cheny\\\\Desktop\\\\麒麒常用π值速查表.docx']\r\npicked: C:\\Users\\cheny\\Desktop\\麒麒常用π值速查表.docx 41438 bytes\r\nparagraphs: 18 tables: 4\r\n-- table 1: rows=11 cols=2\r\n-- table 2: rows=10 cols=2\r\n-- table 3: rows=27 cols=6\r\n-- table 4: rows=20 cols=3\r\nt1 header: ['n', 'n × π']\r\nt1 last: ['10', '31.4']\r\nt2 last: ['9.5', '29.83']\r\nt3 row0: ['整数\\u30001² ~ 25²', '整数\\u30001² ~ 25²', '整数\\u30001² ~ 25²', '半点\\u30001.5² ~ 24.5²', '半点\\u30001.5² ~ 24.5²', '半点\\u30001.5² ~ 24.5²']\r\nt3 row1: ['n', 'n²', 'n² × π', 'n', 'n²', 'n² × π']\r\nt3 row2: ['1', '1', '3.14', '1.5', '2.25', '7.065']\r\nt3 row3: ['2', '4', '12.56', '2.5', '6.25', '19.625']\r\nt3 row25: ['24', '576', '1808.64', '24.5', '600.25', '1884.785']\r\nt3 last: ['25', '625', '1962.5', '（半点到 24.5 为止）', '（半点到 24.5 为止）', '（半点到 24.5 为止）']\r\n校验错误数: 0\r\nfooter: 麒麒专用 · 常用 π 值速查表（π = 3.14）\r\nt4 header: ['r（半径）', 'r²', 'r² × π（面积）']\r\nt4 rows: 20 全部正确: True\r\nt4 last: ['10', '100', '314']\r\n"
     },
     {
       "folderLabel": "c++学习",
