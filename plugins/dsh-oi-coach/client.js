@@ -763,6 +763,24 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function loadSavedRetestRecords() {
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('oi_retest_records_v1') : null
+        return raw ? JSON.parse(raw) || {} : {}
+      } catch {
+        return {}
+      }
+    }
+
+    function loadSavedSymbolPlacards() {
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('oi_symbol_placards_v1') : null
+        return raw ? JSON.parse(raw) || {} : {}
+      } catch {
+        return {}
+      }
+    }
+
     function formatObjChoiceLabel(qid, choice) {
       const c = String(choice || '').toUpperCase()
       if (!c) return ''
@@ -857,6 +875,8 @@ window.__ModuleLoader__.load({
       gesp8TplId: 'dijkstra',
       gesp8QuizAnswers: loadSavedGesp8Quiz(),
       gesp8ObjCleared: loadSavedObjCleared(),
+      retestRecords: loadSavedRetestRecords(),
+      symbolPlacards: loadSavedSymbolPlacards(),
       fallbackSolvedPids: ['787', '788', '789', '791', '794', '795', '799', '800', '1505', '1344', '2322'],
       problemSubTab: 'unsolved',
       platformFilter: 'ALL',
@@ -888,6 +908,11 @@ window.__ModuleLoader__.load({
       showProblemPreview: false,
       objFocusQid: null,
       objShowFullPaper: false,
+      showSymbolBoard: false,
+      placardSymDraft: '',
+      placardMeanDraft: '',
+      placardUnitDraft: '格',
+      staticCheckModal: null,
       previewLang: 'bi',
       returnNav: null,
       studyFoldersInfo: null,
@@ -1033,6 +1058,20 @@ window.__ModuleLoader__.load({
             body: JSON.stringify({ objCleared: localObjCleared }),
           }).catch(() => {})
         }
+        const serverRetestRaw = ovRes.data?.quizProgress?.retestRecords
+        const serverHasRetest = Boolean(
+          serverRetestRaw && typeof serverRetestRaw === 'object' && !Array.isArray(serverRetestRaw),
+        )
+        const mergedRetestRecords = serverHasRetest ? serverRetestRaw : loadSavedRetestRecords()
+        if (serverHasRetest) {
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('oi_retest_records_v1', JSON.stringify(mergedRetestRecords))
+            }
+          } catch {
+            // ignore storage quota
+          }
+        }
         setState({
           loading: false,
           data: ovRes.data,
@@ -1041,6 +1080,7 @@ window.__ModuleLoader__.load({
           fallbackSolvedPids: nextFallbackPids,
           gesp8QuizAnswers: mergedQuiz,
           gesp8ObjCleared: mergedObjCleared,
+          retestRecords: mergedRetestRecords,
           studyFoldersInfo: studyRes?.ok ? studyRes : state.studyFoldersInfo,
         })
       } catch (err) {
@@ -1318,6 +1358,7 @@ window.__ModuleLoader__.load({
 
     let activeAgyAbort = null
     let agyTimerId = null
+    let staticCheckSeq = 0
     // 仅保留在当前页面内存态，绝不落盘到任何 JSON 文件
     let activeParentPin = ''
 
@@ -1343,7 +1384,7 @@ window.__ModuleLoader__.load({
         agyTimerId = null
       }
       setState({
-        ...(clearMessages ? { problemPreview: null, showProblemPreview: false, objFocusQid: null, objShowFullPaper: false, returnNav: null } : {}),
+        ...(clearMessages ? { problemPreview: null, showProblemPreview: false, objFocusQid: null, objShowFullPaper: false, showSymbolBoard: false, returnNav: null } : {}),
         agyChat: {
           ...state.agyChat,
           sending: false,
@@ -1369,7 +1410,8 @@ window.__ModuleLoader__.load({
       const prev = state.agyChat
       const title = opts.title || (isNew ? msg.slice(0, 24) : prev.title) || '新题目'
       const mode = opts.mode || (isNew ? 'coach' : prev.mode) || 'coach'
-      const subMode = opts.subMode !== undefined ? String(opts.subMode || '') : isNew ? '' : String(prev.subMode || '')
+      const reqSubMode = opts.subMode !== undefined ? String(opts.subMode || '') : isNew ? '' : String(prev.subMode || '')
+      const subMode = reqSubMode === 'stress-gen' ? (isNew ? '' : String(prev.subMode || '')) : reqSubMode
       let parentPin = opts.parentPin || (mode === 'parent' ? activeParentPin : '')
       if (mode === 'parent' && !parentPin && !state.data?.isWindows) {
         parentPin = ensureParentPin('继续家长教研对话，请输入家长口令：')
@@ -1408,6 +1450,7 @@ window.__ModuleLoader__.load({
               showProblemPreview: Boolean(opts.inlinePreview && opts.autoOpenPreview !== false),
               objFocusQid: null,
               objShowFullPaper: false,
+              showSymbolBoard: false,
             }
           : {}),
         agyChat: {
@@ -1448,7 +1491,7 @@ window.__ModuleLoader__.load({
             stream: true,
             conversationId: convId || undefined,
             mode,
-            subMode: subMode || undefined,
+            subMode: reqSubMode || undefined,
             parentPin: parentPin || undefined,
           }),
         })
@@ -1544,15 +1587,34 @@ window.__ModuleLoader__.load({
         if (activeAgyAbort !== controller) return
         activeAgyAbort = null
         if (agyTimerId) { clearInterval(agyTimerId); agyTimerId = null }
+        const beforeResolveScopeKey = String(
+          state.problemPreview?.pid || state.agyChat.previewQuery || state.agyChat.chatId || state.agyChat.title || '_default',
+        ).toLowerCase()
         const nextPreviewQ = res.previewQuery || state.agyChat.previewQuery
+        const nextChatId = res.chatId || chatId
+        const nextTitle = res.title || state.agyChat.title
+        const afterResolveScopeKey = String(
+          state.problemPreview?.pid || nextPreviewQ || nextChatId || nextTitle || '_default',
+        ).toLowerCase()
+        if (
+          beforeResolveScopeKey !== afterResolveScopeKey &&
+          Array.isArray(state.symbolPlacards?.[beforeResolveScopeKey]) &&
+          state.symbolPlacards[beforeResolveScopeKey].length > 0 &&
+          !(Array.isArray(state.symbolPlacards?.[afterResolveScopeKey]) && state.symbolPlacards[afterResolveScopeKey].length > 0)
+        ) {
+          persistSymbolPlacards({
+            ...(state.symbolPlacards || {}),
+            [afterResolveScopeKey]: state.symbolPlacards[beforeResolveScopeKey],
+          })
+        }
         if (!isNew && mode === 'coach' && !skipProblemContext && nextPreviewQ && nextPreviewQ !== prev.previewQuery) {
           void fetchProblemPreview(nextPreviewQ)
         }
         setState({
           agyChat: {
             ...state.agyChat,
-            chatId: res.chatId || chatId,
-            title: res.title || state.agyChat.title,
+            chatId: nextChatId,
+            title: nextTitle,
             previewQuery: nextPreviewQ,
             conversationId: res.conversationId || convId,
             activeModel: '',
@@ -1719,6 +1781,107 @@ window.__ModuleLoader__.load({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ objClearedToggle: { pid: pidStr, qid: qNum, cleared: nextCleared } }),
       }).catch(() => {})
+    }
+
+    function updateRetestRecord(retestId, nextStatus) {
+      const id = String(retestId || '').trim()
+      if (!id) return
+      const nextAll = { ...(state.retestRecords || {}) }
+      if (nextStatus === 'pending') {
+        delete nextAll[id]
+      } else {
+        nextAll[id] = { status: nextStatus, ts: new Date().toISOString() }
+      }
+      setState({ retestRecords: nextAll })
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('oi_retest_records_v1', JSON.stringify(nextAll))
+        }
+      } catch {
+        // ignore storage quota
+      }
+      fetchJson(`${API}/quiz-progress`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ retestUpdate: { id, status: nextStatus } }),
+      }).catch(() => {})
+    }
+
+    function persistSymbolPlacards(nextMap) {
+      setState({ symbolPlacards: nextMap })
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('oi_symbol_placards_v1', JSON.stringify(nextMap))
+        }
+      } catch {
+        // ignore storage quota
+      }
+    }
+
+    function addSymbolPlacard(scopeKey) {
+      const sym = String(state.placardSymDraft || '').trim().slice(0, 24)
+      const mean = String(state.placardMeanDraft || '').trim().slice(0, 40)
+      const unit = String(state.placardUnitDraft || '格').trim().slice(0, 12)
+      if (!sym || !mean) {
+        setState({ error: '请填写变量字母和它代表的中文含义（如 f[i] / 最短耗时）' })
+        return
+      }
+      const key = String(scopeKey || '_default')
+      const curList = Array.isArray(state.symbolPlacards?.[key]) ? state.symbolPlacards[key] : []
+      const nextList = [...curList.filter((x) => x.sym !== sym), { sym, meaning: mean, unit }].slice(-12)
+      persistSymbolPlacards({ ...(state.symbolPlacards || {}), [key]: nextList })
+      setState({ placardSymDraft: '', placardMeanDraft: '', error: null })
+    }
+
+    function removeSymbolPlacard(scopeKey, sym) {
+      const key = String(scopeKey || '_default')
+      const curList = Array.isArray(state.symbolPlacards?.[key]) ? state.symbolPlacards[key] : []
+      const nextList = curList.filter((x) => x.sym !== sym)
+      const nextMap = { ...(state.symbolPlacards || {}) }
+      if (nextList.length > 0) nextMap[key] = nextList
+      else delete nextMap[key]
+      persistSymbolPlacards(nextMap)
+    }
+
+    async function runStaticCheck(initialCode = '') {
+      const reqSeq = ++staticCheckSeq
+      const codeStr = String(initialCode || '')
+      setState({
+        staticCheckModal: {
+          code: codeStr,
+          traps: null,
+          loading: Boolean(codeStr.trim()),
+          checkedChars: 0,
+        },
+        error: null,
+      })
+      if (!codeStr.trim()) return
+      try {
+        const res = await fetchJson(`${API}/static-check`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ code: codeStr }),
+        })
+        if (reqSeq !== staticCheckSeq || !state.staticCheckModal || state.staticCheckModal.code !== codeStr) return
+        setState({
+          staticCheckModal: {
+            ...state.staticCheckModal,
+            traps: Array.isArray(res.traps) ? res.traps : [],
+            loading: false,
+            checkedChars: res.checkedChars || codeStr.length,
+          },
+        })
+      } catch (err) {
+        if (reqSeq !== staticCheckSeq || !state.staticCheckModal || state.staticCheckModal.code !== codeStr) return
+        setState({
+          staticCheckModal: {
+            ...state.staticCheckModal,
+            traps: null,
+            loading: false,
+            error: err?.message || String(err),
+          },
+        })
+      }
     }
 
     async function manageStudyFolder(action, payload = {}) {
@@ -3378,6 +3541,101 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function StaticCheckModal({ modal }) {
+      if (!modal) return null
+      return h(
+        'div',
+        { className: 'oi-modal-bg', onClick: () => { staticCheckSeq++; setState({ staticCheckModal: null }) } },
+        h(
+          'div',
+          { className: 'oi-modal', style: { width: 'min(640px, 95vw)' }, onClick: (e) => e.stopPropagation() },
+          h(
+            'div',
+            {
+              style: {
+                padding: '14px 20px',
+                borderBottom: `1px solid ${C.border}`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              },
+            },
+            h('div', { style: { fontWeight: 800, fontSize: 15 } }, '🛡️ 交前 10 秒 C++ 工程暗雷自检（仅查语法坑，不剧透思路）'),
+            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => { staticCheckSeq++; setState({ staticCheckModal: null }) } }, '关闭'),
+          ),
+          h(
+            'div',
+            { style: { padding: '16px 20px', display: 'grid', gap: 12, overflowY: 'auto' } },
+            h('textarea', {
+              className: 'oi-textarea',
+              style: { minHeight: 150, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12.5 },
+              placeholder: '把你的 C++ 代码贴到这里，立刻排查 multiset.erase(val)、1<<k 溢出、连写不等式、传值拷贝等 10 大工程暗雷…',
+              value: modal.code || '',
+              onChange: (e) => setState({ staticCheckModal: { ...modal, code: e.target.value } }),
+            }),
+            h(
+              'div',
+              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+              h('span', { style: { fontSize: 12, color: C.sub } }, '注：只排查高频工程暗雷，业务下标与逻辑仍需自己拿 N≤4 样例验证'),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'oi-btn oi-btn-primary',
+                  disabled: Boolean(modal.loading) || !String(modal.code || '').trim(),
+                  onClick: () => void runStaticCheck(modal.code),
+                },
+                modal.loading ? '扫描中…' : '🔍 立即体检',
+              ),
+            ),
+            modal.error
+              ? h('div', { style: { fontSize: 12.5, color: C.err, fontWeight: 600 } }, modal.error)
+              : Array.isArray(modal.traps)
+                ? modal.traps.length === 0
+                  ? h(
+                      'div',
+                      {
+                        style: {
+                          padding: '12px 14px',
+                          borderRadius: 10,
+                          border: `1px solid ${C.ok}`,
+                          background: C.layer,
+                          color: C.ok,
+                          fontSize: 13,
+                          fontWeight: 700,
+                        },
+                      },
+                      '✅ 未检出常见 10 大 C++ 工程暗雷！记得在本地编译并自造一组极小数据跑通再提交。',
+                    )
+                  : h(
+                      'div',
+                      { style: { display: 'grid', gap: 8 } },
+                      h('div', { style: { fontSize: 13, fontWeight: 700, color: C.warn } }, `⚠️ 发现 ${modal.traps.length} 处疑似高频工程暗雷：`),
+                      ...modal.traps.map((t) =>
+                        h(
+                          'div',
+                          {
+                            key: t.id,
+                            style: {
+                              padding: '10px 12px',
+                              borderRadius: 9,
+                              border: `1px solid ${C.warn}`,
+                              background: C.layer,
+                              display: 'grid',
+                              gap: 4,
+                            },
+                          },
+                          h('div', { style: { fontWeight: 700, fontSize: 13, color: C.text } }, t.title),
+                          h('div', { style: { fontSize: 12.5, color: C.sub } }, ...renderInlineRich(t.fix, `trap-${t.id}`)),
+                        ),
+                      ),
+                    )
+                : null,
+          ),
+        ),
+      )
+    }
+
     function startGesp8ProbSession(p, returnNav = null) {
       const canon = CLIENT_GESP8_PROG.find((x) => x.pid === String(p?.pid || ''))
       const sessVal = p.session && p.session !== '模考复盘' ? p.session : canon?.session || p.session || ''
@@ -3593,15 +3851,31 @@ window.__ModuleLoader__.load({
                     ),
                   ),
                   h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'oi-btn oi-btn-primary',
-                      disabled: !!st.busy || !st.intakeText.trim(),
-                      style: { padding: '8px 18px', fontSize: 13.5 },
-                      onClick: handleStartNew,
-                    },
-                    '开始辅导 →',
+                    'div',
+                    { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                    /#include\s*<|\bint\s+main\s*\(/.test(st.intakeText || '')
+                      ? h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn',
+                            style: { padding: '7px 12px', fontSize: 12.5, borderColor: C.warn, color: C.warn },
+                            onClick: () => void runStaticCheck(st.intakeText),
+                          },
+                          '🛡️ 先做 10 秒暗雷自检',
+                        )
+                      : null,
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-btn oi-btn-primary',
+                        disabled: !!st.busy || !st.intakeText.trim(),
+                        style: { padding: '8px 18px', fontSize: 13.5 },
+                        onClick: handleStartNew,
+                      },
+                      '开始辅导 →',
+                    ),
                   ),
                 ),
               ),
@@ -3848,11 +4122,145 @@ window.__ModuleLoader__.load({
                         ),
                       )
                     : null,
+              (() => {
+                const rawRetest = Array.isArray(data?.retestAlarm?.items) ? data.retestAlarm.items : []
+                if (rawRetest.length === 0) return null
+                const mergedRetest = rawRetest.map((it) => {
+                  const ov = st.retestRecords?.[it.id]
+                  const stVal = ov?.status === 'passed' || ov?.status === 'retry' ? ov.status : 'pending'
+                  return { ...it, status: stVal }
+                })
+                const pendingRetest = mergedRetest.filter((x) => x.status !== 'passed')
+                const passedRetestCnt = mergedRetest.length - pendingRetest.length
+                return h(
+                  'div',
+                  {
+                    className: 'oi-card',
+                    style: {
+                      width: '100%',
+                      padding: '13px 15px',
+                      display: 'grid',
+                      gap: 10,
+                      borderColor: pendingRetest.some((x) => x.dueNow) ? C.warn : C.border,
+                    },
+                  },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                    h(
+                      'div',
+                      { style: { fontWeight: 800, fontSize: 13.5, color: pendingRetest.length === 0 ? C.ok : C.text } },
+                      pendingRetest.length === 0
+                        ? `🎉 闭卷回炉闹钟已全清零（${passedRetestCnt}/${mergedRetest.length}）`
+                        : `⏰ 闭卷回炉闹钟 · 待检验 ${pendingRetest.length}/${mergedRetest.length} 题（防隔月遗忘与伪懂）`,
+                    ),
+                    h('span', { style: { fontSize: 12, color: C.sub } }, '规则：禁用思路剧透，必须独立画图+手推过关'),
+                  ),
+                  h(
+                    'div',
+                    { style: { display: 'grid', gap: 8 } },
+                    ...mergedRetest.map((it) => {
+                      const isPassed = it.status === 'passed'
+                      return h(
+                        'div',
+                        {
+                          key: `retest-${it.id}`,
+                          style: {
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            border: `1px solid ${isPassed ? C.ok : it.dueNow ? C.warn : C.border}`,
+                            background: C.layer,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                          },
+                        },
+                        h(
+                          'div',
+                          { style: { display: 'grid', gap: 3, minWidth: 210, flex: 1 } },
+                          h(
+                            'div',
+                            { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                            h(
+                              'span',
+                              {
+                                className: 'oi-pill',
+                                style: {
+                                  fontSize: 11,
+                                  color: isPassed ? C.ok : it.dueNow ? C.warn : C.accent,
+                                  borderColor: isPassed ? C.ok : it.dueNow ? C.warn : C.accent,
+                                },
+                              },
+                              isPassed ? '✓ 闭卷已过' : it.dueNow ? '🔥 到期必查' : `📅 ${it.dueDate} 到期`,
+                            ),
+                            h('span', { style: { fontWeight: 700, fontSize: 13 } }, `${it.platform} #${it.pid} ${it.title}`),
+                          ),
+                          h('div', { style: { fontSize: 12, color: C.sub } }, it.reason),
+                        ),
+                        h(
+                          'div',
+                          { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: isPassed ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                              style: { padding: '4px 10px', fontSize: 12 },
+                              disabled: Boolean(st.busy),
+                              onClick: () =>
+                                void launchCoachSession({
+                                  presetId: 'oi-coach',
+                                  subMode: 'closed-book-retest',
+                                  title: `闭卷复测 · ${it.pid} ${it.title}`,
+                                  displayText: `申请闭卷回炉检验【${it.platform} #${it.pid} ${it.title}】（请严格考我，绝不给提示！）`,
+                                  previewQuery: it.pid,
+                                  autoOpenPreview: true,
+                                  prompt: `考官好，我来对【${it.platform} #${it.pid} ${it.title}】做闭卷独立回炉检验！请开启最严【闭卷回炉考官】模式：绝不要给我任何算法或状态提示，先用第 1 关考考我怎么自己画图看清核心状态或数学目标！`,
+                                }),
+                            },
+                            '🔒 闭卷口述考官',
+                          ),
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'oi-btn',
+                              style: { padding: '4px 10px', fontSize: 12 },
+                              onClick: () => openOjUrl(it.url, `${it.pid} ${it.title}`),
+                            },
+                            '🔗 去 OJ 空白重写',
+                          ),
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'oi-btn',
+                              style: {
+                                padding: '4px 10px',
+                                fontSize: 12,
+                                borderColor: isPassed ? C.sub : C.ok,
+                                color: isPassed ? C.sub : C.ok,
+                              },
+                              onClick: () => updateRetestRecord(it.id, isPassed ? 'pending' : 'passed'),
+                            },
+                            isPassed ? '↩ 重置' : '✓ 独立 AC 打卡',
+                          ),
+                        ),
+                      )
+                    }),
+                  ),
+                )
+              })(),
             ),
           ),
         )
       } else {
         const pv = st.problemPreview
+        const isRetestMode = chat.subMode === 'closed-book-retest'
+        const placardScopeKey = String(pv?.pid || chat.previewQuery || chat.chatId || chat.title || '_default').toLowerCase()
+        const placardList = Array.isArray(st.symbolPlacards?.[placardScopeKey]) ? st.symbolPlacards[placardScopeKey] : []
         mainArea = h(
           'div',
           { className: 'oi-chat-room' },
@@ -3916,7 +4324,7 @@ window.__ModuleLoader__.load({
                       st.showProblemPreview ? '📄 收起原题' : '📄 看原题',
                     )
                   : null,
-                pv && pv.lectureNote && pv.lectureNote.file
+                !isRetestMode && pv && pv.lectureNote && pv.lectureNote.file
                   ? h(
                       'button',
                       {
@@ -3927,7 +4335,7 @@ window.__ModuleLoader__.load({
                       '📚 对应讲义',
                     )
                   : null,
-                pv && pv.lectureNote && pv.lectureNote.file && chat.mode !== 'parent' && !chat.sending
+                !isRetestMode && pv && pv.lectureNote && pv.lectureNote.file && chat.mode !== 'parent' && !chat.sending
                   ? h(
                       'button',
                       {
@@ -3951,6 +4359,46 @@ window.__ModuleLoader__.load({
                         onClick: () => openSaveCardModal(),
                       },
                       '💾 存秘籍卡',
+                    )
+                  : null,
+                chat.mode !== 'parent'
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: `oi-chip ${st.showSymbolBoard || placardList.length > 0 ? 'oi-chip-active' : ''}`,
+                        onClick: () => setState({ showSymbolBoard: !st.showSymbolBoard }),
+                      },
+                      placardList.length > 0 ? `🏷️ 符号标牌 (${placardList.length})` : '🏷️ 符号标牌',
+                    )
+                  : null,
+                !isRetestMode && chat.mode !== 'parent'
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-chip',
+                        onClick: () => void runStaticCheck(chat.draft || ''),
+                      },
+                      '🛡️ 暗雷自检',
+                    )
+                  : null,
+                !isRetestMode && chat.mode !== 'parent' && (pv?.pid || chat.previewQuery) && !chat.sending && chat.subMode !== 'gesp8-obj-review'
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-chip',
+                        onClick: () =>
+                          void sendAgyMessage(
+                            `请只根据这道题的输入格式，帮我写一个 N=2~5 的超小随机造数器 gen.cpp 与本地对拍命令（绝不要写正解代码！）`,
+                            {
+                              subMode: 'stress-gen',
+                              displayText: '🧪 请只生成 N≤5 的随机造数器 gen.cpp 与本地对拍命令（绝不给正解）',
+                            },
+                          ),
+                      },
+                      '🧪 造 N≤5 对拍器',
                     )
                   : null,
                 Boolean(data && !data.isWindows)
@@ -4217,6 +4665,144 @@ window.__ModuleLoader__.load({
                   )
                 })()
               : null,
+            chat.mode !== 'parent' && (st.showSymbolBoard || placardList.length > 0)
+              ? h(
+                  'div',
+                  {
+                    style: {
+                      maxWidth: 840,
+                      margin: '8px auto 0',
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      background: C.layer,
+                      border: `1px solid ${C.accent}`,
+                      display: 'grid',
+                      gap: 7,
+                    },
+                  },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 } },
+                    h('span', { style: { fontSize: 12, fontWeight: 700, color: C.accent } }, '🏷️ 本题符号标牌钉板（始终置顶防编号/位置/时间串台）'),
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                      placardList.length > 0 && !chat.sending
+                        ? h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'oi-chip',
+                              style: { fontSize: 11.5, padding: '2px 8px' },
+                              onClick: () => {
+                                const summary = placardList.map((p) => `${p.sym} = ${p.meaning}[${p.unit}]`).join('；')
+                                void sendAgyMessage(`教练，这是我钉在本题的符号标牌，请帮我核对量纲和单位有没有混：${summary}`)
+                              },
+                            },
+                            '📤 发给教练核对量纲',
+                          )
+                        : null,
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-chip',
+                          style: { fontSize: 11.5, padding: '2px 8px' },
+                          onClick: () => setState({ showSymbolBoard: !st.showSymbolBoard }),
+                        },
+                        st.showSymbolBoard ? '收起输入' : '+ 添标牌',
+                      ),
+                    ),
+                  ),
+                  placardList.length > 0
+                    ? h(
+                        'div',
+                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                        ...placardList.map((pl) =>
+                          h(
+                            'span',
+                            {
+                              key: `plac-${pl.sym}`,
+                              className: 'oi-pill',
+                              style: { fontSize: 12, color: C.text, borderColor: C.accent, display: 'inline-flex', alignItems: 'center', gap: 5 },
+                            },
+                            h('strong', null, pl.sym),
+                            h('span', null, `= ${pl.meaning}`),
+                            pl.unit && pl.unit !== '无'
+                              ? h('span', { style: { color: C.accent, fontWeight: 700 } }, `[${pl.unit}]`)
+                              : null,
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                title: '移除标牌',
+                                onClick: () => removeSymbolPlacard(placardScopeKey, pl.sym),
+                                style: {
+                                  border: 'none',
+                                  background: 'transparent',
+                                  color: C.sub,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  padding: 0,
+                                  lineHeight: 1,
+                                },
+                              },
+                              '×',
+                            ),
+                          ),
+                        ),
+                      )
+                    : null,
+                  st.showSymbolBoard
+                    ? h(
+                        'div',
+                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                        h('input', {
+                          type: 'text',
+                          className: 'oi-input-sm',
+                          style: { width: 110, padding: '4px 8px', fontSize: 12 },
+                          placeholder: '符号如 f[i]',
+                          value: st.placardSymDraft || '',
+                          onChange: (e) => setState({ placardSymDraft: e.target.value }),
+                        }),
+                        h('input', {
+                          type: 'text',
+                          className: 'oi-input-sm',
+                          style: { width: 170, padding: '4px 8px', fontSize: 12 },
+                          placeholder: '中文含义如 最短耗时',
+                          value: st.placardMeanDraft || '',
+                          onChange: (e) => setState({ placardMeanDraft: e.target.value }),
+                        }),
+                        h(
+                          'select',
+                          {
+                            value: st.placardUnitDraft || '格',
+                            onChange: (e) => setState({ placardUnitDraft: e.target.value }),
+                            style: {
+                              borderRadius: 8,
+                              border: `1px solid ${C.border}`,
+                              background: C.base,
+                              color: C.text,
+                              padding: '4px 6px',
+                              fontSize: 12,
+                            },
+                          },
+                          ...['格', '秒', '个', '元', '分', '编号', '无'].map((u) => h('option', { key: u, value: u }, u === '无' ? '单位:无' : `单位:${u}`)),
+                        ),
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn oi-btn-primary',
+                            style: { padding: '4px 10px', fontSize: 12 },
+                            onClick: () => addSymbolPlacard(placardScopeKey),
+                          },
+                          '+ 钉上',
+                        ),
+                      )
+                    : null,
+                )
+              : null,
           ),
 
           h(
@@ -4290,15 +4876,23 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                ...[
-                  'A',
-                  'B',
-                  'C',
-                  '✏️ 没听懂，撤掉字母退回小数字/画图',
-                  '🏷️ 帮我核对符号标牌（编号/位置/时间）',
-                  '给我一组 N≤4 的小反例',
-                  '请按 3 行通关秘籍卡帮我总结这道题',
-                ].map((quick) =>
+                ...(isRetestMode
+                  ? [
+                      '我的第 1 关思路：',
+                      '我的第 2 关关系式：',
+                      '我的第 3 关边界坑：',
+                      '先暂停，我明天画图再独立想',
+                    ]
+                  : [
+                      'A',
+                      'B',
+                      'C',
+                      '✏️ 没听懂，撤掉字母退回小数字/画图',
+                      '🏷️ 帮我核对符号标牌（编号/位置/时间）',
+                      '给我一组 N≤4 的小反例',
+                      '请按 3 行通关秘籍卡帮我总结这道题',
+                    ]
+                ).map((quick) =>
                   h(
                     'button',
                     {
@@ -6255,6 +6849,7 @@ window.__ModuleLoader__.load({
 
         h(DocModal, { modal: st.docModal }),
         h(SaveCardModal, { modal: st.saveCardModal }),
+        h(StaticCheckModal, { modal: st.staticCheckModal }),
         h(LectureDigestModal, { modal: st.lectureDigestModal }),
         h(SyncStatusModal, {
           open: st.showSyncModal,
