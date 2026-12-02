@@ -1474,7 +1474,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
           data: {
             ...liveOverviewData,
             latestHomework: syntheticMockHomework,
-            quizProgress: { ...(liveOverviewData.quizProgress || {}), gesp8Answers: {}, objCleared: {}, retestRecords: {} },
+            quizProgress: { ...(liveOverviewData.quizProgress || {}), gesp8Answers: { 'oop-2': 1 }, objCleared: {}, retestRecords: {} },
           },
         }),
       }
@@ -1726,17 +1726,20 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   assert.ok(flattenText(tree).includes('通关秘籍卡已保存'), 'SaveCardModal confirmation missing')
 
-  // 2. Start new chat via + 新题 -> verify Coach Home「今日 2 步清单（先复盘 → 再做新）」
+  // 2. Start new chat via + 新题 -> verify Coach Home「今日 2 步清单（先客后主，零泄密）」
   findButtons(tree).find((b) => flattenText(b).includes('+ 新题')).props.onClick()
   tree = slots.main()
   const homePriorityText = flattenText(tree)
   assert.ok(
     homePriorityText.includes('Step 1') &&
+      homePriorityText.includes('八级客观题攻坚') &&
       homePriorityText.includes('原位客观微卡热身') &&
+      homePriorityText.includes('错题回炉重测') &&
+      !homePriorityText.includes('穿衣先穿里面') &&
       homePriorityText.includes('第 3/3 张') &&
       !homePriorityText.includes('第 4/') &&
-      homePriorityText.includes('今日最急 1 项核心回炉') &&
-      homePriorityText.includes('慢放清零错题') &&
+      homePriorityText.includes('今日最急 1 项客观真题卷') &&
+      homePriorityText.includes('慢放清零') &&
       homePriorityText.includes('Step 2') &&
       homePriorityText.includes('优先完成李拜天老师本期作业') &&
       homePriorityText.includes('1125_1620_1750') &&
@@ -1744,35 +1747,63 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
       homePriorityText.includes('公倍数问题') &&
       homePriorityText.includes('空间跳跃') &&
       homePriorityText.includes('排队'),
-    `Coach Home 2-step checklist did not render expected Step 1 micro-cards, Top-1 review & Step 2 homework! Got: ${homePriorityText.slice(0, 600)}`,
+    `Coach Home 2-step checklist did not render expected spoiler-free Step 1 objective focus & Step 2 homework! Got: ${homePriorityText.slice(0, 600)}`,
   )
 
-  // 2a. Answer an inline Step 1 micro-card wrong -> stays visible, shows explanation & inline ask-coach -> ↩ 返回今日清单 closes chat back to checklist
+  // 2a. Answer an inline Step 1 micro-card wrong -> MUST NOT leak green answer or explanation! Slot order stays locked!
   const homeQuizWrongBtn = findButtons(tree).find((b) => flattenText(b).includes('A. 都是 private'))
   assert.ok(homeQuizWrongBtn, 'Missing inline Step 1 micro-card option A on Coach Home')
   homeQuizWrongBtn.props.onClick()
   tree = slots.main()
+  const afterWrongHomeText = flattenText(tree)
   assert.ok(
-    flattenText(tree).includes('踩坑排雷') && flattenText(tree).includes('默认全是 private'),
-    'Inline Step 1 micro-card must stay visible and show instant explanation after answer',
+    afterWrongHomeText.includes('还没选对') &&
+      !afterWrongHomeText.includes('默认全是 private') &&
+      !afterWrongHomeText.includes('踩坑排雷') &&
+      !afterWrongHomeText.includes('稳准狠') &&
+      afterWrongHomeText.indexOf('Derived 继承自基类') < afterWrongHomeText.indexOf('class Box'),
+    `Wrong micro-card click leaked answer/explanation or broke slot lock! Got: ${afterWrongHomeText.slice(0, 500)}`,
+  )
+  const homeOptBAfterWrong = findButtons(tree).find((b) => flattenText(b).includes('B. class 默认 private，struct 默认 public'))
+  assert.ok(
+    homeOptBAfterWrong && !homeOptBAfterWrong.props?.style?.color,
+    'Wrong micro-card click must NOT highlight the right option green!',
   )
   const homeQuizCoachBtn = findButtons(tree).find((b) => flattenText(b).includes('没透？让教练拿小例子带我推'))
   assert.ok(homeQuizCoachBtn, 'Missing inline quiz-drill coach button on Coach Home')
   await homeQuizCoachBtn.props.onClick()
   assert.equal(mockAgyPayloads.at(-1)?.subMode, 'gesp8-quiz-drill', 'Home quiz card ask-coach must dispatch subMode=gesp8-quiz-drill')
+  assert.ok(!mockAgyPayloads.at(-1)?.message.includes('系统提示正确选项是'), 'launchQuizDrill prompt must NEVER leak answer option via student persona!')
   tree = slots.main()
-  const backHomeFromQuiz = findButtons(tree).find((b) => flattenText(b).includes('返回今日清单'))
-  assert.ok(backHomeFromQuiz, 'Missing ↩ 返回今日清单 button in quiz drill launched from Coach Home')
-  backHomeFromQuiz.props.onClick()
+  findButtons(tree).find((b) => flattenText(b).includes('返回今日清单')).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('今日八级 2 步清单') || flattenText(tree).includes('今天想攻克哪道题'), 'Clicking ↩ 返回今日清单 must exit chat back to Coach Home')
 
-  // 2b. Verify Step 1 Top-1 core review (submitted GESP8 objective paper -> gesp8-obj-review) & ↩ 返回今日清单
-  const topObjReviewBtn = findButtons(tree).find((b) => flattenText(b).includes('慢放清零错题'))
+  // Correcting previously-wrong oop-1 reveals explanation AND offers 同考点变式验真
+  findButtons(tree).find((b) => flattenText(b).includes('B. class 默认 private，struct 默认 public')).props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('稳准狠') && flattenText(tree).includes('默认全是 private'), 'Right micro-card choice should reveal explanation')
+  const homeVariantBtn = findButtons(tree).find((b) => flattenText(b).includes('同考点变式验真'))
+  assert.ok(homeVariantBtn, 'Missing 🧪 同考点变式验真 CTA after correcting missed micro-card')
+  await homeVariantBtn.props.onClick()
+  assert.equal(mockAgyPayloads.at(-1)?.subMode, 'gesp8-quiz-drill', 'Variant check must dispatch subMode=gesp8-quiz-drill')
+  assert.ok(mockAgyPayloads.at(-1)?.message.includes('变式'), 'Variant check must request a variant problem')
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('返回今日清单')).props.onClick()
+  tree = slots.main()
+
+  // 2b. Verify Step 1 Top-1 objective review -> active drawer has 🧪 出 1 道变式题考我 -> ↩ 返回今日清单
+  const topObjReviewBtn = findButtons(tree).find((b) => flattenText(b).includes('慢放清零'))
   assert.ok(topObjReviewBtn, 'Missing Top-1 objective paper review CTA on Coach Home')
   topObjReviewBtn.props.onClick()
   await new Promise((r) => setTimeout(r, 10))
   assert.equal(mockAgyPayloads.at(-1)?.subMode, 'gesp8-obj-review', 'Step 1 Top-1 objective review must dispatch subMode=gesp8-obj-review')
+  tree = slots.main()
+  const objVariantBtn = findButtons(tree).find((b) => flattenText(b).includes('出 1 道变式题考我'))
+  assert.ok(objVariantBtn, 'Objective review drawer missing 🧪 出 1 道变式题考我 button')
+  await objVariantBtn.props.onClick()
+  assert.equal(mockAgyPayloads.at(-1)?.subMode, 'gesp8-obj-review', 'Objective drawer variant button must dispatch subMode=gesp8-obj-review')
+  assert.ok(mockAgyPayloads.at(-1)?.message.includes('变式题'), 'Objective drawer variant button must request a variant question')
   tree = slots.main()
   const backHomeFromObj = findButtons(tree).find((b) => flattenText(b).includes('返回今日清单'))
   assert.ok(backHomeFromObj, 'Missing ↩ 返回今日清单 button from Step 1 objective review')
@@ -1947,6 +1978,10 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.ok(flattenText(tree).includes('GESP 八级计数 4 把万能钥匙'), 'Combinatorics pack missing 4 Keys cheat-sheet')
   findButtons(tree).find((b) => flattenText(b).includes('C. 48 种')).props.onClick()
   tree = slots.main()
+  assert.ok(
+    flattenText(tree).includes('还没选对') && !flattenText(tree).includes('能被 3 整除看各位数字之和'),
+    'GESP8 Objective subtab must NOT leak explanation on wrong choice',
+  )
   const askQuizBtn = findButtons(tree).find((b) => flattenText(b).includes('这题没透，让教练拿小例子带我推'))
   assert.ok(askQuizBtn, 'Missing inline ask-coach button after wrong GESP8 quiz choice')
   await askQuizBtn.props.onClick()
@@ -2078,11 +2113,41 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   findButtons(tree).find((b) => flattenText(b).includes('四大模板排雷卡')).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('堆优化 Dijkstra') && flattenText(tree).includes('priority_queue'), 'GESP8 templates subtab missing Dijkstra skeleton')
+  findButtons(tree).find((b) => flattenText(b).includes('B. 默认就是小根堆')).props.onClick()
+  tree = slots.main()
+  assert.ok(
+    flattenText(tree).includes('还没选对') && !flattenText(tree).includes('写 Dijkstra 必须配'),
+    'GESP8 template bug-spotter must NOT leak explanation on wrong choice',
+  )
   const tplRightBtn = findButtons(tree).find((b) => flattenText(b).includes('A. 默认是大根堆'))
   assert.ok(tplRightBtn, 'Missing Dijkstra bug-spotter option A')
   tplRightBtn.props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('防坑到位'), 'GESP8 template bug-spotter explanation did not render')
+
+  // Cross-tab blind-pack sync: answer oop-2 & oop-3 in Gesp8SprintTab -> returning to Coach Home syncs locked homeBlindSessionAnswers!
+  findButtons(tree).find((b) => flattenText(b).includes('客观题 44+ 特训')).props.onClick()
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('C++ 类、继承与虚函数多态')).props.onClick()
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('A. 构造：先 Base 后 Derived；析构：先 ~Derived 后 ~Base')).props.onClick()
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('只能直接读写 protected 的 money')).props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('刚才试错过，出 1 道同考点变式验真'), 'Correcting history-wrong oop-2 in Gesp8SprintTab should highlight variant button')
+  findButtons(tree).find((b) => flattenText(b).includes('编程真题棋盘')).props.onClick()
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('教练室')).props.onClick()
+  tree = slots.main()
+  const backHomeFromCrossTab = findButtons(tree).find((b) => flattenText(b).includes('新题'))
+  if (backHomeFromCrossTab) {
+    backHomeFromCrossTab.props.onClick()
+    tree = slots.main()
+  }
+  assert.ok(
+    flattenText(tree).includes('本批微卡全对') && flattenText(tree).includes('换下一批 3 题'),
+    'Answering remaining locked home-deck cards inside Gesp8SprintTab must sync Coach Home Step 1A batch completion!',
+  )
 
   // 3. Switch to 📚 题单与错题 unified room -> 待补题单 & 隔月旧题重斩
   findButtons(tree).find((b) => flattenText(b).includes('题单与错题')).props.onClick()

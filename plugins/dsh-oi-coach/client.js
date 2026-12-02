@@ -893,7 +893,9 @@ window.__ModuleLoader__.load({
       showNativeHistory: false,
       historyQuery: '',
       expandAllReviews: false,
-      homeBlindPickedIds: [],
+      homeBlindDeckIds: [],
+      homeBlindSessionAnswers: {},
+      quizEverWrongIds: {},
       showCoachToolbox: false,
       confirmObjClearQid: null,
       lastLibraryTab: 'problems',
@@ -1755,8 +1757,18 @@ window.__ModuleLoader__.load({
     }
 
     function answerGesp8Quiz(qid, idx, isCorrect = false) {
+      const prevAns = state.gesp8QuizAnswers?.[qid]
       const next = { ...(state.gesp8QuizAnswers || {}), [qid]: idx }
-      setState({ gesp8QuizAnswers: next })
+      const changedFromPrev = prevAns !== undefined && prevAns !== idx
+      const nextEverWrong =
+        !isCorrect || (isCorrect && changedFromPrev)
+          ? { ...(state.quizEverWrongIds || {}), [qid]: true }
+          : state.quizEverWrongIds || {}
+      const lockedDeck = Array.isArray(state.homeBlindDeckIds) ? state.homeBlindDeckIds : []
+      const nextHomeSession = lockedDeck.includes(qid)
+        ? { ...(state.homeBlindSessionAnswers || {}), [qid]: idx }
+        : state.homeBlindSessionAnswers || {}
+      setState({ gesp8QuizAnswers: next, quizEverWrongIds: nextEverWrong, homeBlindSessionAnswers: nextHomeSession })
       try {
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('oi_gesp8_quiz_v1', JSON.stringify(next))
@@ -1771,10 +1783,15 @@ window.__ModuleLoader__.load({
       }).catch(() => {})
     }
 
-    function answerHomeBlindQuiz(qid, idx, isCorrect = false) {
-      const prevPicked = Array.isArray(state.homeBlindPickedIds) ? state.homeBlindPickedIds : []
-      const nextPicked = prevPicked.includes(qid) ? prevPicked : [...prevPicked, qid].slice(0, 3)
-      setState({ homeBlindPickedIds: nextPicked })
+    function answerHomeBlindQuiz(qid, idx, isCorrect = false, currentDeckIds = [], wasPreviouslyWrong = false) {
+      const prevDeck = Array.isArray(state.homeBlindDeckIds) ? state.homeBlindDeckIds : []
+      const lockedDeck = prevDeck.length > 0 ? prevDeck : currentDeckIds.slice(0, 3)
+      const nextSession = { ...(state.homeBlindSessionAnswers || {}), [qid]: idx }
+      const nextEverWrong =
+        !isCorrect || wasPreviouslyWrong
+          ? { ...(state.quizEverWrongIds || {}), [qid]: true }
+          : state.quizEverWrongIds || {}
+      setState({ homeBlindDeckIds: lockedDeck, homeBlindSessionAnswers: nextSession, quizEverWrongIds: nextEverWrong })
       answerGesp8Quiz(qid, idx, isCorrect)
     }
 
@@ -3792,13 +3809,12 @@ window.__ModuleLoader__.load({
     function launchQuizDrill(groupTitle, q, pickedIdx, navBack) {
       const hasPicked = pickedIdx !== undefined && q.options[pickedIdx]
       const pickedStr = hasPicked ? q.options[pickedIdx] : ''
-      const rightStr = q.options[q.ans] || ''
       void launchCoachSession({
         presetId: 'oi-coach',
         subMode: 'gesp8-quiz-drill',
         title: `八级闯关 · ${q.id}`,
         displayText: hasPicked
-          ? `这道闯关题我选了「${pickedStr}」，请拿极小例子带我推清楚【${q.q.slice(0, 32)}…】`
+          ? `这道闯关题我选了「${pickedStr}」，请先别报答案，拿极小例子带我推清楚【${q.q.slice(0, 32)}…】`
           : `这道八级闯关题我有点卡壳，请别直接报答案，拿小例子带我推【${q.q.slice(0, 32)}…】`,
         previewQuery: '',
         skipProblemContext: true,
@@ -3810,9 +3826,29 @@ window.__ModuleLoader__.load({
           `- 题目：${q.q}`,
           `- 选项：${q.options.join(' ｜ ')}`,
           hasPicked
-            ? `- 我刚才选了：「${pickedStr}」（系统提示正确选项是「${rightStr}」），但我还没彻底想通底层是怎么算的。`
+            ? `- 我刚才选了：「${pickedStr}」（系统只提示还没选对，没有告诉我正确答案），我不想靠蒙，想先把算理推透。`
             : `- 我还没选，不想乱蒙，想先把算理搞懂。`,
-          `请别照念解析结论！先拿 1 个 N = 3~4 的极小具体例子（或 3 行数字小表）带我数一遍，再用 \`[ ? ]\` 挖掉公式里的关键数字让我自己填出来！`,
+          `请绝对不要直接报出正确选项或照念解析结论！分两步走：① 先拿 1 个 N = 3~4 的极小具体例子（或 3 行数字小表）或 \`[ ? ]\` 挖空带我推穿原题；② 等我答对原题后，立刻换个极小数字再出 1 道可手算核验的同考点变式题考我过关！`,
+        ].join('\n'),
+      })
+    }
+
+    function launchQuizVariantCheck(groupTitle, q, navBack) {
+      void launchCoachSession({
+        presetId: 'oi-coach',
+        subMode: 'gesp8-quiz-drill',
+        title: `变式验真 · ${q.id}`,
+        displayText: `🧪 母题我已改对，请换小数字再出 1 道同考点变式题考我【${q.q.slice(0, 28)}…】`,
+        previewQuery: '',
+        skipProblemContext: true,
+        inlinePreview: buildGesp8QuizPreview(groupTitle, q, ''),
+        autoOpenPreview: false,
+        returnNav: navBack,
+        prompt: [
+          `教练，我刚才做【${groupTitle}】里的母题：`,
+          `- 原题：${q.q}`,
+          `- 原选项：${q.options.join(' ｜ ')}`,
+          `我已经把这道母题选对了，为了防止我是靠排除法蒙对的，请不要重复原题、也不要给任何公式提示，立刻在内部手算确认 4 个选项互斥且唯一正确后，出 **1 道换小数字或微调 1 个条件的同考点客观变式题** 闭卷考我！`,
         ].join('\n'),
       })
     }
@@ -3889,26 +3925,25 @@ window.__ModuleLoader__.load({
         const examPassed = Boolean(g?.summary?.examPassed)
         const recGespProbs = (Array.isArray(g?.recommendedNext) ? g.recommendedNext : []).slice(0, 3)
         const ansMap = st.gesp8QuizAnswers || {}
+        const sessionAnsMap = st.homeBlindSessionAnswers || {}
         const allBlindQs = GESP8_BLIND_PACKS.flatMap((pk) =>
           pk.questions.map((q) => ({ ...q, packId: pk.id, packTitle: pk.title })),
         )
         const allBlindIds = allBlindQs.map((q) => q.id)
         const blindCorrect = allBlindQs.filter((q) => ansMap[q.id] === q.ans).length
         const blindById = new Map(allBlindQs.map((q) => [q.id, q]))
-        const pickedDeckIds = (Array.isArray(st.homeBlindPickedIds) ? st.homeBlindPickedIds : []).filter((id) =>
-          blindById.has(id),
-        )
-        const pickedDeckSet = new Set(pickedDeckIds)
-        const unattemptedBlind = allBlindQs.filter((q) => !pickedDeckSet.has(q.id) && ansMap[q.id] === undefined)
-        const wrongBlind = allBlindQs.filter(
-          (q) => !pickedDeckSet.has(q.id) && ansMap[q.id] !== undefined && ansMap[q.id] !== q.ans,
-        )
-        const blindDeck = [...pickedDeckIds.map((id) => blindById.get(id)), ...unattemptedBlind, ...wrongBlind].slice(0, 3)
-        const blindDeckIds = new Set(blindDeck.map((q) => q.id))
+        const lockedDeckQs = (Array.isArray(st.homeBlindDeckIds) ? st.homeBlindDeckIds : [])
+          .map((id) => blindById.get(id))
+          .filter(Boolean)
+        const unattemptedBlind = allBlindQs.filter((q) => ansMap[q.id] === undefined)
+        const wrongBlind = allBlindQs.filter((q) => ansMap[q.id] !== undefined && ansMap[q.id] !== q.ans)
+        const blindDeck = lockedDeckQs.length > 0 ? lockedDeckQs : [...wrongBlind, ...unattemptedBlind].slice(0, 3)
+        const blindDeckIdList = blindDeck.map((q) => q.id)
+        const blindDeckIds = new Set(blindDeckIdList)
         const hasMoreBlindPool = allBlindQs.some(
           (q) => !blindDeckIds.has(q.id) && (ansMap[q.id] === undefined || ansMap[q.id] !== q.ans),
         )
-        const blindDeckLeft = blindDeck.filter((q) => ansMap[q.id] !== q.ans).length
+        const blindDeckLeft = blindDeck.filter((q) => sessionAnsMap[q.id] !== q.ans).length
         const blindDeckCleared = blindDeck.length === 0 || blindDeckLeft === 0
         const nextBlindPack =
           GESP8_BLIND_PACKS.find((pk) => pk.questions.some((q) => ansMap[q.id] === undefined)) || GESP8_BLIND_PACKS[0]
@@ -3934,6 +3969,8 @@ window.__ModuleLoader__.load({
             return String(b.paper.session || '').localeCompare(String(a.paper.session || ''))
           })
 
+        const nextUnattemptedObjPaper = (g.objectivePapers || []).find((p) => !p.isMock && p.attempts === 0) || null
+
         const rawRetest = Array.isArray(data?.retestAlarm?.items) ? data.retestAlarm.items : []
         const mergedRetest = rawRetest.map((it) => {
           const ov = st.retestRecords?.[it.id]
@@ -3954,19 +3991,32 @@ window.__ModuleLoader__.load({
           .map((it) => ({ kind: 'retest', item: it }))
         const pendingRetestPids = new Set(pendingRetestItems.map((x) => String(x.item.pid)))
 
+        const objRetestItems = pendingRetestItems.filter((x) => /客观/.test(x.item.title))
+        const progRetestItems = pendingRetestItems.filter((x) => !/客观/.test(x.item.title))
+
         const codeAuditReviewItems = (Array.isArray(g.needsPostMortem) ? g.needsPostMortem : [])
           .filter((p) => !pendingRetestPids.has(String(p.pid)))
           .map((p) => ({ kind: 'code-audit', prob: p }))
 
-        const reviewQueue = [...objPaperReviewItems, ...pendingRetestItems, ...codeAuditReviewItems]
-        const topReviewItem = reviewQueue[0] || null
-        const extraReviewItems = [...reviewQueue.slice(1), ...passedRetestItems]
-        const step1Cleared = blindDeckCleared && reviewQueue.length === 0
+        const step1PrimaryQueue = [
+          ...objPaperReviewItems,
+          ...objRetestItems,
+          ...(nextUnattemptedObjPaper ? [{ kind: 'obj-paper-todo', paper: nextUnattemptedObjPaper }] : []),
+        ]
+        const topReviewItem = step1PrimaryQueue[0] || null
+        const extraPendingReviews = [
+          ...step1PrimaryQueue.slice(1),
+          ...progRetestItems,
+          ...codeAuditReviewItems,
+        ]
+        const extraReviewItems = [...extraPendingReviews, ...passedRetestItems]
+        const step1Cleared = blindDeckCleared && objPaperReviewItems.length === 0 && objRetestItems.length === 0
 
         const renderReviewCard = (entry, isPrimary = false) => {
           if (!entry) return null
           if (entry.kind === 'obj-paper') {
             const { paper, remainingWrong } = entry
+            const focusSuffix = paper.focus ? ` · ${paper.focus}` : ''
             return h(
               'div',
               {
@@ -4000,8 +4050,8 @@ window.__ModuleLoader__.load({
                   'div',
                   { style: { fontSize: 12, color: C.sub } },
                   remainingWrong > 0
-                    ? `还剩 ${remainingWrong} 道错题未慢放清零（目标 ≥ 44/50 分）· ${paper.focus}`
-                    : `未达到 44/50 稳过线 · ${paper.focus}`,
+                    ? `还剩 ${remainingWrong} 道错题未清零（逐道拆原题 + 变式验真 · 目标 ≥ 44/50）${focusSuffix}`
+                    : `未达到 44/50 稳过线${focusSuffix}`,
                 ),
               ),
               h(
@@ -4017,7 +4067,7 @@ window.__ModuleLoader__.load({
                     onClick: () =>
                       launchObjReview(paper, { tab: 'coach', closeChat: true, label: '↩ 返回今日清单' }),
                   },
-                  remainingWrong > 0 ? `🩺 慢放清零错题（剩 ${remainingWrong} 题）` : '🩺 慢放复盘真题卷',
+                  remainingWrong > 0 ? `🩺 慢放清零 + 变式验真（剩 ${remainingWrong} 题）` : '🩺 慢放复盘真题卷',
                 ),
                 paper.url
                   ? h(
@@ -4032,6 +4082,63 @@ window.__ModuleLoader__.load({
                     )
                   : null,
               ),
+            )
+          }
+
+          if (entry.kind === 'obj-paper-todo') {
+            const { paper } = entry
+            const focusSuffix = paper.focus ? ` · ${paper.focus}` : ''
+            return h(
+              'div',
+              {
+                key: `rev-obj-todo-${paper.pid}`,
+                style: {
+                  padding: '11px 13px',
+                  borderRadius: 10,
+                  border: `1px solid ${isPrimary ? C.accent : C.border}`,
+                  background: C.layer,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                },
+              },
+              h(
+                'div',
+                { style: { display: 'grid', gap: 3, minWidth: 210, flex: 1 } },
+                h(
+                  'div',
+                  { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                  h(
+                    'span',
+                    { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent } },
+                    '⏱️ 待首刷客观卷 · 30分钟限时',
+                  ),
+                  h('span', { style: { fontWeight: 700, fontSize: 13.5 } }, `#${paper.pid} ${paper.title}`),
+                ),
+                h(
+                  'div',
+                  { style: { fontSize: 12, color: C.sub } },
+                  `目标首刷稳冲 44/50 分（交完后自动抓出错题号配变式验真）${focusSuffix}`,
+                ),
+              ),
+              paper.url
+                ? h(
+                    'div',
+                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-btn oi-btn-primary',
+                        style: { padding: '5px 12px', fontSize: 12 },
+                        onClick: () => openOjUrl(paper.url, `${paper.pid} ${paper.title}`),
+                      },
+                      '🔗 去李拜天限时 30 分钟首刷 →',
+                    ),
+                  )
+                : null,
             )
           }
 
@@ -4228,12 +4335,12 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { style: { fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em' } },
-                  examPassed ? '今天想攻克哪道题？' : '今日八级 2 步清单 · 先复盘，再推进',
+                  examPassed ? '今天想攻克哪道题？' : '今日八级 2 步清单 · 先攻客观 44+，再练编程',
                 ),
                 h(
                   'div',
                   { style: { fontSize: 13.5, color: C.sub } },
-                  '先花 10~15 分钟收口昨天的错题与盲区，再推进新题；有急题可直接在下方提问',
+                  '先把八级客观题打稳到 44/50 以上（不泄答案 + 变式验真），编程题跟着网课巩固即可；有急题随时提问',
                 ),
               ),
               h(
@@ -4301,7 +4408,7 @@ window.__ModuleLoader__.load({
                 ),
               ),
 
-              // Step 1 · 今日复盘热身（限量 2 件事 · 以八级为核心）
+              // Step 1 · 📝 八级客观题攻坚（当前主线 · 目标 ≥ 44/50）
               h(
                 'div',
                 {
@@ -4331,9 +4438,9 @@ window.__ModuleLoader__.load({
                           borderColor: step1Cleared ? C.ok : C.accent,
                         },
                       },
-                      step1Cleared ? 'Step 1 · ✓ 已清零' : 'Step 1 · 🔁 今日复盘热身',
+                      step1Cleared ? 'Step 1 · ✓ 客观线已清' : 'Step 1 · 📝 八级客观题攻坚',
                     ),
-                    h('span', { style: { fontWeight: 800, fontSize: 14 } }, '先花 10 分钟清掉今天这两件事（以 12.26 八级为核心）'),
+                    h('span', { style: { fontWeight: 800, fontSize: 14 } }, '当前主线（目标稳拿 44/50+ · 答错不泄答案 + 变式验真）'),
                   ),
                   h(
                     'button',
@@ -4347,7 +4454,7 @@ window.__ModuleLoader__.load({
                   ),
                 ),
 
-                // 1A. 原位八级客观微卡热身（最多 3 题，直接首页点选项即点即判）
+                // 1A. 原位八级客观微卡热身（最多 3 题，直接首页点选项，答错绝不泄答案）
                 h(
                   'div',
                   { style: { display: 'grid', gap: 8 } },
@@ -4357,7 +4464,7 @@ window.__ModuleLoader__.load({
                     h(
                       'span',
                       { style: { fontSize: 13, fontWeight: 700, color: C.text } },
-                      `① 原位客观微卡热身（已通关 ${blindCorrect}/${allBlindIds.length} 题 · 直接点选项）`,
+                      `① 原位客观微卡热身（已通关 ${blindCorrect}/${allBlindIds.length} 题 · 点错不给答案）`,
                     ),
                     h(
                       'div',
@@ -4381,7 +4488,7 @@ window.__ModuleLoader__.load({
                               type: 'button',
                               className: 'oi-btn',
                               style: { fontSize: 11.5, padding: '3px 9px' },
-                              onClick: () => setState({ homeBlindPickedIds: [] }),
+                              onClick: () => setState({ homeBlindDeckIds: [], homeBlindSessionAnswers: {} }),
                             },
                             '换下一批 3 题 →',
                           )
@@ -4408,9 +4515,11 @@ window.__ModuleLoader__.load({
                         'div',
                         { style: { display: 'grid', gap: 8 } },
                         ...blindDeck.map((q, idx) => {
-                          const picked = ansMap[q.id]
+                          const picked = sessionAnsMap[q.id]
                           const answered = picked !== undefined
                           const isRight = picked === q.ans
+                          const isHistoryRetry = ansMap[q.id] !== undefined && ansMap[q.id] !== q.ans
+                          const wasMissedBefore = isHistoryRetry || Boolean(st.quizEverWrongIds?.[q.id])
                           const packBadge = q.packTitle.replace(/^盲区\s*\S+\s*·\s*/, '')
                           return h(
                             'div',
@@ -4428,7 +4537,18 @@ window.__ModuleLoader__.load({
                             h(
                               'div',
                               { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
-                              h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent } }, packBadge),
+                              h(
+                                'div',
+                                { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                                h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent } }, packBadge),
+                                isHistoryRetry && !answered
+                                  ? h(
+                                      'span',
+                                      { className: 'oi-pill', style: { fontSize: 11, color: C.warn, borderColor: C.warn } },
+                                      '🔁 错题回炉重测',
+                                    )
+                                  : null,
+                              ),
                               h('span', { style: { fontSize: 11, color: C.sub } }, `第 ${idx + 1}/${blindDeck.length} 张`),
                             ),
                             h('div', { style: { fontWeight: 700, fontSize: 13, lineHeight: 1.45 } }, q.q),
@@ -4437,7 +4557,7 @@ window.__ModuleLoader__.load({
                               { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
                               ...q.options.map((opt, oIdx) => {
                                 const isChosen = picked === oIdx
-                                const showCorrect = answered && oIdx === q.ans
+                                const showCorrect = answered && isRight && oIdx === q.ans
                                 return h(
                                   'button',
                                   {
@@ -4449,7 +4569,8 @@ window.__ModuleLoader__.load({
                                       : isChosen
                                         ? { borderColor: C.err, color: C.err, padding: '4px 10px', fontSize: 12.5 }
                                         : { padding: '4px 10px', fontSize: 12.5 },
-                                    onClick: () => answerHomeBlindQuiz(q.id, oIdx, oIdx === q.ans),
+                                    onClick: () =>
+                                      answerHomeBlindQuiz(q.id, oIdx, oIdx === q.ans, blindDeckIdList, isHistoryRetry),
                                   },
                                   opt,
                                 )
@@ -4473,9 +4594,33 @@ window.__ModuleLoader__.load({
                                       gap: 8,
                                     },
                                   },
-                                  h('span', { style: { flex: 1, minWidth: 200 } }, `${isRight ? '✅ 稳准狠！' : '💡 踩坑排雷：'}${q.explain}`),
-                                  !isRight
+                                  h(
+                                    'span',
+                                    { style: { flex: 1, minWidth: 200 } },
+                                    isRight
+                                      ? `✅ 稳准狠！${q.explain}`
+                                      : '❌ 还没选对！先在演草纸上重新推一推再选，或点右侧让教练拿小例子带你拆透（绝不直接给答案）',
+                                  ),
+                                  isRight
                                     ? h(
+                                        'button',
+                                        {
+                                          type: 'button',
+                                          className: wasMissedBefore ? 'oi-btn oi-btn-primary' : 'oi-btn',
+                                          style: { fontSize: 11.5, padding: '4px 10px' },
+                                          disabled: !!st.busy,
+                                          onClick: () =>
+                                            launchQuizVariantCheck(q.packTitle, q, {
+                                              tab: 'coach',
+                                              closeChat: true,
+                                              label: '↩ 返回今日清单',
+                                            }),
+                                        },
+                                        wasMissedBefore
+                                          ? '🧪 刚才试错过，出 1 道同考点变式验真 →'
+                                          : '🧪 出 1 道同考点变式验真 →',
+                                      )
+                                    : h(
                                         'button',
                                         {
                                           type: 'button',
@@ -4490,8 +4635,7 @@ window.__ModuleLoader__.load({
                                             }),
                                         },
                                         '💬 没透？让教练拿小例子带我推 →',
-                                      )
-                                    : null,
+                                      ),
                                 )
                               : null,
                           )
@@ -4499,7 +4643,7 @@ window.__ModuleLoader__.load({
                       ),
                 ),
 
-                // 1B. 今日最急 1 项核心回炉（其余待复盘与闭卷回炉闹钟收纳进折叠区）
+                // 1B. 今日最急 1 项客观真题卷（已交错题清零 ＞ 客观回炉 ＞ 下套待首刷客观卷；编程回炉与其余项折叠）
                 h(
                   'div',
                   { style: { display: 'grid', gap: 8 } },
@@ -4509,9 +4653,9 @@ window.__ModuleLoader__.load({
                     h(
                       'span',
                       { style: { fontSize: 13, fontWeight: 700, color: C.text } },
-                      '② 今日最急 1 项核心回炉（八级错题清零 ＞ 到期闭卷回炉 ＞ 30秒排暗雷）',
+                      '② 今日最急 1 项客观真题卷（错题清零 + 变式验真 ＞ 下套 30 分钟首刷）',
                     ),
-                    h('span', { style: { fontSize: 11.5, color: C.sub } }, '每次只盯最急 1 件，其余折叠不抢镜'),
+                    h('span', { style: { fontSize: 11.5, color: C.sub } }, '一次只攻 1 张卷，其余与编程回炉折叠不抢镜'),
                   ),
                   topReviewItem
                     ? renderReviewCard(topReviewItem, true)
@@ -4528,7 +4672,7 @@ window.__ModuleLoader__.load({
                             fontWeight: 700,
                           },
                         },
-                        '✓ 今日核心回炉项已全部清零！可以直接推进下方新题了。',
+                        '✓ 全部八级客观真题卷已刷完并清零错题！',
                       ),
                   extraReviewItems.length > 0
                     ? h(
@@ -4544,7 +4688,7 @@ window.__ModuleLoader__.load({
                           },
                           st.expandAllReviews
                             ? '收起全部待复盘与闭卷回炉闹钟 ▴'
-                            : `查看全部待复盘与闭卷回炉闹钟（还有 ${Math.max(0, reviewQueue.length - 1)} 项待办${passedRetestItems.length > 0 ? ` · ${passedRetestItems.length} 项已过` : ''}）▾`,
+                            : `查看全部待复盘与闭卷回炉闹钟（还有 ${extraPendingReviews.length} 项待办${passedRetestItems.length > 0 ? ` · ${passedRetestItems.length} 项已过` : ''}）▾`,
                         ),
                         st.expandAllReviews
                           ? h(
@@ -4558,7 +4702,7 @@ window.__ModuleLoader__.load({
                 ),
               ),
 
-              // Step 2 · 今日八级推进（老师新作业 / 八级 80+ 推荐，保持自由可点不强锁）
+              // Step 2 · 选做 · 课堂作业与编程巩固（保持自由可点不强锁）
               h(
                 'div',
                 {
@@ -4580,11 +4724,11 @@ window.__ModuleLoader__.load({
                     h(
                       'span',
                       { className: 'oi-pill', style: { fontSize: 11.5, fontWeight: 800, color: C.accent, borderColor: C.accent } },
-                      'Step 2 · 🚀 今日八级推进',
+                      'Step 2 · 💻 选做 · 课堂作业与编程巩固',
                     ),
                     !step1Cleared
-                      ? h('span', { style: { fontSize: 12, color: C.sub } }, '建议先花 10 分钟清完上方 Step 1 复盘热身')
-                      : h('span', { style: { fontSize: 12, color: C.ok, fontWeight: 700 } }, '✓ 热身与回炉已清，专注拿下今天的新题吧！'),
+                      ? h('span', { style: { fontSize: 12, color: C.sub } }, '当前以 Step 1 客观题冲 44+/50 为核心，编程题跟着网课巩固即可（随时可点）')
+                      : h('span', { style: { fontSize: 12, color: C.ok, fontWeight: 700 } }, '✓ 客观主线已清，稳步拿下今天的编程题吧！'),
                   ),
                   h(
                     'div',
@@ -5148,6 +5292,27 @@ window.__ModuleLoader__.load({
                                           },
                                         },
                                         `🩺 让教练带我过第 ${activeObjQ} 题`,
+                                      )
+                                    : null,
+                                  chat.mode !== 'parent'
+                                    ? h(
+                                        'button',
+                                        {
+                                          type: 'button',
+                                          className: 'oi-btn',
+                                          style: { padding: '4px 10px', fontSize: 12, borderColor: C.accent, color: C.accent },
+                                          disabled: Boolean(chat.sending),
+                                          onClick: () => {
+                                            void sendAgyMessage(
+                                              `教练，请针对【${pv.title}】第 ${activeObjQ} 题的同一个考点，不要给任何提示，直接在内部手算核对 4 个选项互斥且唯一正确后，出 **1 道换小数字或微调条件的同考点客观变式题** 考我过关！`,
+                                              {
+                                                subMode: 'gesp8-obj-review',
+                                                displayText: `🧪 请针对第 ${activeObjQ} 题考点出 1 道变式题考我`,
+                                              },
+                                            )
+                                          },
+                                        },
+                                        '🧪 出 1 道变式题考我',
                                       )
                                     : null,
                                   (() => {
@@ -6697,7 +6862,7 @@ window.__ModuleLoader__.load({
                             { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
                             ...q.options.map((opt, oIdx) => {
                               const isChosen = picked === oIdx
-                              const showCorrect = answered && oIdx === q.ans
+                              const showCorrect = answered && isRight && oIdx === q.ans
                               return h(
                                 'button',
                                 {
@@ -6728,12 +6893,35 @@ window.__ModuleLoader__.load({
                                     color: isRight ? C.ok : C.text,
                                   },
                                 },
-                                `${isRight ? '✅ 稳准狠！' : '💡 踩坑排雷：'}${q.explain}`,
+                                isRight
+                                  ? `✅ 稳准狠！${q.explain}`
+                                  : '❌ 还没选对！先在演草纸上重新推一遍再点，或点下方让教练拿小例子带你拆透（绝不直接剧透答案）',
                               )
                             : null,
                           h(
                             'div',
-                            { style: { display: 'flex', justifyContent: 'flex-end' } },
+                            { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' } },
+                            answered && isRight
+                              ? h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: st.quizEverWrongIds?.[q.id] ? 'oi-btn oi-btn-primary' : 'oi-btn',
+                                    style: { fontSize: 12, padding: '5px 11px' },
+                                    disabled: !!st.busy,
+                                    onClick: () =>
+                                      launchQuizVariantCheck(activePack.title, q, {
+                                        tab: 'gesp8',
+                                        gesp8SubTab: 'objective',
+                                        gesp8PackId: activePack.id,
+                                        label: `↩ 返回八级闯关 · ${activePack.title.replace(/^盲区\s*\S+\s*·\s*/, '')}`,
+                                      }),
+                                  },
+                                  st.quizEverWrongIds?.[q.id]
+                                    ? '🧪 刚才试错过，出 1 道同考点变式验真 →'
+                                    : '🧪 出 1 道同考点变式验真 →',
+                                )
+                              : null,
                             h(
                               'button',
                               {
@@ -7111,7 +7299,7 @@ window.__ModuleLoader__.load({
                             { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
                             ...q.options.map((opt, oIdx) => {
                               const isChosen = picked === oIdx
-                              const showCorrect = answered && oIdx === q.ans
+                              const showCorrect = answered && isRight && oIdx === q.ans
                               return h(
                                 'button',
                                 {
@@ -7142,12 +7330,35 @@ window.__ModuleLoader__.load({
                                     color: isRight ? C.ok : C.text,
                                   },
                                 },
-                                `${isRight ? '✅ 防坑到位！' : '⚠️ 考场救命提醒：'}${q.explain}`,
+                                isRight
+                                  ? `✅ 防坑到位！${q.explain}`
+                                  : '❌ 还没选对！先对照模板细节再排一遍，或点下方问教练（绝不直接给答案）',
                               )
                             : null,
                           h(
                             'div',
-                            { style: { display: 'flex', justifyContent: 'flex-end' } },
+                            { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' } },
+                            answered && isRight
+                              ? h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: st.quizEverWrongIds?.[q.id] ? 'oi-btn oi-btn-primary' : 'oi-btn',
+                                    style: { fontSize: 12, padding: '5px 11px' },
+                                    disabled: !!st.busy,
+                                    onClick: () =>
+                                      launchQuizVariantCheck(activeTpl.title, q, {
+                                        tab: 'gesp8',
+                                        gesp8SubTab: 'templates',
+                                        gesp8TplId: activeTpl.id,
+                                        label: `↩ 返回模板排雷 · ${activeTpl.title.replace(/^模板\s*\S+\s*·\s*/, '').slice(0, 10)}`,
+                                      }),
+                                  },
+                                  st.quizEverWrongIds?.[q.id]
+                                    ? '🧪 刚才试错过，出 1 道同考点变式验真 →'
+                                    : '🧪 出 1 道同考点变式验真 →',
+                                )
+                              : null,
                             h(
                               'button',
                               {
