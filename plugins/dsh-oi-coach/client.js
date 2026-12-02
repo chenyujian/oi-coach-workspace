@@ -890,7 +890,12 @@ window.__ModuleLoader__.load({
       agyModel: 'auto',
       chatHistory: [],
       showHistoryRail: true,
+      showNativeHistory: false,
       historyQuery: '',
+      expandRetestAlarm: false,
+      showCoachToolbox: false,
+      confirmObjClearQid: null,
+      lastLibraryTab: 'problems',
       agyChat: {
         open: false,
         chatId: null,
@@ -937,7 +942,11 @@ window.__ModuleLoader__.load({
     }
 
     function setState(patch) {
-      state = { ...state, ...patch }
+      const nextLib =
+        patch?.tab === 'problems' || patch?.tab === 'archive' || patch?.tab === 'practice'
+          ? { lastLibraryTab: patch.tab }
+          : {}
+      state = { ...state, ...nextLib, ...patch }
       for (const fn of listeners) fn()
     }
 
@@ -1123,6 +1132,8 @@ window.__ModuleLoader__.load({
           returnNav: restoredReturnNav,
           problemPreview: quizCtx?.preview || null,
           showProblemPreview: Boolean(quizCtx?.preview),
+          showCoachToolbox: false,
+          confirmObjClearQid: null,
           agyChat: {
             open: true,
             chatId: rec.id,
@@ -1202,8 +1213,13 @@ window.__ModuleLoader__.load({
     }
 
     function inferCardDraftFromChat(chat, pv) {
-      const title = String(pv?.title || chat?.title || '').replace(/^(探索建模|课堂作业|讲义慢放|任氏建模|代数建模|讲义变式|八级冲刺|八级闯关|暗雷排毒|本地代码|八级客观复盘|建模|排错|复盘|旧题重斩|变形手算|建模快练)\s*·\s*/i, '').trim() || '未命名题目'
-      const combined = `${pv?.platform || ''} ${title}`.toLowerCase()
+      const rawTitle = String(pv?.title || chat?.title || '')
+        .replace(/^(探索建模|课堂作业|讲义慢放|任氏建模|代数建模|讲义变式|八级冲刺|八级闯关|暗雷排毒|本地代码|八级客观复盘|闭卷复测|建模|排错|复盘|旧题重斩|变形手算|建模快练)\s*·\s*/i, '')
+        .trim()
+      const urlPidMatch = /https?:\/\/[^\s]*\/(?:p|problem|tasks|contest\/\d+\/p)\/([a-z0-9_-]{2,32})/i.exec(rawTitle)
+      const cleanedTitle = rawTitle.replace(/https?:\/\/\S+/gi, ' ').replace(/\s+/g, ' ').trim()
+      const title = cleanedTitle || (urlPidMatch ? urlPidMatch[1] : '') || '未命名题目'
+      const combined = `${pv?.platform || ''} ${rawTitle}`.toLowerCase()
       let platform = 'oj'
       if (/atcoder|abc\d+|arc\d+|agc\d+/.test(combined)) platform = 'atcoder'
       else if (/好吧|haoba/.test(combined)) platform = 'haoba'
@@ -1211,7 +1227,8 @@ window.__ModuleLoader__.load({
       else if (/李拜天|oilibaitian/.test(combined)) platform = 'oilibaitian'
       else if (/建模快练|微卡片|讲义/.test(String(chat?.title || ''))) platform = 'drill'
 
-      const asciiSlug = (String(pv?.pid || title).match(/[a-z0-9_-]{2,}/gi) || []).join('-').toLowerCase().slice(0, 32)
+      const slugSource = String(pv?.pid || (urlPidMatch ? urlPidMatch[1] : '') || cleanedTitle)
+      const asciiSlug = (slugSource.match(/[a-z0-9_-]{2,}/gi) || []).join('-').toLowerCase().slice(0, 32)
       const lastAssistant = [...(chat?.messages || [])].reverse().find((m) => m.role === 'assistant')?.text || ''
       const pickLine = (re) => {
         const m = re.exec(lastAssistant)
@@ -1384,7 +1401,18 @@ window.__ModuleLoader__.load({
         agyTimerId = null
       }
       setState({
-        ...(clearMessages ? { problemPreview: null, showProblemPreview: false, objFocusQid: null, objShowFullPaper: false, showSymbolBoard: false, returnNav: null } : {}),
+        ...(clearMessages
+          ? {
+              problemPreview: null,
+              showProblemPreview: false,
+              objFocusQid: null,
+              objShowFullPaper: false,
+              showSymbolBoard: false,
+              showCoachToolbox: false,
+              confirmObjClearQid: null,
+              returnNav: null,
+            }
+          : {}),
         agyChat: {
           ...state.agyChat,
           sending: false,
@@ -1451,6 +1479,8 @@ window.__ModuleLoader__.load({
               objFocusQid: null,
               objShowFullPaper: false,
               showSymbolBoard: false,
+              showCoachToolbox: false,
+              confirmObjClearQid: null,
             }
           : {}),
         agyChat: {
@@ -3298,10 +3328,13 @@ window.__ModuleLoader__.load({
 
     function HistorySidebar({ st }) {
       const all = st.chatHistory || []
+      const oiChats = all.filter((c) => c.source !== 'dsh-native')
+      const nativeChats = all.filter((c) => c.source === 'dsh-native')
       const q = String(st.historyQuery || '').trim().toLowerCase()
+      const basePool = q || st.showNativeHistory ? all : oiChats
       const filtered = q
-        ? all.filter((c) => `${c.title} ${c.lastPreview}`.toLowerCase().includes(q))
-        : all
+        ? basePool.filter((c) => `${c.title} ${c.lastPreview}`.toLowerCase().includes(q))
+        : basePool
 
       return h(
         'div',
@@ -3312,7 +3345,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
-            h('span', { style: { fontSize: 12.5, fontWeight: 700, color: C.sub } }, `历史对话（${all.length}）`),
+            h('span', { style: { fontSize: 12.5, fontWeight: 700, color: C.sub } }, `刷题历史（${oiChats.length}）`),
             h(
               'button',
               {
@@ -3341,7 +3374,7 @@ window.__ModuleLoader__.load({
             ? h(
                 'div',
                 { style: { fontSize: 12.5, color: C.sub, padding: '20px 8px', textAlign: 'center', lineHeight: 1.6 } },
-                all.length === 0 ? '聊完任意一道题后，记录会自动保存在这里，随时可以回看或继续推。' : '没有找到匹配的历史对话',
+                oiChats.length === 0 ? '聊完任意一道题后，记录会自动保存在这里，随时可以回看或继续推。' : '没有找到匹配的历史对话',
               )
             : filtered.map((item) => {
                 const active = st.agyChat?.open && st.agyChat?.chatId === item.id
@@ -3394,6 +3427,18 @@ window.__ModuleLoader__.load({
                   ),
                 )
               }),
+          !q && nativeChats.length > 0
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'oi-btn oi-btn-ghost',
+                  style: { width: '100%', fontSize: 11.5, marginTop: 6, color: C.sub },
+                  onClick: () => setState({ showNativeHistory: !st.showNativeHistory }),
+                },
+                st.showNativeHistory ? '收起其他原生窗口记录' : `显示其他原生窗口记录（${nativeChats.length}）`,
+              )
+            : null,
         ),
       )
     }
@@ -3722,6 +3767,7 @@ window.__ModuleLoader__.load({
     function CoachRoomTab({ data, st }) {
       const chat = st.agyChat
       const scrollRef = React.useRef(null)
+      const replyInputRef = React.useRef(null)
       const isActive = Boolean(chat?.open && (chat.messages.length > 0 || chat.sending))
 
       const lastMsgLen = chat.messages.length > 0 ? String(chat.messages[chat.messages.length - 1]?.text || '').length : 0
@@ -3750,6 +3796,7 @@ window.__ModuleLoader__.load({
         })
       }
 
+      const oiHistoryCount = (st.chatHistory || []).filter((c) => c.source !== 'dsh-native').length
       const historyToggleBtn = h(
         'button',
         {
@@ -3758,7 +3805,7 @@ window.__ModuleLoader__.load({
           title: st.showHistoryRail ? '收起历史对话栏' : '展开历史对话栏',
           onClick: () => setState({ showHistoryRail: !st.showHistoryRail }),
         },
-        st.showHistoryRail ? '◧ 收起历史' : `☰ 历史（${(st.chatHistory || []).length}）`,
+        st.showHistoryRail ? '◧ 收起历史' : `☰ 历史（${oiHistoryCount}）`,
       )
 
       let mainArea
@@ -3779,9 +3826,7 @@ window.__ModuleLoader__.load({
           GESP8_BLIND_PACKS.find((pk) => pk.questions.some((q) => ansMap[q.id] === undefined)) || GESP8_BLIND_PACKS[0]
         const modes = [
           { id: 'hint', label: '🧮 探索建模' },
-          { id: 'wa', label: '🩺 WA 排错' },
-          { id: 'tle', label: '⏱️ TLE 重拆' },
-          { id: 'pm', label: '🃏 AC 存秘籍' },
+          { id: 'wa', label: '🩺 排错 / TLE' },
         ]
         mainArea = h(
           'div',
@@ -4125,13 +4170,19 @@ window.__ModuleLoader__.load({
               (() => {
                 const rawRetest = Array.isArray(data?.retestAlarm?.items) ? data.retestAlarm.items : []
                 if (rawRetest.length === 0) return null
-                const mergedRetest = rawRetest.map((it) => {
-                  const ov = st.retestRecords?.[it.id]
-                  const stVal = ov?.status === 'passed' || ov?.status === 'retry' ? ov.status : 'pending'
-                  return { ...it, status: stVal }
-                })
+                const mergedRetest = rawRetest
+                  .map((it) => {
+                    const ov = st.retestRecords?.[it.id]
+                    const stVal = ov?.status === 'passed' || ov?.status === 'retry' ? ov.status : 'pending'
+                    return { ...it, status: stVal }
+                  })
+                  .sort((a, b) => {
+                    const rank = (x) => (x.status === 'passed' ? 2 : x.dueNow ? 0 : 1)
+                    return rank(a) - rank(b)
+                  })
                 const pendingRetest = mergedRetest.filter((x) => x.status !== 'passed')
                 const passedRetestCnt = mergedRetest.length - pendingRetest.length
+                const visibleRetest = st.expandRetestAlarm || mergedRetest.length <= 2 ? mergedRetest : mergedRetest.slice(0, 2)
                 return h(
                   'div',
                   {
@@ -4159,7 +4210,7 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { style: { display: 'grid', gap: 8 } },
-                    ...mergedRetest.map((it) => {
+                    ...visibleRetest.map((it) => {
                       const isPassed = it.status === 'passed'
                       return h(
                         'div',
@@ -4251,6 +4302,20 @@ window.__ModuleLoader__.load({
                       )
                     }),
                   ),
+                  mergedRetest.length > 2
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-btn oi-btn-ghost',
+                          style: { justifySelf: 'start', fontSize: 12, color: C.sub, padding: '2px 6px' },
+                          onClick: () => setState({ expandRetestAlarm: !st.expandRetestAlarm }),
+                        },
+                        st.expandRetestAlarm
+                          ? '收起部分回炉任务 ▴'
+                          : `展开全部回炉任务（共 ${mergedRetest.length} 题，还有 ${mergedRetest.length - 2} 题）▾`,
+                      )
+                    : null,
                 )
               })(),
             ),
@@ -4324,30 +4389,15 @@ window.__ModuleLoader__.load({
                       st.showProblemPreview ? '📄 收起原题' : '📄 看原题',
                     )
                   : null,
-                !isRetestMode && pv && pv.lectureNote && pv.lectureNote.file
+                chat.mode !== 'parent'
                   ? h(
                       'button',
                       {
                         type: 'button',
-                        className: 'oi-chip',
-                        onClick: () => openDoc(pv.lectureNote.file, pv.lectureNote.title),
+                        className: `oi-chip ${st.showSymbolBoard || placardList.length > 0 ? 'oi-chip-active' : ''}`,
+                        onClick: () => setState({ showSymbolBoard: !st.showSymbolBoard }),
                       },
-                      '📚 对应讲义',
-                    )
-                  : null,
-                !isRetestMode && pv && pv.lectureNote && pv.lectureNote.file && chat.mode !== 'parent' && !chat.sending
-                  ? h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'oi-chip',
-                        onClick: () =>
-                          void sendAgyMessage(
-                            '教练，任老师讲义里这一步的数学式子我有点看晕，能先拿两组具体小数字（比如 N=3~4 或边界数）代进去慢放算给我看，再告诉我怎么变成那个字母式子吗？',
-                            { subMode: 'lecture-digest', displayText: '🧑‍🏫 请用具体小数字帮我慢放拆解这一步数学式子' },
-                          ),
-                      },
-                      '🧑‍🏫 慢放拆解数学式',
+                      placardList.length > 0 ? `🏷️ 符号标牌 (${placardList.length})` : '🏷️ 符号标牌',
                     )
                   : null,
                 chat.messages.length >= 2 && chat.mode !== 'parent'
@@ -4361,44 +4411,15 @@ window.__ModuleLoader__.load({
                       '💾 存秘籍卡',
                     )
                   : null,
-                chat.mode !== 'parent'
-                  ? h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: `oi-chip ${st.showSymbolBoard || placardList.length > 0 ? 'oi-chip-active' : ''}`,
-                        onClick: () => setState({ showSymbolBoard: !st.showSymbolBoard }),
-                      },
-                      placardList.length > 0 ? `🏷️ 符号标牌 (${placardList.length})` : '🏷️ 符号标牌',
-                    )
-                  : null,
                 !isRetestMode && chat.mode !== 'parent'
                   ? h(
                       'button',
                       {
                         type: 'button',
-                        className: 'oi-chip',
-                        onClick: () => void runStaticCheck(chat.draft || ''),
+                        className: `oi-chip ${st.showCoachToolbox ? 'oi-chip-active' : ''}`,
+                        onClick: () => setState({ showCoachToolbox: !st.showCoachToolbox }),
                       },
-                      '🛡️ 暗雷自检',
-                    )
-                  : null,
-                !isRetestMode && chat.mode !== 'parent' && (pv?.pid || chat.previewQuery) && !chat.sending && chat.subMode !== 'gesp8-obj-review'
-                  ? h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'oi-chip',
-                        onClick: () =>
-                          void sendAgyMessage(
-                            `请只根据这道题的输入格式，帮我写一个 N=2~5 的超小随机造数器 gen.cpp 与本地对拍命令（绝不要写正解代码！）`,
-                            {
-                              subMode: 'stress-gen',
-                              displayText: '🧪 请只生成 N≤5 的随机造数器 gen.cpp 与本地对拍命令（绝不给正解）',
-                            },
-                          ),
-                      },
-                      '🧪 造 N≤5 对拍器',
+                      st.showCoachToolbox ? '🧰 工具箱 ▴' : '🧰 工具箱 ▾',
                     )
                   : null,
                 Boolean(data && !data.isWindows)
@@ -4425,6 +4446,89 @@ window.__ModuleLoader__.load({
                   : null,
               ),
             ),
+            st.showCoachToolbox && !isRetestMode && chat.mode !== 'parent'
+              ? h(
+                  'div',
+                  {
+                    style: {
+                      maxWidth: 960,
+                      margin: '8px auto 0',
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      border: `1px solid ${C.border}`,
+                      background: C.layer,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    },
+                  },
+                  h('span', { style: { fontSize: 11.5, color: C.sub, fontWeight: 700 } }, '辅助工具：'),
+                  pv && pv.lectureNote && pv.lectureNote.file
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-chip',
+                          onClick: () => {
+                            setState({ showCoachToolbox: false })
+                            openDoc(pv.lectureNote.file, pv.lectureNote.title)
+                          },
+                        },
+                        '📚 对应讲义',
+                      )
+                    : null,
+                  pv && pv.lectureNote && pv.lectureNote.file && !chat.sending
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-chip',
+                          onClick: () => {
+                            setState({ showCoachToolbox: false })
+                            void sendAgyMessage(
+                              '教练，任老师讲义里这一步的数学式子我有点看晕，能先拿两组具体小数字（比如 N=3~4 或边界数）代进去慢放算给我看，再告诉我怎么变成那个字母式子吗？',
+                              { subMode: 'lecture-digest', displayText: '🧑‍🏫 请用具体小数字帮我慢放拆解这一步数学式子' },
+                            )
+                          },
+                        },
+                        '🧑‍🏫 慢放拆解数学式',
+                      )
+                    : null,
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-chip',
+                      onClick: () => {
+                        setState({ showCoachToolbox: false })
+                        void runStaticCheck(chat.draft || '')
+                      },
+                    },
+                    '🛡️ 暗雷自检',
+                  ),
+                  (pv?.pid || chat.previewQuery) && !chat.sending && chat.subMode !== 'gesp8-obj-review'
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-chip',
+                          onClick: () => {
+                            setState({ showCoachToolbox: false })
+                            void sendAgyMessage(
+                              `请只根据这道题的输入格式，帮我写一个 N=2~5 的超小随机造数器 gen.cpp 与本地对拍命令（绝不要写正解代码！）`,
+                              {
+                                subMode: 'stress-gen',
+                                displayText: '🧪 请只生成 N≤5 的随机造数器 gen.cpp 与本地对拍命令（绝不给正解）',
+                              },
+                            )
+                          },
+                        },
+                        '🧪 造 N≤5 对拍器',
+                      )
+                    : null,
+                )
+              : null,
             pv && pv.statement && st.showProblemPreview
               ? (() => {
                   const hasObjWrong = Boolean(pv.isObjective && Array.isArray(pv.wrongQuestions) && pv.wrongQuestions.length > 0)
@@ -4563,7 +4667,7 @@ window.__ModuleLoader__.load({
                                     color: qCleared ? C.ok : isActive ? C.accent : C.text,
                                     background: isActive ? C.layer : 'transparent',
                                   },
-                                  onClick: () => setState({ objFocusQid: qNum, objShowFullPaper: false }),
+                                  onClick: () => setState({ objFocusQid: qNum, objShowFullPaper: false, confirmObjClearQid: null }),
                                 },
                                 `${qCleared ? '✓ ' : ''}#${qNum}`,
                               )
@@ -4610,21 +4714,37 @@ window.__ModuleLoader__.load({
                                         `🩺 让教练带我过第 ${activeObjQ} 题`,
                                       )
                                     : null,
-                                  h(
-                                    'button',
-                                    {
-                                      type: 'button',
-                                      className: 'oi-btn',
-                                      style: {
-                                        padding: '4px 10px',
-                                        fontSize: 12,
-                                        borderColor: isActiveCleared ? C.sub : C.ok,
-                                        color: isActiveCleared ? C.sub : C.ok,
+                                  (() => {
+                                    const discussedQRe = new RegExp(`第\\s*${activeObjQ}\\s*题`)
+                                    const discussedActiveObjQ = (chat.messages || []).some((m) => discussedQRe.test(String(m.text || '')))
+                                    const awaitingConfirm = !isActiveCleared && !discussedActiveObjQ && st.confirmObjClearQid === activeObjQ
+                                    return h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'oi-btn',
+                                        style: {
+                                          padding: '4px 10px',
+                                          fontSize: 12,
+                                          borderColor: isActiveCleared ? C.sub : awaitingConfirm ? C.warn : C.ok,
+                                          color: isActiveCleared ? C.sub : awaitingConfirm ? C.warn : C.ok,
+                                        },
+                                        onClick: () => {
+                                          if (!isActiveCleared && !discussedActiveObjQ && st.confirmObjClearQid !== activeObjQ) {
+                                            setState({ confirmObjClearQid: activeObjQ })
+                                            return
+                                          }
+                                          setState({ confirmObjClearQid: null })
+                                          toggleObjWrongCleared(pv.pid, activeObjQ, objWrong)
+                                        },
                                       },
-                                      onClick: () => toggleObjWrongCleared(pv.pid, activeObjQ, objWrong),
-                                    },
-                                    isActiveCleared ? '↩ 取消绿勾' : '✓ 已吃透，打绿勾',
-                                  ),
+                                      isActiveCleared
+                                        ? '↩ 取消绿勾'
+                                        : awaitingConfirm
+                                          ? '确认已搞懂？再点打绿勾'
+                                          : '✓ 已吃透，打绿勾',
+                                    )
+                                  })(),
                                 ),
                               )
                             : null,
@@ -4900,7 +5020,14 @@ window.__ModuleLoader__.load({
                       type: 'button',
                       className: 'oi-chip',
                       disabled: chat.sending,
-                      onClick: () => sendAgyMessage(quick),
+                      onClick: () => {
+                        if (isRetestMode && /思路：|关系式：|边界坑：/.test(quick)) {
+                          setState({ agyChat: { ...chat, draft: quick } })
+                          replyInputRef.current?.focus?.()
+                          return
+                        }
+                        void sendAgyMessage(quick)
+                      },
                     },
                     quick,
                   ),
@@ -4910,6 +5037,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { display: 'flex', gap: 10, alignItems: 'center' } },
                 h('input', {
+                  ref: replyInputRef,
                   type: 'text',
                   className: 'oi-reply-input',
                   value: chat.draft,
@@ -6728,28 +6856,10 @@ window.__ModuleLoader__.load({
               'button',
               {
                 type: 'button',
-                className: `oi-nav-btn ${st.tab === 'problems' ? 'oi-nav-btn-active' : ''}`,
-                onClick: () => setState({ tab: 'problems' }),
+                className: `oi-nav-btn ${['problems', 'archive', 'practice'].includes(st.tab) ? 'oi-nav-btn-active' : ''}`,
+                onClick: () => setState({ tab: st.lastLibraryTab || 'problems' }),
               },
-              '📋 题单',
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: `oi-nav-btn ${st.tab === 'practice' ? 'oi-nav-btn-active' : ''}`,
-                onClick: () => setState({ tab: 'practice' }),
-              },
-              '🧮 建模练习',
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: `oi-nav-btn ${st.tab === 'archive' ? 'oi-nav-btn-active' : ''}`,
-                onClick: () => setState({ tab: 'archive' }),
-              },
-              '📚 错题与档案',
+              '📚 题单与错题',
             ),
           ),
           h(
@@ -6858,15 +6968,65 @@ window.__ModuleLoader__.load({
             ? h(CoachRoomTab, { data, st })
             : st.tab === 'gesp8'
               ? h(Gesp8SprintTab, { data, st })
-              : st.tab === 'problems'
-              ? data
-                ? h(ProblemsTab, { data, st })
-                : null
-              : st.tab === 'practice'
-                ? h(PracticeTab, { st })
-                : data
-                  ? h(ArchiveTab, { data, st })
-                  : null,
+              : h(
+                  'div',
+                  { className: 'oi-chat-room' },
+                  h(
+                    'div',
+                    {
+                      style: {
+                        flexShrink: 0,
+                        padding: '8px 24px',
+                        borderBottom: `1px solid ${C.border}`,
+                        background: C.base,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      },
+                    },
+                    h(
+                      'div',
+                      { className: 'oi-nav-seg' },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: `oi-nav-btn ${st.tab === 'problems' ? 'oi-nav-btn-active' : ''}`,
+                          onClick: () => setState({ tab: 'problems', lastLibraryTab: 'problems' }),
+                        },
+                        '📋 待补题单',
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: `oi-nav-btn ${st.tab === 'archive' ? 'oi-nav-btn-active' : ''}`,
+                          onClick: () => setState({ tab: 'archive', lastLibraryTab: 'archive' }),
+                        },
+                        '🃏 错题与档案',
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: `oi-nav-btn ${st.tab === 'practice' ? 'oi-nav-btn-active' : ''}`,
+                          onClick: () => setState({ tab: 'practice', lastLibraryTab: 'practice' }),
+                        },
+                        '🧮 建模实验室（备用）',
+                      ),
+                    ),
+                  ),
+                  st.tab === 'problems'
+                    ? data
+                      ? h(ProblemsTab, { data, st })
+                      : null
+                    : st.tab === 'practice'
+                      ? h(PracticeTab, { st })
+                      : data
+                        ? h(ArchiveTab, { data, st })
+                        : null,
+                ),
 
         h(DocModal, { modal: st.docModal }),
         h(SaveCardModal, { modal: st.saveCardModal }),

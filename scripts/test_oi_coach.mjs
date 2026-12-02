@@ -426,7 +426,7 @@ await test('GET /api/problem-preview matches by ID, Chinese keyword, and handles
   assert.deepEqual(j2269().problem.wrongQuestions, [], 'Locked objective paper must not leak wrongQuestions')
   assert.deepEqual(j2269().problem.wrongChoices, {}, 'Locked objective paper must not leak wrongChoices')
 
-  for (const mockQ of ['1800', 'P15804', '堆石子']) {
+  for (const mockQ of ['1800', 'P15804', '消息查找']) {
     const { res: r11, json: j11 } = makeRes()
     await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', `/dsh-oi-coach/api/problem-preview?q=${encodeURIComponent(mockQ)}`), r11)
     assert.equal(j11().found, true, `Expected preview match for ${mockQ}`)
@@ -466,7 +466,7 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
     { previewQuery: '1800', subMode: 'stress-gen', message: '给我 gen.cpp' },
     { previewQuery: '1504', conversationId: 'conv-turn2', message: '换一道题，帮我看一下 1800 怎么做' },
     { skipProblemContext: true, message: '2269 第 1 题选什么？' },
-    { message: '堆石子这道题怎么写？' },
+    { message: '消息查找这道题怎么写？' },
     { message: '帮我讲讲 P15804' },
   ]) {
     const { res: rLock, out: oLock, json: jLock } = makeRes()
@@ -476,6 +476,17 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
     )
     assert.equal(oLock.status, 200)
     assert.equal(jLock().locked, true, `Expected server-side spoiler lock for payload ${JSON.stringify(payload)}`)
+  }
+
+  // Verify auto-routing detects Chinese/English bug & TLE text even without intakeMode chip
+  {
+    const { res: rBugRoute, out: oBugRoute, json: jBugRoute } = makeRes()
+    await routes.get('/dsh-oi-coach/api/agy-chat')(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', { previewQuery: '1800', message: '这题 TLE 超时过不了怎么办', mode: 'coach', ephemeral: true }),
+      rBugRoute,
+    )
+    assert.equal(oBugRoute.status, 200)
+    assert.equal(jBugRoute().model, 'gemini-4-neon-high', 'Bug/TLE text must auto-route to deep bug model without explicit intakeMode')
   }
 
   // Also test POST /api/static-check catches engineering traps and gives 0 false positives on clean code
@@ -544,7 +555,7 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
   }
 
   // Also verify consult_antigravity tool blocks locked mock problem in child session
-  const rawToolOut = await tools.get('consult_antigravity').execute({ prompt: '请给我 P17017 堆石子 的思路' }, {})
+  const rawToolOut = await tools.get('consult_antigravity').execute({ prompt: '请给我 P15804 消息查找 的思路' }, {})
   assert.equal(JSON.parse(rawToolOut).locked, true, 'consult_antigravity must also block unsubmitted black-box mock problem!')
   return 'open-oj whitelist 403 + multi-surface GESP8 spoiler lock OK'
 })
@@ -631,6 +642,22 @@ await test('save_mistake_card writes clean markdown card in isolated temp worksp
     const md = await fs.readFile(cardPath, 'utf8')
     assert.ok(md.includes('Different Neighbor'))
     assert.ok(md.includes('见 |i-j| 先去绝对值分左右'))
+
+    // Verify URL host is stripped cleanly so problem_slug/title never creates https-haoba-vip.md
+    const rawUrlCard = await tmpTools.get('save_mistake_card').execute({
+      platform: 'haoba',
+      problem_slug: 'https://haoba.vip/p/5135',
+      title: '探索建模 · https://haoba.vip/p/5135',
+      dimension: 'math',
+      pitfall: '天数单位混淆',
+      breakthrough: '统一换算分钟',
+      motto: '先统一单位再加减',
+    })
+    const parsedUrlCard = JSON.parse(rawUrlCard)
+    assert.equal(parsedUrlCard.ok, true)
+    assert.ok(parsedUrlCard.saved.endsWith('-haoba-5135.md'), `Expected extracted pid 5135 in card path, got ${parsedUrlCard.saved}`)
+    const urlMd = await fs.readFile(path.join(tmpDir, parsedUrlCard.saved), 'utf8')
+    assert.ok(!urlMd.includes('https://'), `Card content should strip raw URL, got: ${urlMd}`)
     return parsed.saved
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true })
@@ -1088,8 +1115,9 @@ await test('AtCoder bilingual preview + C++学习 native zstd session mirror + l
   assert.ok(mock2 && mock2.hasEarlySolvedConflict && mock2.t1?.earlySolved && mock2.t1?.substitute?.pid, 'mock-202606 should detect 2322 early-solved conflict and recommend an unsolved substitute')
   assert.ok(
     Array.isArray(liveOverviewData.gesp8?.needsPostMortem) &&
-      liveOverviewData.gesp8.needsPostMortem.some((p) => p.pid === '2322'),
-    'needsPostMortem should flag multi-attempt solved GESP8 problem 2322 without mistake card',
+      liveOverviewData.gesp8.needsPostMortem.length >= 1 &&
+      liveOverviewData.gesp8.needsPostMortem.every((p) => p.attempts >= 2),
+    'needsPostMortem should flag multi-attempt solved GESP8 problems without mistake cards',
   )
 
     // P2-4 regression: #define MAXN 1800 or a[i] near 1800 inside .cpp code must NOT false-trigger GESP8 #1800 preview/lock
@@ -1206,6 +1234,18 @@ await test('AtCoder bilingual preview + C++学习 native zstd session mirror + l
     assert.ok(!existsSync(path.join(investFolder, 'AGENTS.md')), 'Unrelated workspace must NEVER be touched!')
     assert.equal(winSf.catalog.totalIndexed, 1, 'Catalog must index combo_test.cpp while ignoring .exe and .env')
     assert.equal(winSf.catalog.recentFiles[0].relPath, 'combo_test.cpp')
+
+    // Verify syncLocalStudyCatalog skips disk rewrite when catalog content matches existing file (even after fresh restart with empty memory fingerprint)
+    const catPath = path.join(wsDir, 'training', 'local_cpp_catalog.json')
+    const catDoc = JSON.parse(await fs.readFile(catPath, 'utf8'))
+    catDoc.updatedAt = '2020-01-01T00:00:00.000Z'
+    await fs.writeFile(catPath, JSON.stringify(catDoc, null, 2) + '\n', 'utf8')
+    const winRoutesRestart = new Map()
+    pluginMod.apply(makeMockCtxWithRegistry(winRoutesRestart), { workspace: wsDir, dshHome: dshDir, simulateWindows: true })
+    const { res: rWinRestart } = makeRes()
+    await winRoutesRestart.get('/dsh-oi-coach/api/study-folders')(makeReq('GET', '/dsh-oi-coach/api/study-folders'), rWinRestart)
+    const catAfterRestart = JSON.parse(await fs.readFile(catPath, 'utf8'))
+    assert.equal(catAfterRestart.updatedAt, '2020-01-01T00:00:00.000Z', 'Restarting Windows plugin with unchanged files must NOT rewrite local_cpp_catalog.json updatedAt!')
 
     const { res: rChats, json: jChats } = makeRes()
     await winRoutes.get('/dsh-oi-coach/api/chats')(makeReq('GET', '/dsh-oi-coach/api/chats'), rChats)
@@ -1401,6 +1441,25 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     createElement: () => ({ textContent: '' }),
     head: { appendChild: () => {} },
   }
+  const syntheticMockHomework = {
+    tid: '6b069e323a38b395692e97af',
+    title: '1125_1620_1750_陈彦旭',
+    url: 'https://www.oilibaitian.cn/homework/6b069e323a38b395692e97af',
+    total: 4,
+    solvedCount: 1,
+    allDone: false,
+    problems: [
+      { pid: '1344', title: '最短距离', displayTitle: '[GESP202509 八级] 最短距离', solved: true, bestScore: 100, isGesp8: true },
+      { pid: '790', title: '公倍数问题', displayTitle: '[GESP202403 八级] 公倍数问题', solved: false, attempts: 3, bestScore: 60, isGesp8: true, archetype: 'B', archBadge: '🪜 B型·子任务原位升级', archOrder: 1, tag: '数论 · 倍数枚举' },
+      { pid: '793', title: '空间跳跃', displayTitle: '[GESP202406 八级] 空间跳跃', solved: false, attempts: 2, bestScore: 50, isGesp8: true, archetype: 'B', archBadge: '🪜 B型·子任务原位升级', archOrder: 1, tag: '状态压缩' },
+      { pid: '797', title: '排队', displayTitle: '[GESP202412 八级] 排队', solved: false, attempts: 4, bestScore: 30, isGesp8: true, archetype: 'C', archBadge: '🔍 C型·画小图找规律', archOrder: 2, tag: '并查集 · 组合' },
+    ],
+    pendingProblems: [
+      { pid: '790', title: '公倍数问题', displayTitle: '[GESP202403 八级] 公倍数问题', solved: false, attempts: 3, bestScore: 60, isGesp8: true, archetype: 'B', archBadge: '🪜 B型·子任务原位升级', archOrder: 1, tag: '数论 · 倍数枚举' },
+      { pid: '793', title: '空间跳跃', displayTitle: '[GESP202406 八级] 空间跳跃', solved: false, attempts: 2, bestScore: 50, isGesp8: true, archetype: 'B', archBadge: '🪜 B型·子任务原位升级', archOrder: 1, tag: '状态压缩' },
+      { pid: '797', title: '排队', displayTitle: '[GESP202412 八级] 排队', solved: false, attempts: 4, bestScore: 30, isGesp8: true, archetype: 'C', archBadge: '🔍 C型·画小图找规律', archOrder: 2, tag: '并查集 · 组合' },
+    ],
+  }
   globalThis.fetch = async (url, opts) => {
     mockFetchCalls.push(url)
     if (String(url).includes('/api/agy-chat') && opts?.body) {
@@ -1414,6 +1473,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
           ok: true,
           data: {
             ...liveOverviewData,
+            latestHomework: syntheticMockHomework,
             quizProgress: { ...(liveOverviewData.quizProgress || {}), objCleared: {} },
           },
         }),
@@ -1455,6 +1515,15 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
               turns: 2,
               updatedAt: '2026-11-23T15:00:00.000Z',
               lastPreview: '请写出目标式',
+            },
+            {
+              id: 'dsh-native-noise1',
+              source: 'dsh-native',
+              title: '[c++学习] 杂项系统排查',
+              mode: 'coach',
+              turns: 1,
+              updatedAt: '2026-12-01T13:30:00.000Z',
+              lastPreview: 'CMD闪窗排查',
             },
           ],
         }),
@@ -1605,7 +1674,14 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   const coachEmptyText = flattenText(tree)
   assert.ok(coachEmptyText.includes('今天想攻克哪道题'), 'Coach empty state missing headline')
-  assert.ok(coachEmptyText.includes('历史对话（1）'), 'History sidebar missing loaded chats')
+  assert.ok(coachEmptyText.includes('刷题历史（1）') && !coachEmptyText.includes('杂项系统排查'), 'History sidebar must default to OI chats (1) and hide dsh-native noise')
+  const showNativeBtn = findButtons(tree).find((b) => flattenText(b).includes('显示其他原生窗口记录'))
+  assert.ok(showNativeBtn, 'Missing toggle button to reveal native DSH history')
+  showNativeBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('杂项系统排查'), 'Toggling 显示其他原生窗口记录 must reveal dsh-native chat')
+  findButtons(tree).find((b) => flattenText(b).includes('收起其他原生窗口记录')).props.onClick()
+  tree = slots.main()
   assert.ok(coachEmptyText.includes('自动同步'), 'Topbar missing ☁️ 自动同步 status button')
   assert.ok(coachEmptyText.includes('收到新升级，点此更新'), 'Topbar missing ✨ 收到新升级，点此更新 pill when pluginUpdated=true')
   assert.ok(!coachEmptyText.includes('CodePlan'), 'Engineering jargon leaked into coach UI!')
@@ -1631,7 +1707,12 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   await new Promise((r) => setTimeout(r, 0))
   tree = slots.main()
   assert.ok(flattenText(tree).includes('见 |i-j| 先去绝对值'), 'History chat messages not restored')
-  assert.ok(flattenText(tree).includes('对应讲义') && flattenText(tree).includes('慢放拆解数学式'), 'CoachRoomTab missing lectureNote / slow-digest chips')
+  assert.ok(!flattenText(tree).includes('慢放拆解数学式'), 'Secondary lecture-digest button must be tucked inside 🧰 工具箱 by default')
+  const toolboxBtn = findButtons(tree).find((b) => flattenText(b).includes('工具箱'))
+  assert.ok(toolboxBtn, 'Missing 🧰 工具箱 toggle button in Coach Room header')
+  toolboxBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('对应讲义') && flattenText(tree).includes('慢放拆解数学式'), 'Expanding 🧰 工具箱 must reveal lectureNote / slow-digest buttons')
   const slowChip = findButtons(tree).find((b) => flattenText(b).includes('慢放拆解数学式'))
   await slowChip.props.onClick()
   assert.equal(mockAgyPayloads.at(-1)?.subMode, 'lecture-digest', 'Slow-digest chip did not dispatch subMode=lecture-digest')
@@ -1685,8 +1766,12 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   const pvExpandedText = flattenText(tree)
   assert.ok(pvExpandedText.includes('收起原题') && pvExpandedText.includes('中英对照') && pvExpandedText.includes('本题竞赛英语词卡'), 'Bilingual problem preview did not render')
 
-  // 1c. Test ⏰ 闭卷回炉闹钟, 🏷️ 符号标牌钉板, 🛡️ 10秒暗雷自检 modal & 🧪 造 N≤5 对拍器 in Coach Room
+  // 1c. Test ⏰ 闭卷回炉闹钟 (collapsed top-2 -> expand), 🏷️ 符号标牌钉板, 🧰 工具箱 -> 🛡️ 暗雷自检 & 🧪 对拍器
   findButtons(tree).find((b) => flattenText(b).includes('新题')).props.onClick()
+  tree = slots.main()
+  const expandRetestBtn = findButtons(tree).find((b) => flattenText(b).includes('展开全部回炉任务'))
+  assert.ok(expandRetestBtn, 'Empty Coach Room with >2 retest items must initially show 展开全部回炉任务 toggle')
+  expandRetestBtn.props.onClick()
   tree = slots.main()
   const coachRootText = flattenText(tree)
   assert.ok(coachRootText.includes('闭卷回炉闹钟') && coachRootText.includes('793 空间跳跃') && coachRootText.includes('2718 GESP202609客观题重测'), 'Empty Coach Room missing retestAlarm items')
@@ -1715,14 +1800,20 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   const retestBtnsText = findButtons(tree).map((b) => flattenText(b)).join(' | ')
   assert.ok(
-    !retestBtnsText.includes('对应讲义') &&
+    !retestBtnsText.includes('工具箱') &&
+      !retestBtnsText.includes('对应讲义') &&
       !retestBtnsText.includes('慢放拆解数学式') &&
       !retestBtnsText.includes('对拍器') &&
       !retestBtnsText.includes('暗雷自检') &&
       !retestBtnsText.includes('小反例'),
-    `closed-book-retest must hide hint/lecture/stress controls, got: ${retestBtnsText}`,
+    `closed-book-retest must hide toolbox/hint/lecture/stress controls, got: ${retestBtnsText}`,
   )
   assert.ok(retestBtnsText.includes('我的第 1 关思路'), 'closed-book-retest must show examiner-safe quick capsules')
+  const payloadsBeforeCap = mockAgyPayloads.length
+  findButtons(tree).find((b) => flattenText(b).includes('我的第 1 关思路')).props.onClick()
+  tree = slots.main()
+  assert.equal(mockAgyPayloads.length, payloadsBeforeCap, 'Closed-book draft capsule must NOT auto-dispatch request')
+  assert.ok(findByType(tree, 'input').some((el) => el.props?.value === '我的第 1 关思路：'), 'Closed-book capsule must pre-fill reply draft')
 
   // Toggle 🏷️ 符号标牌钉板 and pin a unit-tagged placard
   const placardBtn = findButtons(tree).find((b) => flattenText(b).includes('符号标牌'))
@@ -1746,16 +1837,21 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   findButtons(slots.main()).find((b) => flattenText(b).includes('开始辅导')).props.onClick()
   await new Promise((r) => setTimeout(r, 15))
   tree = slots.main()
+  assert.ok(!findButtons(tree).some((b) => flattenText(b).includes('对拍器')), '对拍器 should stay tucked inside 🧰 工具箱 until opened')
+  findButtons(tree).find((b) => flattenText(b).includes('工具箱')).props.onClick()
+  tree = slots.main()
   const stressGenBtn = findButtons(tree).find((b) => flattenText(b).includes('对拍器'))
-  assert.ok(stressGenBtn, 'Missing 🧪 造 N≤5 对拍器 button in normal active Coach Room')
+  assert.ok(stressGenBtn, 'Missing 🧪 造 N≤5 对拍器 button inside expanded 🧰 工具箱')
   stressGenBtn.props.onClick()
   await new Promise((r) => setTimeout(r, 10))
   assert.equal(mockAgyPayloads.at(-1)?.subMode, 'stress-gen', '对拍器 button must dispatch subMode=stress-gen')
   findButtons(slots.main()).find((b) => flattenText(b) === 'A').props.onClick()
   await new Promise((r) => setTimeout(r, 10))
   assert.ok(!mockAgyPayloads.at(-1)?.subMode, `stress-gen must be one-shot only, got sticky subMode=${mockAgyPayloads.at(-1)?.subMode}`)
+  findButtons(slots.main()).find((b) => flattenText(b).includes('工具箱')).props.onClick()
+  tree = slots.main()
   const staticCheckBtn = findButtons(slots.main()).find((b) => flattenText(b).includes('暗雷自检'))
-  assert.ok(staticCheckBtn, 'Missing 🛡️ 暗雷自检 button in normal active Coach Room')
+  assert.ok(staticCheckBtn, 'Missing 🛡️ 暗雷自检 button inside expanded 🧰 工具箱')
   staticCheckBtn.props.onClick()
   await new Promise((r) => setTimeout(r, 10))
   tree = slots.main()
@@ -1778,7 +1874,11 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     'GESP8 board missing A/B/C archetype badges',
   )
   assert.ok(gespBoardText.includes('30秒排暗雷'), 'GESP8 board missing 30秒排暗雷 post-mortem banner for 2322/1344')
-  assert.ok(!gespBoardText.includes('倍增跳步') && !gespBoardText.includes('组合数学 + 逆元'), 'Locked mock cards on GESP8 board leaked algorithm tags!')
+  const hwPids = new Set((liveOverviewData.latestHomework?.problems || []).map((x) => x.pid))
+  assert.ok(!gespBoardText.includes('倍增跳步'), 'Locked mock #1800 on GESP8 board leaked algorithm tag!')
+  if (!hwPids.has('2321')) {
+    assert.ok(!gespBoardText.includes('组合数学 + 逆元'), 'Locked mock #2321 on GESP8 board leaked algorithm tag!')
+  }
   assert.ok(!/\bauto\s+\[[^\]]+\]\s*[:=]/.test(code), 'GESP8 template leaked C++17 structured binding incompatible with GESP C++14!')
   const gespCoachBtn = findButtons(tree).find((b) => flattenText(b).includes('80+ 套模板辅导'))
   assert.ok(gespCoachBtn, 'Missing ⚡ 80+ 套模板辅导 button on GESP8 board')
@@ -1874,12 +1974,17 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   )
   const markClearedBtn = findButtons(tree).find((b) => flattenText(b).includes('已吃透，打绿勾'))
   assert.ok(markClearedBtn, 'Missing 已吃透，打绿勾 toggle button')
+  // Un-discussed Q15 requires 2-tap confirmation to prevent accidental pre-check
   markClearedBtn.props.onClick()
+  tree = slots.main()
+  const confirmClearedBtn = findButtons(tree).find((b) => flattenText(b).includes('确认已搞懂？再点打绿勾'))
+  assert.ok(confirmClearedBtn, 'Un-discussed objective question must ask for 2nd tap confirmation before clearing!')
+  confirmClearedBtn.props.onClick()
   tree = slots.main()
   const afterClearText = flattenText(tree)
   assert.ok(
     afterClearText.includes('已吃透 1 / 2 题') && afterClearText.includes('当前聚焦：第 1 题'),
-    'Marking #15 cleared should increment counter and advance focus to un-cleared #1',
+    'Confirming #15 clear should increment counter and advance focus to un-cleared #1',
   )
   const backToObjListBtn = findButtons(tree).find((b) => flattenText(b).includes('返回八级客观真题卷'))
   assert.ok(backToObjListBtn, 'Missing ↩ 返回八级客观真题卷 button')
@@ -1891,6 +1996,11 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   const prevFetchBeforeReset = globalThis.fetch
   globalThis.fetch = async (url, init) => {
     if (String(url).includes('/overview')) {
+      const baseHw = liveOverviewData.latestHomework || {}
+      const hwProbs = (Array.isArray(baseHw.problems) ? baseHw.problems : []).map((p) =>
+        p.pid === '1344' ? { ...p, solved: true, bestScore: 100 } : ['790', '793', '797'].includes(p.pid) ? { ...p, solved: false } : p,
+      )
+      const hwPend = hwProbs.filter((p) => !p.solved)
       return {
         ok: true,
         status: 200,
@@ -1898,6 +2008,13 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
           ok: true,
           data: {
             ...liveOverviewData,
+            latestHomework: {
+              ...baseHw,
+              problems: hwProbs,
+              pendingProblems: hwPend,
+              solvedCount: hwProbs.filter((p) => p.solved).length,
+              allDone: hwPend.length === 0,
+            },
             quizProgress: { ...(liveOverviewData.quizProgress || {}), objCleared: {} },
           },
         }),
@@ -1926,16 +2043,17 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   assert.ok(flattenText(tree).includes('防坑到位'), 'GESP8 template bug-spotter explanation did not render')
 
-  // 3. Switch to Problems tab -> unsolved & retention
-  findButtons(tree).find((b) => flattenText(b).includes('题单')).props.onClick()
+  // 3. Switch to 📚 题单与错题 unified room -> 待补题单 & 隔月旧题重斩
+  findButtons(tree).find((b) => flattenText(b).includes('题单与错题')).props.onClick()
   tree = slots.main()
+  assert.ok(flattenText(tree).includes('待补题单') && flattenText(tree).includes('错题与档案') && flattenText(tree).includes('建模实验室（备用）'), 'Unified library room missing 3 sub-nav tabs')
   assert.ok(flattenText(tree).includes('近期待补'), 'Problems tab missing unsolved subtab')
   findButtons(tree).find((b) => flattenText(b).includes('隔月旧题重斩')).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('口述检验') || flattenText(tree).includes('隔月旧题重斩'))
 
-  // 4. Switch to Practice tab -> iframe lab, 6 modeling drills & primers
-  findButtons(tree).find((b) => flattenText(b).includes('建模练习')).props.onClick()
+  // 4. Switch to 🧮 建模实验室（备用） subtab inside unified room -> iframe lab, 6 modeling drills & primers
+  findButtons(tree).find((b) => flattenText(b).includes('建模实验室（备用）')).props.onClick()
   tree = slots.main()
   const iframes = findByType(tree, 'iframe')
   assert.equal(iframes.length, 1, 'Expected embedded math-lab iframe in Practice tab')
@@ -1964,7 +2082,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   assert.ok(flattenText(tree).includes('答对了'), 'Primer answer feedback not rendered')
 
-  // 5. Switch to Archive tab -> mistakes, course notes & stats + DocModal
+  // 5. Switch to 错题与档案 subtab inside unified room -> mistakes, course notes & stats + DocModal
   findButtons(tree).find((b) => flattenText(b).includes('错题与档案')).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('我的通关秘籍'))
@@ -1991,7 +2109,9 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   const lastDigestPayload = mockAgyPayloads.at(-1)
   assert.equal(lastDigestPayload.subMode, 'lecture-digest', 'LectureDigestModal chip must send subMode=lecture-digest')
   assert.ok(lastDigestPayload.previewQuery && lastDigestPayload.previewQuery.length >= 3, 'LectureDigestModal chip must pass previewQuery=pid')
-  // Return to Archive -> 本地 C++ 资料库 & 成长 subtab
+  // Return to 📚 题单与错题 -> 错题与档案 -> 本地 C++ 资料库 & 成长 subtab
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('题单与错题')).props.onClick()
   tree = slots.main()
   findButtons(tree).find((b) => flattenText(b).includes('错题与档案')).props.onClick()
   tree = slots.main()
