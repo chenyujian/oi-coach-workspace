@@ -51,15 +51,16 @@
           "枚举",
           "GESP八级"
         ],
-        "submissions": 5,
-        "bestScore": 60,
-        "bestStatus": "TLE",
+        "submissions": 6,
+        "bestScore": 100,
+        "bestStatus": "AC",
         "verdicts": [
           "TLE",
           "TLE",
           "RE",
           "TLE",
-          "WA"
+          "WA",
+          "AC"
         ]
       },
       {

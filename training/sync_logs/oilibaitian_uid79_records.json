@@ -14368,5 +14368,51 @@
     "judgeAt": "2026-11-30T13:34:33.952Z",
     "rejudged": false,
     "files": {}
+  },
+  {
+    "_id": "6b0fd8753a38b395692f6891",
+    "status": 1,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 790,
+    "domainId": "system",
+    "score": 100,
+    "time": 197.712,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-02T08:36:08.377Z",
+    "rejudged": false,
+    "contest": "6b069e323a38b395692e97af",
+    "files": {}
+  },
+  {
+    "_id": "6b0fdd4d3a38b395692f692b",
+    "status": 1,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 1036,
+    "domainId": "system",
+    "score": 100,
+    "time": 1618.315,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-02T08:56:49.900Z",
+    "rejudged": false,
+    "files": {}
+  },
+  {
+    "_id": "6b0fe5633a38b395692f6a19",
+    "status": 2,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 1504,
+    "domainId": "system",
+    "score": 55,
+    "time": 749.016999,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-02T09:31:20.911Z",
+    "rejudged": false,
+    "files": {}
   }
 ]
