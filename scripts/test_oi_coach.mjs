@@ -1474,7 +1474,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
           data: {
             ...liveOverviewData,
             latestHomework: syntheticMockHomework,
-            quizProgress: { ...(liveOverviewData.quizProgress || {}), objCleared: {} },
+            quizProgress: { ...(liveOverviewData.quizProgress || {}), gesp8Answers: {}, objCleared: {}, retestRecords: {} },
           },
         }),
       }
@@ -1673,7 +1673,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   // 1. Coach room empty state + history sidebar + topbar auto-sync & upgrade pills visible
   tree = slots.main()
   const coachEmptyText = flattenText(tree)
-  assert.ok(coachEmptyText.includes('今天想攻克哪道题'), 'Coach empty state missing headline')
+  assert.ok(coachEmptyText.includes('今日八级 2 步清单') || coachEmptyText.includes('今天想攻克哪道题'), 'Coach empty state missing headline')
   assert.ok(coachEmptyText.includes('刷题历史（1）') && !coachEmptyText.includes('杂项系统排查'), 'History sidebar must default to OI chats (1) and hide dsh-native noise')
   const showNativeBtn = findButtons(tree).find((b) => flattenText(b).includes('显示其他原生窗口记录'))
   assert.ok(showNativeBtn, 'Missing toggle button to reveal native DSH history')
@@ -1726,19 +1726,60 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   assert.ok(flattenText(tree).includes('通关秘籍卡已保存'), 'SaveCardModal confirmation missing')
 
-  // 2. Start new chat via + 新题 -> verify Teacher's Oilibaitian Homework (1125) is prioritized at top of Coach Home!
+  // 2. Start new chat via + 新题 -> verify Coach Home「今日 2 步清单（先复盘 → 再做新）」
   findButtons(tree).find((b) => flattenText(b).includes('+ 新题')).props.onClick()
   tree = slots.main()
   const homePriorityText = flattenText(tree)
   assert.ok(
-    homePriorityText.includes('优先完成李拜天老师本期作业') &&
+    homePriorityText.includes('Step 1') &&
+      homePriorityText.includes('原位客观微卡热身') &&
+      homePriorityText.includes('第 3/3 张') &&
+      !homePriorityText.includes('第 4/') &&
+      homePriorityText.includes('今日最急 1 项核心回炉') &&
+      homePriorityText.includes('慢放清零错题') &&
+      homePriorityText.includes('Step 2') &&
+      homePriorityText.includes('优先完成李拜天老师本期作业') &&
       homePriorityText.includes('1125_1620_1750') &&
       homePriorityText.includes('#1344 最短距离') &&
       homePriorityText.includes('公倍数问题') &&
       homePriorityText.includes('空间跳跃') &&
       homePriorityText.includes('排队'),
-    'Coach Home did not prioritize teacher homework 1125_1620_1750 with #1344 solved & #790/#793/#797 pending!',
+    `Coach Home 2-step checklist did not render expected Step 1 micro-cards, Top-1 review & Step 2 homework! Got: ${homePriorityText.slice(0, 600)}`,
   )
+
+  // 2a. Answer an inline Step 1 micro-card wrong -> stays visible, shows explanation & inline ask-coach -> ↩ 返回今日清单 closes chat back to checklist
+  const homeQuizWrongBtn = findButtons(tree).find((b) => flattenText(b).includes('A. 都是 private'))
+  assert.ok(homeQuizWrongBtn, 'Missing inline Step 1 micro-card option A on Coach Home')
+  homeQuizWrongBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(
+    flattenText(tree).includes('踩坑排雷') && flattenText(tree).includes('默认全是 private'),
+    'Inline Step 1 micro-card must stay visible and show instant explanation after answer',
+  )
+  const homeQuizCoachBtn = findButtons(tree).find((b) => flattenText(b).includes('没透？让教练拿小例子带我推'))
+  assert.ok(homeQuizCoachBtn, 'Missing inline quiz-drill coach button on Coach Home')
+  await homeQuizCoachBtn.props.onClick()
+  assert.equal(mockAgyPayloads.at(-1)?.subMode, 'gesp8-quiz-drill', 'Home quiz card ask-coach must dispatch subMode=gesp8-quiz-drill')
+  tree = slots.main()
+  const backHomeFromQuiz = findButtons(tree).find((b) => flattenText(b).includes('返回今日清单'))
+  assert.ok(backHomeFromQuiz, 'Missing ↩ 返回今日清单 button in quiz drill launched from Coach Home')
+  backHomeFromQuiz.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('今日八级 2 步清单') || flattenText(tree).includes('今天想攻克哪道题'), 'Clicking ↩ 返回今日清单 must exit chat back to Coach Home')
+
+  // 2b. Verify Step 1 Top-1 core review (submitted GESP8 objective paper -> gesp8-obj-review) & ↩ 返回今日清单
+  const topObjReviewBtn = findButtons(tree).find((b) => flattenText(b).includes('慢放清零错题'))
+  assert.ok(topObjReviewBtn, 'Missing Top-1 objective paper review CTA on Coach Home')
+  topObjReviewBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(mockAgyPayloads.at(-1)?.subMode, 'gesp8-obj-review', 'Step 1 Top-1 objective review must dispatch subMode=gesp8-obj-review')
+  tree = slots.main()
+  const backHomeFromObj = findButtons(tree).find((b) => flattenText(b).includes('返回今日清单'))
+  assert.ok(backHomeFromObj, 'Missing ↩ 返回今日清单 button from Step 1 objective review')
+  backHomeFromObj.props.onClick()
+  tree = slots.main()
+
+  // 2c. Verify Step 2 homework remains directly clickable even while Step 1 is pending
   const hwBtn = findButtons(tree).find((b) => flattenText(b).includes('公倍数问题'))
   assert.ok(hwBtn, 'Pending homework button for #790 公倍数问题 missing on coach home')
   hwBtn.props.onClick()
@@ -1766,15 +1807,15 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   const pvExpandedText = flattenText(tree)
   assert.ok(pvExpandedText.includes('收起原题') && pvExpandedText.includes('中英对照') && pvExpandedText.includes('本题竞赛英语词卡'), 'Bilingual problem preview did not render')
 
-  // 1c. Test ⏰ 闭卷回炉闹钟 (collapsed top-2 -> expand), 🏷️ 符号标牌钉板, 🧰 工具箱 -> 🛡️ 暗雷自检 & 🧪 对拍器
+  // 1c. Test collapsible review drawer (闭卷回炉闹钟), 🏷️ 符号标牌钉板, 🧰 工具箱 -> 🛡️ 暗雷自检 & 🧪 对拍器
   findButtons(tree).find((b) => flattenText(b).includes('新题')).props.onClick()
   tree = slots.main()
-  const expandRetestBtn = findButtons(tree).find((b) => flattenText(b).includes('展开全部回炉任务'))
-  assert.ok(expandRetestBtn, 'Empty Coach Room with >2 retest items must initially show 展开全部回炉任务 toggle')
+  const expandRetestBtn = findButtons(tree).find((b) => flattenText(b).includes('查看全部待复盘与闭卷回炉闹钟'))
+  assert.ok(expandRetestBtn, 'Empty Coach Room with >1 review items must initially collapse extra items behind 查看全部待复盘与闭卷回炉闹钟 toggle')
   expandRetestBtn.props.onClick()
   tree = slots.main()
   const coachRootText = flattenText(tree)
-  assert.ok(coachRootText.includes('闭卷回炉闹钟') && coachRootText.includes('793 空间跳跃') && coachRootText.includes('2718 GESP202609客观题重测'), 'Empty Coach Room missing retestAlarm items')
+  assert.ok(coachRootText.includes('闭卷回炉闹钟') && coachRootText.includes('793 空间跳跃') && coachRootText.includes('2718 GESP202609客观题重测'), 'Expanded review drawer missing retestAlarm items')
   const retestCheckBtn = findButtons(tree).find((b) => flattenText(b).includes('独立 AC 打卡'))
   assert.ok(retestCheckBtn, 'Missing ✓ 独立 AC 打卡 button on retest card')
   retestCheckBtn.props.onClick()

@@ -892,7 +892,8 @@ window.__ModuleLoader__.load({
       showHistoryRail: true,
       showNativeHistory: false,
       historyQuery: '',
-      expandRetestAlarm: false,
+      expandAllReviews: false,
+      homeBlindPickedIds: [],
       showCoachToolbox: false,
       confirmObjClearQid: null,
       lastLibraryTab: 'problems',
@@ -1768,6 +1769,13 @@ window.__ModuleLoader__.load({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ answers: next, event: { qid, picked: idx, correct: Boolean(isCorrect) } }),
       }).catch(() => {})
+    }
+
+    function answerHomeBlindQuiz(qid, idx, isCorrect = false) {
+      const prevPicked = Array.isArray(state.homeBlindPickedIds) ? state.homeBlindPickedIds : []
+      const nextPicked = prevPicked.includes(qid) ? prevPicked : [...prevPicked, qid].slice(0, 3)
+      setState({ homeBlindPickedIds: nextPicked })
+      answerGesp8Quiz(qid, idx, isCorrect)
     }
 
     function toggleObjWrongCleared(pid, qid, wrongQuestions = []) {
@@ -3764,6 +3772,67 @@ window.__ModuleLoader__.load({
       })
     }
 
+    function launchObjReview(
+      paper,
+      returnNav = { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' },
+    ) {
+      const nextHint = buildObjReviewPromptHint(paper, state.gesp8ObjCleared?.[paper.pid] || {})
+      return launchCoachSession({
+        presetId: 'oi-coach',
+        subMode: 'gesp8-obj-review',
+        title: `八级客观复盘 · ${paper.session}`,
+        displayText: `慢放复盘【${paper.title}】的错题（当前最高折算 ${paper.scaledBest ?? '--'}/50 分）`,
+        previewQuery: paper.pid,
+        autoOpenPreview: true,
+        returnNav,
+        prompt: `教练，我刚在信奥李拜天交了【${paper.title}】（题号 ${paper.pid}，折算得分 ${paper.scaledBest ?? '?'}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！${nextHint}`,
+      })
+    }
+
+    function launchQuizDrill(groupTitle, q, pickedIdx, navBack) {
+      const hasPicked = pickedIdx !== undefined && q.options[pickedIdx]
+      const pickedStr = hasPicked ? q.options[pickedIdx] : ''
+      const rightStr = q.options[q.ans] || ''
+      void launchCoachSession({
+        presetId: 'oi-coach',
+        subMode: 'gesp8-quiz-drill',
+        title: `八级闯关 · ${q.id}`,
+        displayText: hasPicked
+          ? `这道闯关题我选了「${pickedStr}」，请拿极小例子带我推清楚【${q.q.slice(0, 32)}…】`
+          : `这道八级闯关题我有点卡壳，请别直接报答案，拿小例子带我推【${q.q.slice(0, 32)}…】`,
+        previewQuery: '',
+        skipProblemContext: true,
+        inlinePreview: buildGesp8QuizPreview(groupTitle, q, pickedStr),
+        autoOpenPreview: true,
+        returnNav: navBack,
+        prompt: [
+          `教练，我在做八级冲刺【${groupTitle}】的这道题：`,
+          `- 题目：${q.q}`,
+          `- 选项：${q.options.join(' ｜ ')}`,
+          hasPicked
+            ? `- 我刚才选了：「${pickedStr}」（系统提示正确选项是「${rightStr}」），但我还没彻底想通底层是怎么算的。`
+            : `- 我还没选，不想乱蒙，想先把算理搞懂。`,
+          `请别照念解析结论！先拿 1 个 N = 3~4 的极小具体例子（或 3 行数字小表）带我数一遍，再用 \`[ ? ]\` 挖掉公式里的关键数字让我自己填出来！`,
+        ].join('\n'),
+      })
+    }
+
+    function launchAcCodeAudit(
+      p,
+      returnNav = { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' },
+    ) {
+      const label = `${p.pid} [GESP${p.session} 八级] ${p.title}`
+      void launchCoachSession({
+        presetId: 'oi-coach',
+        subMode: 'gesp8-code-audit',
+        title: `暗雷排毒 · ${p.pid} ${p.title}`,
+        displayText: `我刚花 ${p.attempts} 次提交 AC 了【${label}】，请帮我 30 秒扫描代码里的潜在考场暗雷并存秘籍卡`,
+        previewQuery: p.pid,
+        returnNav,
+        prompt: `教练，我刚在信奥李拜天经过 ${p.attempts} 次提交 AC 了八级真题【${label}】！请读取我刚交的 .cpp 源码，开启【刚 AC 真题 30 秒考场暗雷排毒】：先帮我看看代码里有没有侥幸逃过但正式考场容易挂的隐患（比如 double sqrt 浮点精度比较、long long 溢出、边界特判），用 1 个小问题考考我，排完雷带我存一张 3 行通关秘籍卡！`,
+      })
+    }
+
     function CoachRoomTab({ data, st }) {
       const chat = st.agyChat
       const scrollRef = React.useRef(null)
@@ -3820,10 +3889,308 @@ window.__ModuleLoader__.load({
         const examPassed = Boolean(g?.summary?.examPassed)
         const recGespProbs = (Array.isArray(g?.recommendedNext) ? g.recommendedNext : []).slice(0, 3)
         const ansMap = st.gesp8QuizAnswers || {}
-        const allBlindIds = GESP8_BLIND_PACKS.flatMap((pk) => pk.questions.map((q) => q.id))
-        const blindDone = allBlindIds.filter((id) => ansMap[id] !== undefined).length
+        const allBlindQs = GESP8_BLIND_PACKS.flatMap((pk) =>
+          pk.questions.map((q) => ({ ...q, packId: pk.id, packTitle: pk.title })),
+        )
+        const allBlindIds = allBlindQs.map((q) => q.id)
+        const blindCorrect = allBlindQs.filter((q) => ansMap[q.id] === q.ans).length
+        const blindById = new Map(allBlindQs.map((q) => [q.id, q]))
+        const pickedDeckIds = (Array.isArray(st.homeBlindPickedIds) ? st.homeBlindPickedIds : []).filter((id) =>
+          blindById.has(id),
+        )
+        const pickedDeckSet = new Set(pickedDeckIds)
+        const unattemptedBlind = allBlindQs.filter((q) => !pickedDeckSet.has(q.id) && ansMap[q.id] === undefined)
+        const wrongBlind = allBlindQs.filter(
+          (q) => !pickedDeckSet.has(q.id) && ansMap[q.id] !== undefined && ansMap[q.id] !== q.ans,
+        )
+        const blindDeck = [...pickedDeckIds.map((id) => blindById.get(id)), ...unattemptedBlind, ...wrongBlind].slice(0, 3)
+        const blindDeckIds = new Set(blindDeck.map((q) => q.id))
+        const hasMoreBlindPool = allBlindQs.some(
+          (q) => !blindDeckIds.has(q.id) && (ansMap[q.id] === undefined || ansMap[q.id] !== q.ans),
+        )
+        const blindDeckLeft = blindDeck.filter((q) => ansMap[q.id] !== q.ans).length
+        const blindDeckCleared = blindDeck.length === 0 || blindDeckLeft === 0
         const nextBlindPack =
           GESP8_BLIND_PACKS.find((pk) => pk.questions.some((q) => ansMap[q.id] === undefined)) || GESP8_BLIND_PACKS[0]
+
+        const solvedGesp8Pids = new Set([
+          ...(g.quadrants || []).flatMap((qd) => qd.items || []).filter((p) => p.solved).map((p) => String(p.pid)),
+          ...(Array.isArray(hw?.problems) ? hw.problems : []).filter((p) => p.solved).map((p) => String(p.pid)),
+        ])
+
+        const objPaperReviewItems = (g.objectivePapers || [])
+          .filter((p) => p.attempts > 0)
+          .map((p) => {
+            const wrongList = Array.isArray(p.wrongQuestions) ? p.wrongQuestions : []
+            const clearedMap = st.gesp8ObjCleared?.[p.pid] || {}
+            const remainingWrong = wrongList.filter((q) => !clearedMap[String(q)]).length
+            return { kind: 'obj-paper', paper: p, wrongList, remainingWrong }
+          })
+          .filter((x) => x.remainingWrong > 0 || (x.wrongList.length === 0 && x.paper.scaledBest !== null && x.paper.scaledBest < 44))
+          .sort((a, b) => {
+            const mockDiff = (a.paper.isMock ? 1 : 0) - (b.paper.isMock ? 1 : 0)
+            if (mockDiff !== 0) return mockDiff
+            if (b.remainingWrong !== a.remainingWrong) return b.remainingWrong - a.remainingWrong
+            return String(b.paper.session || '').localeCompare(String(a.paper.session || ''))
+          })
+
+        const rawRetest = Array.isArray(data?.retestAlarm?.items) ? data.retestAlarm.items : []
+        const mergedRetest = rawRetest.map((it) => {
+          const ov = st.retestRecords?.[it.id]
+          const stVal = ov?.status === 'passed' || ov?.status === 'retry' ? ov.status : 'pending'
+          const ojSolved = !/客观/.test(it.title) && solvedGesp8Pids.has(String(it.pid))
+          return { ...it, status: stVal, ojSolved }
+        })
+        const pendingRetestItems = mergedRetest
+          .filter((x) => x.status !== 'passed')
+          .sort((a, b) => {
+            const dueDiff = (a.dueNow ? 0 : 1) - (b.dueNow ? 0 : 1)
+            if (dueDiff !== 0) return dueDiff
+            return (a.ojSolved ? 1 : 0) - (b.ojSolved ? 1 : 0)
+          })
+          .map((it) => ({ kind: 'retest', item: it }))
+        const passedRetestItems = mergedRetest
+          .filter((x) => x.status === 'passed')
+          .map((it) => ({ kind: 'retest', item: it }))
+        const pendingRetestPids = new Set(pendingRetestItems.map((x) => String(x.item.pid)))
+
+        const codeAuditReviewItems = (Array.isArray(g.needsPostMortem) ? g.needsPostMortem : [])
+          .filter((p) => !pendingRetestPids.has(String(p.pid)))
+          .map((p) => ({ kind: 'code-audit', prob: p }))
+
+        const reviewQueue = [...objPaperReviewItems, ...pendingRetestItems, ...codeAuditReviewItems]
+        const topReviewItem = reviewQueue[0] || null
+        const extraReviewItems = [...reviewQueue.slice(1), ...passedRetestItems]
+        const step1Cleared = blindDeckCleared && reviewQueue.length === 0
+
+        const renderReviewCard = (entry, isPrimary = false) => {
+          if (!entry) return null
+          if (entry.kind === 'obj-paper') {
+            const { paper, remainingWrong } = entry
+            return h(
+              'div',
+              {
+                key: `rev-obj-${paper.pid}`,
+                style: {
+                  padding: '11px 13px',
+                  borderRadius: 10,
+                  border: `1px solid ${isPrimary ? C.warn : C.border}`,
+                  background: C.layer,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                },
+              },
+              h(
+                'div',
+                { style: { display: 'grid', gap: 3, minWidth: 210, flex: 1 } },
+                h(
+                  'div',
+                  { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                  h(
+                    'span',
+                    { className: 'oi-pill', style: { fontSize: 11, color: C.warn, borderColor: C.warn } },
+                    `📝 八级客观卷 · ${paper.scaledBest ?? '--'}/50 分`,
+                  ),
+                  h('span', { style: { fontWeight: 700, fontSize: 13.5 } }, `#${paper.pid} ${paper.title}`),
+                ),
+                h(
+                  'div',
+                  { style: { fontSize: 12, color: C.sub } },
+                  remainingWrong > 0
+                    ? `还剩 ${remainingWrong} 道错题未慢放清零（目标 ≥ 44/50 分）· ${paper.focus}`
+                    : `未达到 44/50 稳过线 · ${paper.focus}`,
+                ),
+              ),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn oi-btn-primary',
+                    style: { padding: '5px 12px', fontSize: 12 },
+                    disabled: Boolean(st.busy),
+                    onClick: () =>
+                      launchObjReview(paper, { tab: 'coach', closeChat: true, label: '↩ 返回今日清单' }),
+                  },
+                  remainingWrong > 0 ? `🩺 慢放清零错题（剩 ${remainingWrong} 题）` : '🩺 慢放复盘真题卷',
+                ),
+                paper.url
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-btn',
+                        style: { padding: '5px 10px', fontSize: 12 },
+                        onClick: () => openOjUrl(paper.url, `${paper.pid} ${paper.title}`),
+                      },
+                      '🔗 去 OJ 重交',
+                    )
+                  : null,
+              ),
+            )
+          }
+
+          if (entry.kind === 'code-audit') {
+            const p = entry.prob
+            return h(
+              'div',
+              {
+                key: `rev-audit-${p.pid}`,
+                style: {
+                  padding: '11px 13px',
+                  borderRadius: 10,
+                  border: `1px solid ${isPrimary ? C.accent : C.border}`,
+                  background: C.layer,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                },
+              },
+              h(
+                'div',
+                { style: { display: 'grid', gap: 3, minWidth: 210, flex: 1 } },
+                h(
+                  'div',
+                  { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                  h(
+                    'span',
+                    { className: 'oi-pill', style: { fontSize: 11, color: C.ok, borderColor: C.ok } },
+                    `🎉 ${p.attempts} 交 AC · 待存秘籍卡`,
+                  ),
+                  h('span', { style: { fontWeight: 700, fontSize: 13.5 } }, `#${p.pid} [GESP${p.session} 八级] ${p.title}`),
+                ),
+                h(
+                  'div',
+                  { style: { fontSize: 12, color: C.sub } },
+                  '刚调试攻克尚未存卡——花 30 秒让教练扫一眼 AC 代码里的精度与边界暗雷',
+                ),
+              ),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn oi-btn-primary',
+                    style: { padding: '5px 12px', fontSize: 12 },
+                    disabled: Boolean(st.busy),
+                    onClick: () =>
+                      launchAcCodeAudit(p, { tab: 'coach', closeChat: true, label: '↩ 返回今日清单' }),
+                  },
+                  `🩺 30秒排暗雷 · #${p.pid}`,
+                ),
+              ),
+            )
+          }
+
+          const it = entry.item
+          const isPassed = it.status === 'passed'
+          return h(
+            'div',
+            {
+              key: `retest-${it.id}`,
+              style: {
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: `1px solid ${isPassed ? C.ok : it.dueNow ? C.warn : C.border}`,
+                background: C.layer,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+              },
+            },
+            h(
+              'div',
+              { style: { display: 'grid', gap: 3, minWidth: 210, flex: 1 } },
+              h(
+                'div',
+                { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                h(
+                  'span',
+                  {
+                    className: 'oi-pill',
+                    style: {
+                      fontSize: 11,
+                      color: isPassed ? C.ok : it.dueNow ? C.warn : C.accent,
+                      borderColor: isPassed ? C.ok : it.dueNow ? C.warn : C.accent,
+                    },
+                  },
+                  isPassed ? '✓ 闭卷已过' : it.dueNow ? '🔥 到期必查' : `📅 ${it.dueDate} 到期`,
+                ),
+                it.ojSolved && !isPassed
+                  ? h(
+                      'span',
+                      { className: 'oi-pill', style: { fontSize: 11, color: C.ok, borderColor: C.ok } },
+                      '✓ OJ已AC100 · 待闭卷验收',
+                    )
+                  : null,
+                h('span', { style: { fontWeight: 700, fontSize: 13 } }, `${it.platform} #${it.pid} ${it.title}`),
+              ),
+              h('div', { style: { fontSize: 12, color: C.sub } }, it.reason),
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: isPassed ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                  style: { padding: '4px 10px', fontSize: 12 },
+                  disabled: Boolean(st.busy),
+                  onClick: () =>
+                    void launchCoachSession({
+                      presetId: 'oi-coach',
+                      subMode: 'closed-book-retest',
+                      title: `闭卷复测 · ${it.pid} ${it.title}`,
+                      displayText: `申请闭卷回炉检验【${it.platform} #${it.pid} ${it.title}】（请严格考我，绝不给提示！）`,
+                      previewQuery: it.pid,
+                      autoOpenPreview: true,
+                      returnNav: { tab: 'coach', closeChat: true, label: '↩ 返回今日清单' },
+                      prompt: `考官好，我来对【${it.platform} #${it.pid} ${it.title}】（检验重点：${it.reason}）做闭卷独立回炉检验！请开启最严【闭卷回炉考官】模式：绝不要给我任何算法、公式或选项提示，直接出第 1 关考我！`,
+                    }),
+                },
+                '🔒 闭卷口述考官',
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'oi-btn',
+                  style: { padding: '4px 10px', fontSize: 12 },
+                  onClick: () => openOjUrl(it.url, `${it.pid} ${it.title}`),
+                },
+                /客观/.test(it.title) ? '🔗 去 OJ 闭卷重交' : '🔗 去 OJ 空白重写',
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'oi-btn',
+                  style: {
+                    padding: '4px 10px',
+                    fontSize: 12,
+                    borderColor: isPassed ? C.sub : C.ok,
+                    color: isPassed ? C.sub : C.ok,
+                  },
+                  onClick: () => updateRetestRecord(it.id, isPassed ? 'pending' : 'passed'),
+                },
+                isPassed ? '↩ 重置' : '✓ 独立 AC 打卡',
+              ),
+            ),
+          )
+        }
+
         const modes = [
           { id: 'hint', label: '🧮 探索建模' },
           { id: 'wa', label: '🩺 排错 / TLE' },
@@ -3841,31 +4208,40 @@ window.__ModuleLoader__.load({
             'div',
             {
               className: 'oi-scroll',
-              style: { display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', paddingTop: 12 },
+              style: { display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 10 },
             },
             h(
               'div',
               {
                 style: {
                   width: '100%',
-                  maxWidth: 740,
+                  maxWidth: 760,
                   display: 'grid',
-                  gap: 20,
+                  gap: 16,
                   justifyItems: 'center',
                   paddingBottom: 24,
                 },
               },
               h(
                 'div',
-                { style: { textAlign: 'center', display: 'grid', gap: 8 } },
-                h('div', { style: { fontSize: 26, fontWeight: 800, letterSpacing: '-0.02em' } }, '今天想攻克哪道题？'),
-                h('div', { style: { fontSize: 14, color: C.sub } }, '备好演草本，优先清零老师本期作业，再稳扎稳打冲刺 12.26 八级 80+ 免初赛线'),
+                { style: { textAlign: 'center', display: 'grid', gap: 6 } },
+                h(
+                  'div',
+                  { style: { fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em' } },
+                  examPassed ? '今天想攻克哪道题？' : '今日八级 2 步清单 · 先复盘，再推进',
+                ),
+                h(
+                  'div',
+                  { style: { fontSize: 13.5, color: C.sub } },
+                  '先花 10~15 分钟收口昨天的错题与盲区，再推进新题；有急题可直接在下方提问',
+                ),
               ),
               h(
                 'div',
                 { className: 'oi-composer' },
                 h('textarea', {
                   className: 'oi-textarea',
+                  style: { minHeight: 62 },
                   placeholder: '输入题号（如 790、797、abc485_c）、粘贴题面，或贴一段报错/超时的代码…（Ctrl/Cmd + Enter 发送）',
                   value: st.intakeText,
                   onChange: (e) => setState({ intakeText: e.target.value }),
@@ -3924,21 +4300,332 @@ window.__ModuleLoader__.load({
                   ),
                 ),
               ),
-              hwPending.length > 0
-                ? h(
+
+              // Step 1 · 今日复盘热身（限量 2 件事 · 以八级为核心）
+              h(
+                'div',
+                {
+                  className: 'oi-card',
+                  style: {
+                    width: '100%',
+                    padding: '15px 16px',
+                    display: 'grid',
+                    gap: 14,
+                    borderColor: step1Cleared ? C.ok : C.accent,
+                  },
+                },
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                  h(
                     'div',
-                    { style: { width: '100%', display: 'grid', gap: 10 } },
+                    { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                    h(
+                      'span',
+                      {
+                        className: 'oi-pill',
+                        style: {
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          color: step1Cleared ? C.ok : C.accent,
+                          borderColor: step1Cleared ? C.ok : C.accent,
+                        },
+                      },
+                      step1Cleared ? 'Step 1 · ✓ 已清零' : 'Step 1 · 🔁 今日复盘热身',
+                    ),
+                    h('span', { style: { fontWeight: 800, fontSize: 14 } }, '先花 10 分钟清掉今天这两件事（以 12.26 八级为核心）'),
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn oi-btn-ghost',
+                      style: { fontSize: 12 },
+                      onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'objective', gesp8PackId: nextBlindPack.id }),
+                    },
+                    '去八级客观特训营 →',
+                  ),
+                ),
+
+                // 1A. 原位八级客观微卡热身（最多 3 题，直接首页点选项即点即判）
+                h(
+                  'div',
+                  { style: { display: 'grid', gap: 8 } },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                    h(
+                      'span',
+                      { style: { fontSize: 13, fontWeight: 700, color: C.text } },
+                      `① 原位客观微卡热身（已通关 ${blindCorrect}/${allBlindIds.length} 题 · 直接点选项）`,
+                    ),
                     h(
                       'div',
-                      { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '0 4px' } },
+                      { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
                       h(
                         'span',
-                        { style: { fontSize: 13.5, color: C.text, fontWeight: 700 } },
-                        `📋 优先完成李拜天老师本期作业 · ${hw.title}（已过 ${hw.solvedCount}/${hw.total} 题）`,
+                        {
+                          className: 'oi-pill',
+                          style: {
+                            fontSize: 11,
+                            color: blindDeckCleared ? C.ok : C.warn,
+                            borderColor: blindDeckCleared ? C.ok : C.warn,
+                          },
+                        },
+                        blindDeckCleared ? '✓ 本批微卡全对' : `本批剩 ${blindDeckLeft} 题`,
                       ),
+                      blindDeckCleared && hasMoreBlindPool
+                        ? h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'oi-btn',
+                              style: { fontSize: 11.5, padding: '3px 9px' },
+                              onClick: () => setState({ homeBlindPickedIds: [] }),
+                            },
+                            '换下一批 3 题 →',
+                          )
+                        : null,
+                    ),
+                  ),
+                  blindDeck.length === 0
+                    ? h(
+                        'div',
+                        {
+                          style: {
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            border: `1px solid ${C.ok}`,
+                            background: C.layer,
+                            fontSize: 12.5,
+                            color: C.ok,
+                            fontWeight: 700,
+                          },
+                        },
+                        `✓ ${allBlindIds.length}/${allBlindIds.length} 八级客观扫盲微卡已全部通关！可去「八级冲刺」刷新真题卷。`,
+                      )
+                    : h(
+                        'div',
+                        { style: { display: 'grid', gap: 8 } },
+                        ...blindDeck.map((q, idx) => {
+                          const picked = ansMap[q.id]
+                          const answered = picked !== undefined
+                          const isRight = picked === q.ans
+                          const packBadge = q.packTitle.replace(/^盲区\s*\S+\s*·\s*/, '')
+                          return h(
+                            'div',
+                            {
+                              key: `home-quiz-${q.id}`,
+                              style: {
+                                padding: '10px 12px',
+                                borderRadius: 10,
+                                border: `1px solid ${answered ? (isRight ? C.ok : C.warn) : C.border}`,
+                                background: C.layer,
+                                display: 'grid',
+                                gap: 8,
+                              },
+                            },
+                            h(
+                              'div',
+                              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                              h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent } }, packBadge),
+                              h('span', { style: { fontSize: 11, color: C.sub } }, `第 ${idx + 1}/${blindDeck.length} 张`),
+                            ),
+                            h('div', { style: { fontWeight: 700, fontSize: 13, lineHeight: 1.45 } }, q.q),
+                            h(
+                              'div',
+                              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                              ...q.options.map((opt, oIdx) => {
+                                const isChosen = picked === oIdx
+                                const showCorrect = answered && oIdx === q.ans
+                                return h(
+                                  'button',
+                                  {
+                                    key: oIdx,
+                                    type: 'button',
+                                    className: 'oi-btn',
+                                    style: showCorrect
+                                      ? { borderColor: C.ok, color: C.ok, fontWeight: 700, padding: '4px 10px', fontSize: 12.5 }
+                                      : isChosen
+                                        ? { borderColor: C.err, color: C.err, padding: '4px 10px', fontSize: 12.5 }
+                                        : { padding: '4px 10px', fontSize: 12.5 },
+                                    onClick: () => answerHomeBlindQuiz(q.id, oIdx, oIdx === q.ans),
+                                  },
+                                  opt,
+                                )
+                              }),
+                            ),
+                            answered
+                              ? h(
+                                  'div',
+                                  {
+                                    style: {
+                                      fontSize: 12,
+                                      lineHeight: 1.55,
+                                      padding: '7px 10px',
+                                      borderRadius: 8,
+                                      background: C.base,
+                                      color: isRight ? C.ok : C.text,
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      flexWrap: 'wrap',
+                                      gap: 8,
+                                    },
+                                  },
+                                  h('span', { style: { flex: 1, minWidth: 200 } }, `${isRight ? '✅ 稳准狠！' : '💡 踩坑排雷：'}${q.explain}`),
+                                  !isRight
+                                    ? h(
+                                        'button',
+                                        {
+                                          type: 'button',
+                                          className: 'oi-btn oi-btn-primary',
+                                          style: { fontSize: 11.5, padding: '4px 10px' },
+                                          disabled: !!st.busy,
+                                          onClick: () =>
+                                            launchQuizDrill(q.packTitle, q, picked, {
+                                              tab: 'coach',
+                                              closeChat: true,
+                                              label: '↩ 返回今日清单',
+                                            }),
+                                        },
+                                        '💬 没透？让教练拿小例子带我推 →',
+                                      )
+                                    : null,
+                                )
+                              : null,
+                          )
+                        }),
+                      ),
+                ),
+
+                // 1B. 今日最急 1 项核心回炉（其余待复盘与闭卷回炉闹钟收纳进折叠区）
+                h(
+                  'div',
+                  { style: { display: 'grid', gap: 8 } },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                    h(
+                      'span',
+                      { style: { fontSize: 13, fontWeight: 700, color: C.text } },
+                      '② 今日最急 1 项核心回炉（八级错题清零 ＞ 到期闭卷回炉 ＞ 30秒排暗雷）',
+                    ),
+                    h('span', { style: { fontSize: 11.5, color: C.sub } }, '每次只盯最急 1 件，其余折叠不抢镜'),
+                  ),
+                  topReviewItem
+                    ? renderReviewCard(topReviewItem, true)
+                    : h(
+                        'div',
+                        {
+                          style: {
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            border: `1px solid ${C.ok}`,
+                            background: C.layer,
+                            fontSize: 12.5,
+                            color: C.ok,
+                            fontWeight: 700,
+                          },
+                        },
+                        '✓ 今日核心回炉项已全部清零！可以直接推进下方新题了。',
+                      ),
+                  extraReviewItems.length > 0
+                    ? h(
+                        'div',
+                        { style: { display: 'grid', gap: 8 } },
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn oi-btn-ghost',
+                            style: { justifySelf: 'start', fontSize: 12, color: C.sub, padding: '2px 6px' },
+                            onClick: () => setState({ expandAllReviews: !st.expandAllReviews }),
+                          },
+                          st.expandAllReviews
+                            ? '收起全部待复盘与闭卷回炉闹钟 ▴'
+                            : `查看全部待复盘与闭卷回炉闹钟（还有 ${Math.max(0, reviewQueue.length - 1)} 项待办${passedRetestItems.length > 0 ? ` · ${passedRetestItems.length} 项已过` : ''}）▾`,
+                        ),
+                        st.expandAllReviews
+                          ? h(
+                              'div',
+                              { style: { display: 'grid', gap: 8 } },
+                              ...extraReviewItems.map((entry) => renderReviewCard(entry, false)),
+                            )
+                          : null,
+                      )
+                    : null,
+                ),
+              ),
+
+              // Step 2 · 今日八级推进（老师新作业 / 八级 80+ 推荐，保持自由可点不强锁）
+              h(
+                'div',
+                {
+                  className: 'oi-card',
+                  style: {
+                    width: '100%',
+                    padding: '15px 16px',
+                    display: 'grid',
+                    gap: 12,
+                    borderColor: C.border,
+                  },
+                },
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                  h(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                    h(
+                      'span',
+                      { className: 'oi-pill', style: { fontSize: 11.5, fontWeight: 800, color: C.accent, borderColor: C.accent } },
+                      'Step 2 · 🚀 今日八级推进',
+                    ),
+                    !step1Cleared
+                      ? h('span', { style: { fontSize: 12, color: C.sub } }, '建议先花 10 分钟清完上方 Step 1 复盘热身')
+                      : h('span', { style: { fontSize: 12, color: C.ok, fontWeight: 700 } }, '✓ 热身与回炉已清，专注拿下今天的新题吧！'),
+                  ),
+                  h(
+                    'div',
+                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-btn oi-btn-ghost',
+                        style: { fontSize: 12 },
+                        onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'board' }),
+                      },
+                      '🎯 八级冲刺总览 →',
+                    ),
+                    (data?.unsolvedRecent || []).length > 0
+                      ? h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn oi-btn-ghost',
+                            style: { fontSize: 12 },
+                            onClick: () => setState({ tab: 'problems' }),
+                          },
+                          `其他平台待补（${(data?.unsolvedRecent || []).length}）→`,
+                        )
+                      : null,
+                  ),
+                ),
+
+                hwPending.length > 0
+                  ? h(
+                      'div',
+                      { style: { width: '100%', display: 'grid', gap: 10 } },
                       h(
                         'div',
-                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                        { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                        h(
+                          'span',
+                          { style: { fontSize: 13.5, color: C.text, fontWeight: 700 } },
+                          `📋 优先完成李拜天老师本期作业 · ${hw.title}（已过 ${hw.solvedCount}/${hw.total} 题）`,
+                        ),
                         hw.url
                           ? h(
                               'button',
@@ -3951,373 +4638,121 @@ window.__ModuleLoader__.load({
                               '🔗 打开李拜天作业单',
                             )
                           : null,
-                        h(
-                          'button',
-                          {
-                            type: 'button',
-                            className: 'oi-btn oi-btn-ghost',
-                            style: { fontSize: 12 },
-                            onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'board' }),
-                          },
-                          '🎯 八级冲刺总览 →',
-                        ),
                       ),
-                    ),
-                    hwSolvedNames.length > 0
-                      ? h(
-                          'div',
-                          { style: { fontSize: 12, color: C.ok, padding: '0 4px', fontWeight: 600 } },
-                          `✓ 本期已攻克：${hwSolvedNames.join('、')}`,
-                        )
-                      : null,
-                    h(
-                      'div',
-                      { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(215px, 1fr))', gap: 10 } },
-                      ...hwPending.map((p) =>
-                        h(
-                          'button',
-                          {
-                            key: `hw-pend-${p.pid}`,
-                            type: 'button',
-                            className: 'oi-card',
-                            disabled: !!st.busy,
-                            onClick: () => launchHomeworkItem(p),
-                            style: {
-                              textAlign: 'left',
-                              cursor: 'pointer',
-                              padding: '13px 15px',
-                              display: 'grid',
-                              gap: 6,
-                              color: C.text,
-                              borderColor: C.accent,
-                            },
-                          },
-                          h(
-                            'div',
-                            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 } },
-                            h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent } }, p.archBadge || '📋 课堂作业'),
-                            h('span', { style: { fontSize: 11.5, color: C.sub } }, `#${p.pid}${p.luoguPid ? ` / ${p.luoguPid}` : ''}`),
-                          ),
-                          h('div', { style: { fontWeight: 700, fontSize: 13.5, lineHeight: 1.35 } }, p.displayTitle || p.title),
-                          h(
-                            'div',
-                            { style: { fontSize: 12, color: C.sub } },
-                            p.isObjective
-                              ? `${p.tag} · ${p.attempts > 0 ? `已交 ${p.attempts} 次（点此慢放清零错题）` : '🔗 点此去李拜天交首遍卷 →'}`
-                              : `${p.tag} · ${p.attempts > 0 ? `已试 ${p.attempts} 次（最高 ${p.bestScore ?? 0} 分）` : '点此手算破冰'}`,
-                          ),
-                        ),
-                      ),
-                    ),
-                    !examPassed
-                      ? h(
-                          'div',
-                          {
-                            style: {
-                              padding: '9px 12px',
-                              borderRadius: 10,
-                              border: `1px solid ${C.border}`,
-                              background: C.layer,
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              flexWrap: 'wrap',
-                              gap: 8,
-                              fontSize: 12.5,
-                              color: C.sub,
-                            },
-                          },
-                          h('span', null, `⚡ 45 分钟不累配方：先点 1 组 8 分钟客观题微卡热身（已通 ${blindDone}/${allBlindIds.length}），再做上面 1 道老师作业题就收工！`),
-                          h(
-                            'div',
-                            { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-                            h(
-                              'button',
-                              {
-                                type: 'button',
-                                className: 'oi-btn',
-                                style: { fontSize: 12, padding: '4px 10px' },
-                                onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'objective', gesp8PackId: nextBlindPack.id }),
-                              },
-                              '📝 8分钟客观题热身 →',
-                            ),
-                            (data?.unsolvedRecent || []).length > 0
-                              ? h(
-                                  'button',
-                                  {
-                                    type: 'button',
-                                    className: 'oi-btn oi-btn-ghost',
-                                    style: { fontSize: 12, padding: '4px 8px' },
-                                    onClick: () => setState({ tab: 'problems' }),
-                                  },
-                                  `其他平台待补（${(data?.unsolvedRecent || []).length}）→`,
-                                )
-                              : null,
-                          ),
-                        )
-                      : null,
-                  )
-                : !examPassed && recGespProbs.length > 0
-                  ? h(
-                      'div',
-                      { style: { width: '100%', display: 'grid', gap: 10 } },
-                      hw?.allDone
+                      hwSolvedNames.length > 0
                         ? h(
                             'div',
-                            { style: { fontSize: 12.5, color: C.ok, fontWeight: 700, padding: '0 4px' } },
-                            `🎉 李拜天老师本期作业（${hw.title}，${hw.total}/${hw.total} 题）已全部清零！`,
+                            { style: { fontSize: 12, color: C.ok, fontWeight: 600 } },
+                            `✓ 本期已攻克：${hwSolvedNames.join('、')}`,
                           )
                         : null,
                       h(
                         'div',
-                        { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' } },
-                        h('span', { style: { fontSize: 13.5, color: C.text, fontWeight: 700 } }, '🎯 12.26 八级 80+ 今日轻装推荐（⚡ A型套模板优先）'),
-                        h(
-                          'div',
-                          { style: { display: 'flex', gap: 6 } },
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'oi-btn oi-btn-ghost',
-                              style: { fontSize: 12 },
-                              onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'objective', gesp8PackId: nextBlindPack.id }),
-                            },
-                            `📝 客观微卡（${blindDone}/${allBlindIds.length}）→`,
-                          ),
-                          (data?.unsolvedRecent || []).length > 0
-                            ? h(
-                                'button',
-                                {
-                                  type: 'button',
-                                  className: 'oi-btn oi-btn-ghost',
-                                  style: { fontSize: 12 },
-                                  onClick: () => setState({ tab: 'problems' }),
-                                },
-                                `其他待补（${(data?.unsolvedRecent || []).length}）→`,
-                              )
-                            : null,
-                        ),
-                      ),
-                      h(
-                        'div',
                         { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(215px, 1fr))', gap: 10 } },
-                        ...recGespProbs.map((p) =>
+                        ...hwPending.map((p) =>
                           h(
                             'button',
                             {
-                              key: `rec-g8-${p.pid}`,
+                              key: `hw-pend-${p.pid}`,
                               type: 'button',
                               className: 'oi-card',
                               disabled: !!st.busy,
-                              onClick: () => startGesp8ProbSession(p, null),
-                              style: { textAlign: 'left', cursor: 'pointer', padding: '13px 15px', display: 'grid', gap: 6, color: C.text },
+                              onClick: () => launchHomeworkItem(p),
+                              style: {
+                                textAlign: 'left',
+                                cursor: 'pointer',
+                                padding: '12px 14px',
+                                display: 'grid',
+                                gap: 6,
+                                color: C.text,
+                                borderColor: C.accent,
+                              },
                             },
-                            h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent, justifySelf: 'start' } }, p.archBadge),
-                            h('div', { style: { fontWeight: 700, fontSize: 13.5 } }, `[${p.session}] ${p.title} #${p.pid}`),
-                            h('div', { style: { fontSize: 12, color: C.sub } }, `考点：${p.tag}`),
+                            h(
+                              'div',
+                              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 } },
+                              h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent } }, p.archBadge || '📋 课堂作业'),
+                              h('span', { style: { fontSize: 11.5, color: C.sub } }, `#${p.pid}${p.luoguPid ? ` / ${p.luoguPid}` : ''}`),
+                            ),
+                            h('div', { style: { fontWeight: 700, fontSize: 13.5, lineHeight: 1.35 } }, p.displayTitle || p.title),
+                            h(
+                              'div',
+                              { style: { fontSize: 12, color: C.sub } },
+                              p.isObjective
+                                ? `${p.tag} · ${p.attempts > 0 ? `已交 ${p.attempts} 次（点此慢放清零错题）` : '🔗 点此去李拜天交首遍卷 →'}`
+                                : `${p.tag} · ${p.attempts > 0 ? `已试 ${p.attempts} 次（最高 ${p.bestScore ?? 0} 分）` : '点此手算破冰'}`,
+                            ),
                           ),
                         ),
                       ),
                     )
-                  : quickProblems.length > 0
+                  : !examPassed && recGespProbs.length > 0
                     ? h(
                         'div',
                         { style: { width: '100%', display: 'grid', gap: 10 } },
+                        hw?.allDone
+                          ? h(
+                              'div',
+                              { style: { fontSize: 12.5, color: C.ok, fontWeight: 700 } },
+                              `🎉 李拜天老师本期作业（${hw.title}，${hw.total}/${hw.total} 题）已全部清零！`,
+                            )
+                          : null,
+                        h('span', { style: { fontSize: 13.5, color: C.text, fontWeight: 700 } }, '🎯 12.26 八级 80+ 今日轻装推荐（⚡ A型套模板优先）'),
                         h(
                           'div',
-                          { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' } },
-                          h('span', { style: { fontSize: 13, color: C.sub, fontWeight: 600 } }, '接着补近期卡住的题'),
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'oi-btn oi-btn-ghost',
-                              style: { fontSize: 12.5 },
-                              onClick: () => setState({ tab: 'problems' }),
-                            },
-                            `查看全部 ${(data?.unsolvedRecent || []).length} 道待补题 →`,
-                          ),
-                        ),
-                        h(
-                          'div',
-                          { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 } },
-                          ...quickProblems.map((p, idx) =>
+                          { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(215px, 1fr))', gap: 10 } },
+                          ...recGespProbs.map((p) =>
                             h(
                               'button',
                               {
-                                key: `quick-${p.platform}-${p.title}-${idx}`,
+                                key: `rec-g8-${p.pid}`,
                                 type: 'button',
                                 className: 'oi-card',
                                 disabled: !!st.busy,
-                                onClick: () => launchProblemAction(p, 'model'),
-                                style: {
-                                  textAlign: 'left',
-                                  cursor: 'pointer',
-                                  padding: '13px 15px',
-                                  display: 'grid',
-                                  gap: 5,
-                                  color: C.text,
-                                },
+                                onClick: () => startGesp8ProbSession(p, null),
+                                style: { textAlign: 'left', cursor: 'pointer', padding: '12px 14px', display: 'grid', gap: 6, color: C.text },
                               },
-                              h('div', { style: { fontWeight: 700, fontSize: 13.5, lineHeight: 1.35 } }, p.title),
-                              h('div', { style: { fontSize: 12, color: C.sub } }, `${p.platform} · ${p.trajectory}`),
+                              h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent, justifySelf: 'start' } }, p.archBadge),
+                              h('div', { style: { fontWeight: 700, fontSize: 13.5 } }, `[${p.session}] ${p.title} #${p.pid}`),
+                              h('div', { style: { fontSize: 12, color: C.sub } }, `考点：${p.tag}`),
                             ),
                           ),
                         ),
                       )
-                    : null,
-              (() => {
-                const rawRetest = Array.isArray(data?.retestAlarm?.items) ? data.retestAlarm.items : []
-                if (rawRetest.length === 0) return null
-                const mergedRetest = rawRetest
-                  .map((it) => {
-                    const ov = st.retestRecords?.[it.id]
-                    const stVal = ov?.status === 'passed' || ov?.status === 'retry' ? ov.status : 'pending'
-                    return { ...it, status: stVal }
-                  })
-                  .sort((a, b) => {
-                    const rank = (x) => (x.status === 'passed' ? 2 : x.dueNow ? 0 : 1)
-                    return rank(a) - rank(b)
-                  })
-                const pendingRetest = mergedRetest.filter((x) => x.status !== 'passed')
-                const passedRetestCnt = mergedRetest.length - pendingRetest.length
-                const visibleRetest = st.expandRetestAlarm || mergedRetest.length <= 2 ? mergedRetest : mergedRetest.slice(0, 2)
-                return h(
-                  'div',
-                  {
-                    className: 'oi-card',
-                    style: {
-                      width: '100%',
-                      padding: '13px 15px',
-                      display: 'grid',
-                      gap: 10,
-                      borderColor: pendingRetest.some((x) => x.dueNow) ? C.warn : C.border,
-                    },
-                  },
-                  h(
-                    'div',
-                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
-                    h(
-                      'div',
-                      { style: { fontWeight: 800, fontSize: 13.5, color: pendingRetest.length === 0 ? C.ok : C.text } },
-                      pendingRetest.length === 0
-                        ? `🎉 闭卷回炉闹钟已全清零（${passedRetestCnt}/${mergedRetest.length}）`
-                        : `⏰ 闭卷回炉闹钟 · 待检验 ${pendingRetest.length}/${mergedRetest.length} 题（防隔月遗忘与伪懂）`,
-                    ),
-                    h('span', { style: { fontSize: 12, color: C.sub } }, '规则：禁用思路剧透，必须独立画图+手推过关'),
-                  ),
-                  h(
-                    'div',
-                    { style: { display: 'grid', gap: 8 } },
-                    ...visibleRetest.map((it) => {
-                      const isPassed = it.status === 'passed'
-                      return h(
-                        'div',
-                        {
-                          key: `retest-${it.id}`,
-                          style: {
-                            padding: '10px 12px',
-                            borderRadius: 10,
-                            border: `1px solid ${isPassed ? C.ok : it.dueNow ? C.warn : C.border}`,
-                            background: C.layer,
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            flexWrap: 'wrap',
-                            gap: 8,
-                          },
-                        },
-                        h(
+                    : quickProblems.length > 0
+                      ? h(
                           'div',
-                          { style: { display: 'grid', gap: 3, minWidth: 210, flex: 1 } },
+                          { style: { width: '100%', display: 'grid', gap: 10 } },
+                          h('span', { style: { fontSize: 13, color: C.sub, fontWeight: 600 } }, '接着补近期卡住的题'),
                           h(
                             'div',
-                            { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-                            h(
-                              'span',
-                              {
-                                className: 'oi-pill',
-                                style: {
-                                  fontSize: 11,
-                                  color: isPassed ? C.ok : it.dueNow ? C.warn : C.accent,
-                                  borderColor: isPassed ? C.ok : it.dueNow ? C.warn : C.accent,
+                            { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 } },
+                            ...quickProblems.map((p, idx) =>
+                              h(
+                                'button',
+                                {
+                                  key: `quick-${p.platform}-${p.title}-${idx}`,
+                                  type: 'button',
+                                  className: 'oi-card',
+                                  disabled: !!st.busy,
+                                  onClick: () => launchProblemAction(p, 'model'),
+                                  style: {
+                                    textAlign: 'left',
+                                    cursor: 'pointer',
+                                    padding: '12px 14px',
+                                    display: 'grid',
+                                    gap: 5,
+                                    color: C.text,
+                                  },
                                 },
-                              },
-                              isPassed ? '✓ 闭卷已过' : it.dueNow ? '🔥 到期必查' : `📅 ${it.dueDate} 到期`,
+                                h('div', { style: { fontWeight: 700, fontSize: 13.5, lineHeight: 1.35 } }, p.title),
+                                h('div', { style: { fontSize: 12, color: C.sub } }, `${p.platform} · ${p.trajectory}`),
+                              ),
                             ),
-                            h('span', { style: { fontWeight: 700, fontSize: 13 } }, `${it.platform} #${it.pid} ${it.title}`),
                           ),
-                          h('div', { style: { fontSize: 12, color: C.sub } }, it.reason),
-                        ),
-                        h(
-                          'div',
-                          { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: isPassed ? 'oi-btn' : 'oi-btn oi-btn-primary',
-                              style: { padding: '4px 10px', fontSize: 12 },
-                              disabled: Boolean(st.busy),
-                              onClick: () =>
-                                void launchCoachSession({
-                                  presetId: 'oi-coach',
-                                  subMode: 'closed-book-retest',
-                                  title: `闭卷复测 · ${it.pid} ${it.title}`,
-                                  displayText: `申请闭卷回炉检验【${it.platform} #${it.pid} ${it.title}】（请严格考我，绝不给提示！）`,
-                                  previewQuery: it.pid,
-                                  autoOpenPreview: true,
-                                  prompt: `考官好，我来对【${it.platform} #${it.pid} ${it.title}】（检验重点：${it.reason}）做闭卷独立回炉检验！请开启最严【闭卷回炉考官】模式：绝不要给我任何算法、公式或选项提示，直接出第 1 关考我！`,
-                                }),
-                            },
-                            '🔒 闭卷口述考官',
-                          ),
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'oi-btn',
-                              style: { padding: '4px 10px', fontSize: 12 },
-                              onClick: () => openOjUrl(it.url, `${it.pid} ${it.title}`),
-                            },
-                            /客观/.test(it.title) ? '🔗 去 OJ 闭卷重交' : '🔗 去 OJ 空白重写',
-                          ),
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'oi-btn',
-                              style: {
-                                padding: '4px 10px',
-                                fontSize: 12,
-                                borderColor: isPassed ? C.sub : C.ok,
-                                color: isPassed ? C.sub : C.ok,
-                              },
-                              onClick: () => updateRetestRecord(it.id, isPassed ? 'pending' : 'passed'),
-                            },
-                            isPassed ? '↩ 重置' : '✓ 独立 AC 打卡',
-                          ),
-                        ),
-                      )
-                    }),
-                  ),
-                  mergedRetest.length > 2
-                    ? h(
-                        'button',
-                        {
-                          type: 'button',
-                          className: 'oi-btn oi-btn-ghost',
-                          style: { justifySelf: 'start', fontSize: 12, color: C.sub, padding: '2px 6px' },
-                          onClick: () => setState({ expandRetestAlarm: !st.expandRetestAlarm }),
-                        },
-                        st.expandRetestAlarm
-                          ? '收起部分回炉任务 ▴'
-                          : `展开全部回炉任务（共 ${mergedRetest.length} 题，还有 ${mergedRetest.length - 2} 题）▾`,
-                      )
-                    : null,
-                )
-              })(),
+                        )
+                      : null,
+              ),
             ),
           ),
         )
@@ -4357,6 +4792,7 @@ window.__ModuleLoader__.load({
                         style: { borderColor: C.accent, color: C.accent, fontWeight: 700, padding: '4px 10px', fontSize: 12.5 },
                         onClick: () => {
                           const nav = st.returnNav
+                          if (nav.closeChat) cancelAgyRequest(true)
                           setState({
                             tab: nav.tab || 'gesp8',
                             ...(nav.gesp8SubTab ? { gesp8SubTab: nav.gesp8SubTab } : {}),
@@ -5877,61 +6313,6 @@ window.__ModuleLoader__.load({
 
       const launchGesp8Prob = (p) => {
         startGesp8ProbSession(p, { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' })
-      }
-
-      const launchObjReview = (paper) => {
-        const nextHint = buildObjReviewPromptHint(paper, st.gesp8ObjCleared?.[paper.pid] || {})
-        return launchCoachSession({
-          presetId: 'oi-coach',
-          subMode: 'gesp8-obj-review',
-          title: `八级客观复盘 · ${paper.session}`,
-          displayText: `慢放复盘【${paper.title}】的错题（当前最高折算 ${paper.scaledBest ?? '--'}/50 分）`,
-          previewQuery: paper.pid,
-          autoOpenPreview: true,
-          returnNav: { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' },
-          prompt: `教练，我刚在信奥李拜天交了【${paper.title}】（题号 ${paper.pid}，折算得分 ${paper.scaledBest ?? '?'}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！${nextHint}`,
-        })
-      }
-
-      const launchQuizDrill = (groupTitle, q, pickedIdx, navBack) => {
-        const hasPicked = pickedIdx !== undefined && q.options[pickedIdx]
-        const pickedStr = hasPicked ? q.options[pickedIdx] : ''
-        const rightStr = q.options[q.ans] || ''
-        void launchCoachSession({
-          presetId: 'oi-coach',
-          subMode: 'gesp8-quiz-drill',
-          title: `八级闯关 · ${q.id}`,
-          displayText: hasPicked
-            ? `这道闯关题我选了「${pickedStr}」，请拿极小例子带我推清楚【${q.q.slice(0, 32)}…】`
-            : `这道八级闯关题我有点卡壳，请别直接报答案，拿小例子带我推【${q.q.slice(0, 32)}…】`,
-          previewQuery: '',
-          skipProblemContext: true,
-          inlinePreview: buildGesp8QuizPreview(groupTitle, q, pickedStr),
-          autoOpenPreview: true,
-          returnNav: navBack,
-          prompt: [
-            `教练，我在做八级冲刺【${groupTitle}】的这道题：`,
-            `- 题目：${q.q}`,
-            `- 选项：${q.options.join(' ｜ ')}`,
-            hasPicked
-              ? `- 我刚才选了：「${pickedStr}」（系统提示正确选项是「${rightStr}」），但我还没彻底想通底层是怎么算的。`
-              : `- 我还没选，不想乱蒙，想先把算理搞懂。`,
-            `请别照念解析结论！先拿 1 个 N = 3~4 的极小具体例子（或 3 行数字小表）带我数一遍，再用 \`[ ? ]\` 挖掉公式里的关键数字让我自己填出来！`,
-          ].join('\n'),
-        })
-      }
-
-      const launchAcCodeAudit = (p) => {
-        const label = `${p.pid} [GESP${p.session} 八级] ${p.title}`
-        void launchCoachSession({
-          presetId: 'oi-coach',
-          subMode: 'gesp8-code-audit',
-          title: `暗雷排毒 · ${p.pid} ${p.title}`,
-          displayText: `我刚花 ${p.attempts} 次提交 AC 了【${label}】，请帮我 30 秒扫描代码里的潜在考场暗雷并存秘籍卡`,
-          previewQuery: p.pid,
-          returnNav: { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' },
-          prompt: `教练，我刚在信奥李拜天经过 ${p.attempts} 次提交 AC 了八级真题【${label}】！请读取我刚交的 .cpp 源码，开启【刚 AC 真题 30 秒考场暗雷排毒】：先帮我看看代码里有没有侥幸逃过但正式考场容易挂的隐患（比如 double sqrt 浮点精度比较、long long 溢出、边界特判），用 1 个小问题考考我，排完雷带我存一张 3 行通关秘籍卡！`,
-        })
       }
 
       const needsPostMortem = Array.isArray(g.needsPostMortem) ? g.needsPostMortem : []
