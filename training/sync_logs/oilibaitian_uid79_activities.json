@@ -53,11 +53,19 @@
       {
         "pid": "1611",
         "title": "[CQOI2005] 新年好",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "最短路",
+          "枚举"
+        ],
+        "submissions": 4,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "RE",
+          "RE",
+          "RE",
+          "AC"
+        ]
       }
     ]
   },
