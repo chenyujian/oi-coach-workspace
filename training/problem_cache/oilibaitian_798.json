@@ -9,10 +9,10 @@
   ],
   "is_objective": false,
   "statement": "\n\n## 题目描述\n\nC 城可以视为由 $n$ 个结点与 $m$ 条边组成的无向图。 这些结点依次以 $1, 2, \\ldots, n$ 标号，边依次以 $1 \\leq i \\leq m$ 连接边号为 $u_i$ 与 $v_i$ 的结点，长度为 $l_i$ 米。\n\n小 A 的学校坐落在 C 城的编号为 $s$ 的结点。小 A 的同学们共有 $q$ 位，他们想在保证不迟到的前提下，每天尽可能晚地出门上学。但同学们并不会计算从家需要多久才能到学校，于是找到了聪明的小 A。第 $i$ 位同学 ($1 \\leq i \\leq q$) 告诉小 A，他的家位置于编号为 $h_i$ 的结点，并且他每秒钟能行走 1 米。请你帮小 A 计算，每位同学从家出发需要多少秒才能到达学校呢？\n\n## 输入格式\n\n第一行，四个正整数 $n, m, s, q$，分别表示 C 城的结点数与边数，学校所在的结点编号，以及小 A 同学们的数量。\n\n接下来 $m$ 行，每行三个正整数 $u_i, v_i, l_i$，表示 C 城中的一条无向边。\n\n接下来 $q$ 行，每行一个正整数 $h_i$，表示一位同学的情况。本站输入保证每位被询问的同学都能从家到达学校。\n\n## 输出格式\n\n共 $q$ 行，对于每位同学，输出一个整数，表示从家出发到学校的最短时间。\n\n## 输入输出样例 #1\n\n### 输入 #1\n\n```\n5 5 3 3\n1 2 3\n2 3 2\n3 4 1\n4 5 3\n1 4 2\n5\n1\n4\n```\n\n### 输出 #1\n\n```\n4\n3\n1\n```\n\n## 说明/提示\n\n**本题采用捆绑测试。**\n\n对于 $20\\%$ 的测试点，保证 $q = 1$。\n\n对于另外 $20\\%$ 的测试点，保证 $1 \\leq n \\leq 500$，$1 \\leq m \\leq 500$。\n\n对于所有测试点，保证 $1 \\leq n \\leq 2 \\times 10^5$，$1 \\leq m \\leq 2 \\times 10^5$，$1 \\leq q \\leq 2 \\times 10^5$，$1 \\leq u_i, v_i, s, h_i \\leq n$，$1 \\leq l_i \\leq 10^6$。",
-  "attempts": 0,
-  "best_score": 0,
-  "trajectory": "",
-  "latest_verdict": "",
-  "latest_score": null,
-  "latest_code": ""
+  "attempts": 1,
+  "best_score": 100,
+  "trajectory": "AC",
+  "latest_verdict": "AC",
+  "latest_score": 100,
+  "latest_code": "#include<bits/stdc++.h>\r\n#define int long long\r\nusing namespace std;\r\nstruct node{\r\n\tint x,y;\r\n\tbool operator<(const node &a)const{\r\n\t\treturn a.y<y;\r\n\t}\r\n};\r\nvector<node>v[222222];\r\nint o[222222],d[222222];\r\nsigned main(){\r\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\r\n\tint n,m,s,k;\r\n\tcin>>n>>m>>s>>k;\r\n\tmemset(d,0x3f,sizeof(d));\r\n\tfor(int i=1;i<=m;i++){\r\n\t\tint x,y,z;\r\n\t\tcin>>x>>y>>z;\r\n\t\tv[x].push_back({y,z});\r\n\t\tv[y].push_back({x,z});\r\n\t}\r\n\tpriority_queue<node>q;\r\n\tq.push({s,0});\r\n\td[s]=0;\r\n\twhile(!q.empty()){\r\n\t\tint x=q.top().x,y=q.top().y;\r\n\t\tq.pop();\r\n\t\tif(o[x]==1){\r\n\t\t\tcontinue;\r\n\t\t}\r\n\t\to[x]=1;\r\n\t\tfor(int i=0;i<v[x].size();i++){\r\n\t\t\tint a=v[x][i].x,b=v[x][i].y;\r\n\t\t\tif(d[a]>d[x]+b){\r\n\t\t\t\tq.push({a,d[x]+b});\r\n\t\t\t\td[a]=d[x]+b;\r\n\t\t\t}\r\n\t\t}\r\n\t}\r\n\twhile(k--){\r\n\t\tint x;\r\n\t\tcin>>x;\r\n\t\tcout<<d[x]<<endl;\r\n\t}\r\n\treturn 0;\r\n}\r\n"
 }
