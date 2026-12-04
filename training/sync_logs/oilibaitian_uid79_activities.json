@@ -239,84 +239,47 @@
       {
         "pid": "3111",
         "title": "杨辉三角与组合数查询",
-        "tags": [
-          "组合数学",
-          "递推",
-          "GESP八级"
-        ],
-        "submissions": 1,
+        "tags": [],
+        "submissions": 0,
         "bestScore": 100,
         "bestStatus": "AC",
-        "verdicts": [
-          "AC"
-        ]
+        "verdicts": []
       },
       {
         "pid": "838",
         "title": "[NOIP 2011 提高组] 计算系数",
-        "tags": [
-          "组合数学",
-          "快速幂",
-          "NOIP提高组"
-        ],
-        "submissions": 7,
+        "tags": [],
+        "submissions": 0,
         "bestScore": 100,
         "bestStatus": "AC",
-        "verdicts": [
-          "WA",
-          "WA",
-          "WA",
-          "WA",
-          "WA",
-          "WA",
-          "AC"
-        ]
+        "verdicts": []
       },
       {
         "pid": "788",
         "title": "[GESP202312 八级] 奖品分配",
-        "tags": [
-          "组合数学",
-          "GESP八级"
-        ],
-        "submissions": 2,
+        "tags": [],
+        "submissions": 0,
         "bestScore": 100,
         "bestStatus": "AC",
-        "verdicts": [
-          "WA",
-          "AC"
-        ]
+        "verdicts": []
       },
       {
         "pid": "1505",
         "title": "[GESP202512 八级] 宝石项链",
-        "tags": [
-          "贪心",
-          "双指针",
-          "GESP八级"
-        ],
-        "submissions": 1,
+        "tags": [],
+        "submissions": 0,
         "bestScore": 65,
         "bestStatus": "TLE",
-        "verdicts": [
-          "TLE"
-        ]
+        "verdicts": []
       },
       {
         "pid": "800",
         "title": "[GESP202506 八级] 树上旅行",
-        "tags": [
-          "模拟",
-          "图的存储与遍历",
-          "GESP八级"
-        ],
-        "submissions": 2,
+        "tags": [],
+        "submissions": 0,
         "bestScore": 100,
         "bestStatus": "AC",
-        "verdicts": [
-          "WA",
-          "AC"
-        ]
+        "verdicts": []
       }
     ]
   },
