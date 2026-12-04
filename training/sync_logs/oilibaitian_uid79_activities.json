@@ -21,11 +21,16 @@
       {
         "pid": "1861",
         "title": "[USACO2.4] 回家 Bessie Come Home",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "最短路",
+          "USACO"
+        ],
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "798",
@@ -239,47 +244,84 @@
       {
         "pid": "3111",
         "title": "杨辉三角与组合数查询",
-        "tags": [],
-        "submissions": 0,
+        "tags": [
+          "组合数学",
+          "递推",
+          "GESP八级"
+        ],
+        "submissions": 1,
         "bestScore": 100,
         "bestStatus": "AC",
-        "verdicts": []
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "838",
         "title": "[NOIP 2011 提高组] 计算系数",
-        "tags": [],
-        "submissions": 0,
+        "tags": [
+          "组合数学",
+          "快速幂",
+          "NOIP提高组"
+        ],
+        "submissions": 7,
         "bestScore": 100,
         "bestStatus": "AC",
-        "verdicts": []
+        "verdicts": [
+          "WA",
+          "WA",
+          "WA",
+          "WA",
+          "WA",
+          "WA",
+          "AC"
+        ]
       },
       {
         "pid": "788",
         "title": "[GESP202312 八级] 奖品分配",
-        "tags": [],
-        "submissions": 0,
+        "tags": [
+          "组合数学",
+          "GESP八级"
+        ],
+        "submissions": 2,
         "bestScore": 100,
         "bestStatus": "AC",
-        "verdicts": []
+        "verdicts": [
+          "WA",
+          "AC"
+        ]
       },
       {
         "pid": "1505",
         "title": "[GESP202512 八级] 宝石项链",
-        "tags": [],
-        "submissions": 0,
+        "tags": [
+          "贪心",
+          "双指针",
+          "GESP八级"
+        ],
+        "submissions": 1,
         "bestScore": 65,
         "bestStatus": "TLE",
-        "verdicts": []
+        "verdicts": [
+          "TLE"
+        ]
       },
       {
         "pid": "800",
         "title": "[GESP202506 八级] 树上旅行",
-        "tags": [],
-        "submissions": 0,
+        "tags": [
+          "模拟",
+          "图的存储与遍历",
+          "GESP八级"
+        ],
+        "submissions": 2,
         "bestScore": 100,
         "bestStatus": "AC",
-        "verdicts": []
+        "verdicts": [
+          "WA",
+          "AC"
+        ]
       }
     ]
   },

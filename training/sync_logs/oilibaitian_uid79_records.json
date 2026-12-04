@@ -14719,5 +14719,21 @@
     "rejudged": false,
     "contest": "6b0fec3a3a38b395692f6bbb",
     "files": {}
+  },
+  {
+    "_id": "6b12c4f43a38b395692fb263",
+    "status": 1,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 1861,
+    "domainId": "system",
+    "score": 100,
+    "time": 16.785999,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-04T13:49:43.159Z",
+    "rejudged": false,
+    "contest": "6b0fec3a3a38b395692f6bbb",
+    "files": {}
   }
 ]
