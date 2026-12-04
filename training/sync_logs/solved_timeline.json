@@ -16,6 +16,23 @@
     "failsBeforeAc": []
   },
   {
+    "timestamp": "2026-12-04T21:27:31.690000+08:00",
+    "date": "2026-12-04",
+    "time": "21:27",
+    "month": "2026-12",
+    "platform": "好吧(cpptrain)",
+    "pid": "5134",
+    "title": "罗杰斯现象",
+    "source": "【A】第二课",
+    "tags": [],
+    "attempts": 4,
+    "failsBeforeAc": [
+      "WA",
+      "CE",
+      "WA"
+    ]
+  },
+  {
     "timestamp": "2026-12-03T22:32:13.222000+08:00",
     "date": "2026-12-03",
     "time": "22:32",
@@ -259,23 +276,6 @@
     "tags": [],
     "attempts": 1,
     "failsBeforeAc": []
-  },
-  {
-    "timestamp": "2026-11-28T15:01:12.597000+08:00",
-    "date": "2026-11-28",
-    "time": "15:01",
-    "month": "2026-11",
-    "platform": "好吧(cpptrain)",
-    "pid": "5134",
-    "title": "罗杰斯现象",
-    "source": "【A】第二课",
-    "tags": [],
-    "attempts": 4,
-    "failsBeforeAc": [
-      "WA",
-      "CE",
-      "WA"
-    ]
   },
   {
     "timestamp": "2026-11-28T13:34:27.229000+08:00",
