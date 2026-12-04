@@ -3320,6 +3320,7 @@ export function apply(ctx, config) {
           const numStart = m.index + m[1].length
           const numEnd = numStart + m[2].length
           const beforeRaw = text.slice(Math.max(0, numStart - 24), numStart)
+          if (/\/(?:p|problem)\/$/i.test(beforeRaw)) return true
           const beforeTrim = beforeRaw.trimEnd()
           const prevChar = beforeTrim.slice(-1)
           // 排除 N=800、N ≤ 1800、2^10、0.798、a[1800]、[1, 1800] 等代码下标或数据范围常数误匹配纯数字题号

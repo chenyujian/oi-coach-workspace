@@ -195,12 +195,25 @@ class HydroClient:
         }
         if self.cookie:
             headers["Cookie"] = self.cookie
-        req = urllib.request.Request(url, headers=headers)
-        with self.opener.open(req, timeout=30) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        if self.delay > 0:
-            time.sleep(self.delay)
-        return data
+        last_err: Exception | None = None
+        for attempt in range(3):
+            req = urllib.request.Request(url, headers=headers)
+            try:
+                with self.opener.open(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                if self.delay > 0:
+                    time.sleep(self.delay)
+                return data
+            except urllib.error.HTTPError as e:
+                last_err = e
+                if e.code != 429 and e.code < 500:
+                    raise
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                last_err = e
+            if attempt < 2:
+                time.sleep(0.4 * (attempt + 1))
+        assert last_err is not None
+        raise last_err
 
 
 def create_authenticated_client(cookie: str | None = None, chrome_profile: str = "Default", delay: float = 0.12) -> HydroClient:
@@ -598,12 +611,18 @@ def main() -> int:
             }
 
         # Fetch all records belonging to this activity for uid
+        rec_fetch_ok = True
         try:
             act_rdocs, rec_pdict = fetch_all_records_for_query(
                 client, f"/record?tid={tid}&uidOrName={args.uid}"
             )
         except Exception:
+            rec_fetch_ok = False
             act_rdocs, rec_pdict = [], {}
+
+        if not rec_fetch_ok and tid in existing_acts_by_tid:
+            enriched_acts.append(existing_acts_by_tid[tid])
+            continue
 
         for pid, pinfo in rec_pdict.items():
             pdict_all.setdefault(str(pid), {}).update(

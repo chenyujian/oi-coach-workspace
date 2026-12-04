@@ -395,6 +395,7 @@ await test('GET /api/problem-preview matches by ID, Chinese keyword, and handles
     'int a[1800];',
     '给定 n ∈ [1, 1800]',
     '误差 0.798',
+    '100/798',
     '最大 800',
     '求无向图的最小生成树',
     '每个区间求和',
@@ -409,6 +410,14 @@ await test('GET /api/problem-preview matches by ID, Chinese keyword, and handles
   await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', `/dsh-oi-coach/api/problem-preview?q=${encodeURIComponent('猫和老鼠')}`), r10)
   assert.equal(j10().found, true)
   assert.equal(j10().problem.pid, '1504')
+
+  const { res: rUrl2321, json: jUrl2321 } = makeRes()
+  await routes.get('/dsh-oi-coach/api/problem-preview')(
+    makeReq('GET', `/dsh-oi-coach/api/problem-preview?q=${encodeURIComponent('https://oilibaitian.cn/p/2321?tid=6b0fec3a3a38b395692f6bbb这题怎么用逆元做')}`),
+    rUrl2321,
+  )
+  assert.equal(jUrl2321().found, true, 'OJ problem URL with ?tid= must resolve cleanly to cached problem!')
+  assert.equal(jUrl2321().problem.pid, '2321')
 
   // Submitted 2718 unlocks preview with wrongQuestions/wrongChoices (never leaking right answers), while unsubmitted 2269 stays locked
   const { res: r2718, json: j2718 } = makeRes()
