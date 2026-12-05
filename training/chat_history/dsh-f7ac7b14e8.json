@@ -1,0 +1,27 @@
+{
+  "id": "dsh-f7ac7b14e8",
+  "title": "[c++学习] 铁路分段票价最小化",
+  "mode": "coach",
+  "source": "dsh-native",
+  "workspaceLabel": "c++学习",
+  "subMode": "",
+  "model": "dsh-native",
+  "conversationId": null,
+  "previewQuery": "",
+  "skipProblemContext": false,
+  "createdAt": "2026-12-05T07:52:03.288Z",
+  "updatedAt": "2026-12-05T07:53:27.044Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "一条直线铁路上有 \r\nN\r\nN 个车站，按位置递增编号为 \r\n1\r\n1 至 \r\nN\r\nN。一次乘车的票价只取决于起终站距离 \r\nX\r\nX：\r\n\r\n距离\t票价\r\n0\r\n<\r\nX\r\n≤\r\nL\r\n1\r\n0<X≤L \r\n1\r\n​\r\n \t\r\nC\r\n1\r\nC \r\n1\r\n​\r\n \r\nL\r\n1\r\n<\r\nX\r\n≤\r\nL\r\n2\r\nL \r\n1\r\n​\r\n <X≤L \r\n2\r\n​\r\n \t\r\nC\r\n2\r\nC \r\n2\r\n​\r\n \r\nL\r\n2\r\n<\r\nX\r\n≤\r\nL\r\n3\r\nL \r\n2\r\n​\r\n <X≤L \r\n3\r\n​\r\n \t\r\nC\r\n3\r\nC \r\n3\r\n​\r\n \r\n距离超过 \r\nL\r\n3\r\nL \r\n3\r\n​\r\n  时不能使用一张车票。可以在车站换乘并重新买票，每张票的起点和终点都必须是车站。求两个指定车站间的最小总票价。\r\n\r\n输入格式\r\n从标准输入读入。\r\n\r\n第一行依次是 \r\nL\r\n1\r\n,\r\nL\r\n2\r\n,\r\nL\r\n3\r\n,\r\nC\r\n1\r\n,\r\nC\r\n2\r\n,\r\nC\r\n3\r\nL \r\n1\r\n​\r\n ,L \r\n2\r\n​\r\n ,L \r\n3\r\n​\r\n ,C \r\n1\r\n​\r\n ,C \r\n2\r\n​\r\n ,C \r\n3\r\n​\r\n ，满足\r\n1\r\n≤\r\nL\r\n1\r\n<\r\nL\r\n2\r\n<\r\nL\r\n3\r\n≤\r\n10\r\n9\r\n1≤L \r\n1\r\n​\r\n <L \r\n2\r\n​\r\n <L \r\n3\r\n​\r\n ≤10 \r\n9\r\n ，\r\n1\r\n≤\r\nC\r\n1\r\n<\r\nC\r\n2\r\n<\r\nC\r\n3\r\n≤\r\n10\r\n9\r\n1≤C \r\n1\r\n​\r\n <C \r\n2\r\n​\r\n <C \r\n3\r\n​\r\n ≤10 \r\n9\r\n 。\r\n\r\n第二行是 \r\nN\r\nN（\r\n2\r\n≤\r\nN\r\n≤\r\n10000\r\n2≤N≤10000）。第三行是两个不同的车站编号，顺序任意。\r\n\r\n接下来 \r\nN\r\n−\r\n1\r\nN−1 行依次给出车站 \r\n2\r\n2 至 \r\nN\r\nN 到车站 \r\n1\r\n1 的距离。车站 \r\n1\r\n1 的位置为 \r\n0\r\n0，不在输入中另行给出。距离均为严格递增的正整数，最大不超过 \r\n10\r\n9\r\n10 \r\n9\r\n 。\r\n\r\n相邻车站距离不超过 \r\nL\r\n3\r\nL \r\n3\r\n​\r\n 。保证指定两站间的最小费用不超过 \r\n10\r\n9\r\n10 \r\n9\r\n 。\r\n\r\n输出格式\r\n向标准输出打印最小总票价。",
+      "ts": "2026-12-05T07:52:04.816Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 思路\n\n由于票价随距离单调不降，因此最优路线不会走回头路。若在某个站折返，则折返前后两段中必有一段包含另一段，直接走较短的一段不会更贵。\n\n所以将两个车站按编号调整为 \\(A<B\\) 后，只需考虑从 \\(A\\) 单调向右走到 \\(B\\)。\n\n定义：\n\n\\[\ndp[j]=\\text{从 }A\\text{到 }j\\text{ 的最小总票价}\n\\]\n\n枚举上一张票的起点 \\(i<j\\)，满足 \\(p_j-p_i\\le L_3\\)：\n\n\\[\ndp[j]=\\min_i\\left(dp[i]+\\text{fare}(p_j-p_i)\\right)\n\\]\n\n按距离分成三个连续区间：\n\n| 距离 | 前驱位置范围 | 票价 |\n|---|---|---|\n| \\(0<d\\le L_1\\) | \\([p_j-L_1,\\ p_j)\\) | \\(C_1\\) |\n| \\(L_1<d\\le L_2\\) | \\([p_j-L_2,\\ p_j-L_1)\\) | \\(C_2\\) |\n| \\(L_2<d\\le L_3\\) | \\([p_j-L_3,\\ p_j-L_2)\\) | \\(C_3\\) |\n\n位置数组有序，因此每个区间对应一段连续下标，用 `lower_bound` 求出端点，再用线段树查询区间内 `dp` 的最小值。\n\n时间复杂度 \\(O(N\\log N)\\)，空间复杂度 \\(O(N)\\)。\n\n## 代码\n\n```cpp\n#include <bits/stdc++.h>\nusing namespace std;\n\nusing ll = long long;\nconst ll INF = (1LL << 62);\n\nstruct SegTree {\n    int size;\n    vector<ll> tree;\n\n    explicit SegTree(int n = 0) {\n        if (n > 0) init(n);\n    }\n\n    void init(int n) {\n        size = 1;\n        while (size < n) size <<= 1;\n        tree.assign(size << 1, INF);\n    }\n\n    void setValue(int pos, ll value) {\n        pos += size;\n        tree[pos] = value;\n        for (pos >>= 1; pos > 0; pos >>= 1) {\n            tree[pos] = min(tree[pos << 1], tree[pos << 1 | 1]);\n        }\n    }\n\n    // 查询 [left, right)\n    ll query(int left, int right) const {\n        ll result = INF;\n        left += size;\n        right += size;\n\n        while (left < right) {\n            if (left & 1) result = min(result, tree[left++]);\n            if (right & 1) result = min(result, tree[--right]);\n            left >>= 1;\n            right >>= 1;\n        }\n        return result;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    ll L1, L2, L3, C1, C2, C3;\n    if (!(cin >> L1 >> L2 >> L3 >> C1 >> C2 >> C3)) return 0;\n\n    int N;\n    cin >> N;\n\n    int A, B;\n    cin >> A >> B;\n    if (A > B) swap(A, B);\n    --A;\n    --B;\n\n    vector<ll> pos(N);\n    pos[0] = 0;\n    for (int i = 1; i < N; ++i) {\n        cin >> pos[i];\n    }\n\n    SegTree seg(N);\n    seg.setValue(A, 0);\n\n    for (int j = A + 1; j <= B; ++j) {\n        const ll pj = pos[j];\n\n        // 0 < d <= L1\n        int left1 = lower_bound(pos.begin(), pos.end(), pj - L1) - pos.begin();\n        int right1 = j;\n\n        // L1 < d <= L2\n        int left2 = lower_bound(pos.begin(), pos.end(), pj - L2) - pos.begin();\n        int right2 = lower_bound(pos.begin(), pos.end(), pj - L1) - pos.begin();\n\n        // L2 < d <= L3\n        int left3 = lower_bound(pos.begin(), pos.end(), pj - L3) - pos.begin();\n        int right3 = lower_bound(pos.begin(), pos.end(), pj - L2) - pos.begin();\n\n        ll best = INF;\n\n        ll q1 = seg.query(left1, right1);\n        if (q1 < INF) best = min(best, q1 + C1);\n\n        ll q2 = seg.query(left2, right2);\n        if (q2 < INF) best = min(best, q2 + C2);\n\n        ll q3 = seg.query(left3, right3);\n        if (q3 < INF) best = min(best, q3 + C3);\n\n        seg.setValue(j, best);\n    }\n\n    cout << seg.query(B, B + 1) << '\\n';\n    return 0;\n}\n```\n\n完整源码：[railway_trip.cpp](railway_trip.cpp)\n\n该做法已用随机小数据与暴力最短路对拍验证。",
+      "model": "dsh-native",
+      "ts": "2026-12-05T07:53:27.044Z"
+    }
+  ]
+}

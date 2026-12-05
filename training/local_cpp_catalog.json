@@ -1,16 +1,25 @@
 {
-  "updatedAt": "2026-12-01T14:06:55.527Z",
+  "updatedAt": "2026-12-05T07:53:44.697Z",
   "folders": [
     {
       "label": "c++学习",
       "autoDetected": true,
-      "totalFiles": 2,
-      "cppCount": 0,
+      "totalFiles": 3,
+      "cppCount": 1,
       "docCount": 2
     }
   ],
-  "totalIndexed": 2,
+  "totalIndexed": 3,
   "recentFiles": [
+    {
+      "folderLabel": "c++学习",
+      "relPath": "railway_trip.cpp",
+      "name": "railway_trip.cpp",
+      "ext": ".cpp",
+      "sizeBytes": 2442,
+      "updatedAt": "2026-12-05T07:52:59.608Z",
+      "snippet": "#include <bits/stdc++.h>\nusing namespace std;\n\nusing ll = long long;\nconst ll INF = (1LL << 62);\n\nstruct SegTree {\n    int size;\n    vector<ll> tree;\n\n    explicit SegTree(int n = 0) {\n        if (n > 0) init(n);\n    }\n\n    void init(int n) {\n        size = 1;\n        while (size < n) size <<= 1;\n        tree.assign(size << 1, INF);\n    }\n\n    void setValue(int pos, ll value) {\n        pos += size;\n        tree[pos] = value;\n        for (pos >>= 1; pos > 0; pos >>= 1) {\n            tree[pos] = min(tree[pos << 1], tree[pos << 1 | 1]);\n        }\n    }\n\n    // Minimum on [left, right)\n    ll query(int left, int right) const {\n        ll result = INF;\n        left += size;\n        right += size;\n\n        while (left < right) {\n            if (left & 1) result = min(result, tree[left++]);\n            if (right & 1) result = min(result, tree[--right]);\n            left >>= 1;\n            right >>= 1;\n        }\n        return result;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    ll L1, L2, L3, C1, C2, C3;\n    if (!(cin >> L1 >> L2 >> L3 >> C1 >> C2 >> C3)) return 0;\n\n    int N;\n    cin >> N;\n\n    int A, B;\n    cin >> A >> B;\n    if (A > B) swap(A, B);\n    --A;\n    --B;\n\n    vector<ll> pos(N);\n    pos[0] = 0;\n    for (int i = 1; i < N; ++i) {\n        cin >> pos[i];\n    }\n\n    SegTree seg(N);\n    seg.setValue(A, 0);\n\n    for (int j = A + 1; j <= B; ++j) {\n        const ll pj = pos[j];\n\n        // 0 < d <= L1 : pj - L1 <= pos[i] < pj\n        int left1 = int(lower_bound(pos.begin(), pos.end(), pj - L1) - pos.begin());\n        int right1 = j;\n\n        // L1 < d <= L2 : pj - L2 <= pos[i] < pj - L1\n        int left2 = int(lower_bound(pos.begin(), pos.end(), pj - L2) - pos.begin());\n        int right2 = int(lower_bound(pos.begin(), pos.end(), pj - L1) - pos.begin());\n\n        // L2 < d <= L3 : pj - L3 <= pos[i] < pj - L2\n        int left3 = int(lower_bound(pos.begin(), pos.end(), pj - L3) - pos.begin());\n        int right3 = int(lower_bound(pos.begin(), pos.end(), pj - L2) - pos.begin());\n\n        ll best = INF;\n\n        ll q1 = seg.query(left1, right1);\n        if (q1 < INF) best = min(best, q1 + C1);\n\n        ll q2 = seg.query(left2, right2);\n        if (q2 < INF) best = min(best, q2 + C2);\n\n        ll q3 = seg.query(left3, right3);\n        if (q3 < INF) best = min(best, q3 + C3);\n\n        seg.setValue(j, best);\n    }\n\n    cout << seg"
+    },
     {
       "folderLabel": "c++学习",
       "relPath": "verify_out.txt",
