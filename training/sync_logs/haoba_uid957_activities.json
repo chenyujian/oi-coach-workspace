@@ -1204,8 +1204,8 @@
     "beginAt": "2026-09-12T05:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-09-12T14:11:30.475Z",
-    "progress": 29,
-    "dateSort": "2026-12-04T13:27:31.690Z",
+    "progress": 30,
+    "dateSort": "2026-12-05T05:04:43.298Z",
     "problems": [
       {
         "pid": "4995",
@@ -1498,15 +1498,6 @@
         "verdicts": []
       },
       {
-        "pid": "5247",
-        "title": "铁路车票（Railway Tickets）",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
-      },
-      {
         "pid": "4348",
         "title": "全排列问题",
         "tags": [],
@@ -1628,6 +1619,26 @@
         "verdicts": [
           "WA",
           "WA",
+          "AC"
+        ]
+      },
+      {
+        "pid": "5247",
+        "title": "铁路车票（Railway Tickets）",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "3971",
+        "title": "田忌赛马",
+        "tags": [],
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
           "AC"
         ]
       }
