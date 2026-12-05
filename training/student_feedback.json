@@ -1,6 +1,16 @@
 {
-  "updatedAt": "2026-12-05T05:51:09.237Z",
+  "updatedAt": "2026-12-05T07:09:25.990Z",
   "items": [
+    {
+      "id": "fb-1796454565990-683e48",
+      "ts": "2026-12-05T07:09:25.990Z",
+      "category": "feature",
+      "text": "AI还是不能看网页题目。",
+      "pageTab": "coach",
+      "activeTitle": "听课学知识点 · https://haoba.vip/",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1796449869237-69ccb0",
       "ts": "2026-12-05T05:51:09.237Z",

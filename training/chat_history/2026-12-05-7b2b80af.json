@@ -1,0 +1,28 @@
+{
+  "id": "2026-12-05-7b2b80af",
+  "title": "听课学知识点 · https://haoba.vip/",
+  "mode": "coach",
+  "subMode": "concept-learn",
+  "model": "gemini-4-hydrogen-medium",
+  "conversationId": "42d3666e-6609-4818-ac28-fa977ce43c04",
+  "previewQuery": "https://haoba.vip/d/cpptrain/p/5247",
+  "activeProbKey": "haoba_5247",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "createdAt": "2026-12-05T07:09:08.165Z",
+  "updatedAt": "2026-12-05T07:09:08.165Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "https://haoba.vip/d/cpptrain/p/5247?tid=6aa4d0255ee0445aa3a2a894",
+      "ts": "2026-12-05T07:09:08.165Z"
+    },
+    {
+      "role": "assistant",
+      "text": "麒麒你好！这个链接需要登录好吧账号才能打开，我这边目前看不到 5247 这道题的题面内容哦。\n\n你可以这样发我：\n1. 如果你是想在 **📖 听课学知识点** 模式预习或搞懂某个具体知识点，直接把**知识点名字**（比如“树的直径”“前缀和”“质因数分解”等）发给我，我立刻用大白话 + 小数字一口气给你讲透！\n2. 如果你是想做 5247 这道具体编程题，可以把**题面文字或截图**发过来，然后切回 **🧮 探索建模** 模式，咱们一起从小数字一步步推出来（老师不会直接给具体题目的完整 AC 代码或完整题解哈）。\n\n你现在最想先学哪个知识点，还是把题面发我看看？",
+      "model": "gemini-4-hydrogen-medium",
+      "duration": 5.9,
+      "ts": "2026-12-05T07:09:08.165Z"
+    }
+  ]
+}
