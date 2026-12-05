@@ -3964,6 +3964,82 @@
   },
   {
     "domain": "Cpp2023",
+    "tid": "698560d1cc86cc1dea71b028",
+    "kind": "contest",
+    "rule": "oi",
+    "title": "2026.2.28",
+    "beginAt": "2026-02-28T00:00:00.000Z",
+    "endAt": "2026-02-28T09:00:00.000Z",
+    "startAt": "2026-02-28T04:07:29.226Z",
+    "progress": null,
+    "dateSort": "2026-02-28T06:11:09.677Z",
+    "problems": [
+      {
+        "pid": "635",
+        "title": "deadline",
+        "tags": [
+          "小学比赛真题"
+        ],
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
+      },
+      {
+        "pid": "731",
+        "title": "懒惰的信仰",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "659",
+        "title": "简单线性二分类",
+        "tags": [
+          "小学比赛真题"
+        ],
+        "submissions": 1,
+        "bestScore": 56,
+        "bestStatus": "WA",
+        "verdicts": [
+          "WA"
+        ]
+      },
+      {
+        "pid": "643",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "745",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "720",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
+  },
+  {
+    "domain": "Cpp2023",
     "tid": "6985534bcc86cc1dea718c4f",
     "kind": "contest",
     "rule": "oi",
@@ -4028,6 +4104,74 @@
       {
         "pid": "729",
         "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
+  },
+  {
+    "domain": "Cpp2023",
+    "tid": "664f5f111553ea68d73b969a",
+    "kind": "homework",
+    "rule": "homework",
+    "title": "第二次模拟",
+    "beginAt": "2025-05-16T04:00:00.000Z",
+    "endAt": "2025-07-01T04:00:00.000Z",
+    "startAt": "2025-05-26T08:32:08.875Z",
+    "progress": null,
+    "dateSort": "2025-05-26T08:32:08.875Z",
+    "problems": [
+      {
+        "pid": "668",
+        "title": "采购",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "669",
+        "title": "人员核对",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "670",
+        "title": "Star Chat",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "671",
+        "title": "数学",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "672",
+        "title": "数学？",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "673",
+        "title": "不是数学",
         "tags": [],
         "submissions": 0,
         "bestScore": null,
@@ -4239,6 +4383,105 @@
         "bestScore": null,
         "bestStatus": null,
         "verdicts": []
+      }
+    ]
+  },
+  {
+    "domain": "Cpp2023",
+    "tid": "6464a140aa731717b5c11ce4",
+    "kind": "homework",
+    "rule": "homework",
+    "title": "2023小学市赛",
+    "beginAt": "2026-04-26T06:00:00.000Z",
+    "endAt": "2026-05-16T15:59:00.000Z",
+    "startAt": "2024-05-05T06:51:36.077Z",
+    "progress": null,
+    "dateSort": "2024-05-05T06:51:36.077Z",
+    "problems": [
+      {
+        "pid": "644",
+        "title": "队列",
+        "tags": [],
+        "submissions": 5,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "WA",
+          "AC",
+          "WA",
+          "AC"
+        ]
+      },
+      {
+        "pid": "645",
+        "title": "重组",
+        "tags": [],
+        "submissions": 6,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "WA",
+          "WA",
+          "WA",
+          "AC",
+          "AC"
+        ]
+      },
+      {
+        "pid": "646",
+        "title": "chat",
+        "tags": [],
+        "submissions": 2,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "AC"
+        ]
+      },
+      {
+        "pid": "647",
+        "title": "闯关者",
+        "tags": [],
+        "submissions": 9,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "RE",
+          "RE",
+          "RE",
+          "RE",
+          "RE",
+          "RE",
+          "RE",
+          "AC",
+          "AC"
+        ]
+      },
+      {
+        "pid": "648",
+        "title": "创队形",
+        "tags": [],
+        "submissions": 2,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "AC"
+        ]
+      },
+      {
+        "pid": "649",
+        "title": "巧分配",
+        "tags": [],
+        "submissions": 1,
+        "bestScore": 25,
+        "bestStatus": "TLE",
+        "verdicts": [
+          "TLE"
+        ]
       }
     ]
   },
