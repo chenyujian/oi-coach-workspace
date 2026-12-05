@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-12-05T05:19:34.415Z",
-  "updatedAt": "2026-12-05T06:07:55.080Z",
+  "updatedAt": "2026-12-05T06:08:39.316Z",
   "messages": [
     {
       "role": "user",
@@ -99,6 +99,11 @@
       "text": "我去查一下，看这是不是已知问题。\n\n搜索引擎回的都是无关页面（词条被忽略了）。我换个更直接的方式去查社区帖：\n\nDuckDuckGo 上你要先通过人机验证，绕不过去。换 Bing 的 RSS 接口直接取证：\n\nBing 也只给官网首页。上 `site:` 限定到联想社区和火绒论坛再试：\n\n这两个引擎都把 `site:` 忽略了。再试百度和搜狗，同时我并行核查本地驱动归属：\n\n查完了，**结论：是，而且能精确到\"火绒\"**。\n\n## 一、本地这份证据比论坛帖更硬\n\n我把那几个组件的签名和属性扒出来了：\n\n| 文件 | 描述 | 公司 | 签名方 |\n|---|---|---|---|\n| `lnvscenter.sys` | LnvScenter | **Beijing Huorong Network Technology Co., Ltd.** | Microsoft Windows Hardware Compatibility Publisher |\n| `lnvelam.sys` | **Huorong Early Launch Anti-Malware Driver** | Beijing Huorong Network Technology Co., Ltd. | Microsoft Windows Early Launch Anti-malware Publisher |\n| `usysdiag.exe` | Sysdiag Helper | Beijing Huorong Network Technology Co., Ltd. | 火绒 |\n| `wsctrl11.exe` | LPCM Security Center | Beijing Huorong Network Technology Co., Ltd. | 北京火绒网络科技有限公司 |\n\n也就是说：**联想电脑管家的安全模块整块是火绒的引擎**（`Sysdiag` 就是火绒的代称），而且还带了一个 **ELAM 早期启动反恶意软件驱动**——这是权限最高的一类驱动。\n\n更关键的是驱动注册信息：`Start = 1`、`Type = 2`。`Start=1` 意思是 **\"随内核在开机时加载\"**，不是普通的\"手动启动服务\"。这解释了我今天所有失败的尝试：\n\n- 停服务 → 被拒（你根本停不了开机就加载的东西）\n- 杀 `LenovoPcManager` 4 轮 → 2 秒重生，因为真正的钩子在驱动里，不在这些进程里\n- 在托盘\"退出管家\" → 只关掉了用户态界面，驱动照跑\n\n## 二、网上查证这块要说实话\n\n我试了四轮，**没查到能引用的公开案例**，但这个环境里的搜索通道本身有问题：\n\n- Bing 关键词被忽略，不管搜什么都返回联想官网首页一类的泛结果\n- DuckDuckGo 直接要人机验证\n- 百度返回空白\n- 另一个后端更离谱，搜\"联想电脑管家 火绒 引擎 拦截\"返回的是\"给鸡喂菜叶\"这种完全不相关的内容\n\n所以我不会拿论坛帖当证据糊弄你。**不过这事不用靠网上帖子定案**——你自己三十秒就能核实：右键 `C:\\Program Files (x86)\\Lenovo\\PCManager\\5.1.210.10222\\Security\\x64\\lnvscenter.sys` → 属性 → 详细信息，看\"公司\"那一栏是不是写着火绒。上面那张表每个字段我都是从文件属性里直接读的。\n\n## 三、这个判断可以被一个实验彻底证实\n\n安全模式下，`Start=1` 的系统启动驱动**不会加载**。所以：\n\n> 进安全模式装 UU → 如果装上了，就 100% 实锤是它；如果还装不上，那就是 Windows 本身的问题，我判断错了，回头重新排。\n\n这也是我建议的修复路径之一（不用卸软件）。\n\n## 四、所以现在的局面\n\n不是 UU 的问题（签名、哈希都核过），也不是 Windows 的问题（记事本提权正常跑），是**这台机器上联想电脑管家（火绒引擎）的进程创建拦截坏了**：11 月 13 日还能弹窗让你选\"永远信任\"，11 月 29 日之后所有安装包一律静默挂起。Chrome、ActivityWatch、Dev-C++ 那三个 11 月 29 日的包还僵在那儿当\"物证\"。\n\n要往下走还是那三个选择（等下课 / 卸管家+装火绒个人版 / 安全模式装），你定。需要的话我可以把这份证据整理成一页纸，你直接发给联想客服或售后，让他们认这个 bug。",
       "model": "dsh-native",
       "ts": "2026-12-05T06:07:55.080Z"
+    },
+    {
+      "role": "user",
+      "text": "那把联想电脑软件卸载，再重装一次试试。",
+      "ts": "2026-12-05T06:08:39.316Z"
     }
   ]
 }
