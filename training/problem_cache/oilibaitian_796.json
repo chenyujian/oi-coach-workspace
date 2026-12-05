@@ -10,10 +10,10 @@
   ],
   "is_objective": false,
   "statement": "\n\n## 题目描述\n\n小杨有一棵包含 $n$ 个节点的树，其中节点的编号从 $1$ 到 $n$，每个节点的颜色要么是白色要么是黑色，小杨可以任意选择节点 $s$ 和节点 $t$ 并从节点 $s$ 出发移动到节点 $t$，移动过程中小杨不能够经过重复节点。\n\n小杨希望自己在至多经过 $k$ 个黑色节点的前提下，经过的总节点数尽可能多，请你帮小杨选择经过最多的节点数是多少。\n\n## 输入格式\n\n第一行包含两个整数 $n, k$，代表节点数量和至多经过的黑色节点数。\n\n第二行包含 $n$ 个非负整数 $a_1, a_2, \\dots, a_n$，代表节点颜色，如果 $a_i = 0$，代表节点颜色为白色，如果 $a_i = 1$，代表节点颜色为黑色。\n\n之后 $n - 1$ 行，每行包含两个正整数 $u_i, v_i$，代表存在一条连接 $u_i$ 和 $v_i$ 的边。\n\n## 输出格式\n\n输出一个非负整数，代表最多经过的节点数。\n\n## 输入输出样例 #1\n\n### 输入 #1\n\n```\n5 1\n0 0 1 1 1\n1 2\n2 3\n2 5\n1 4\n```\n\n### 输出 #1\n\n```\n3\n```\n\n## 说明/提示\n\n| 子任务编号 | 数据点占比 |     $n$     | $k$         |     特殊性质     |\n| :--------: | :--------: | :---------: | ----------- | :--------------: |\n|    $1$     |   $20\\%$   | $\\leq 100$  | $\\leq 100$  | 树的形态为一条链 |\n|    $2$     |   $20\\%$   | $\\leq 1000$ | $0$         |                  |\n|    $3$     |   $60\\%$   | $\\leq 1000$ | $\\leq 1000$ |                  |\n\n\n对于全部数据，保证有 $1 \\leq n \\leq 1000$，$0 \\leq k \\leq 1000$，$0 \\leq a_i \\leq 1$。\n\n若不存在满足条件的非空路径，约定输出0。\n",
-  "attempts": 0,
-  "best_score": 0,
-  "trajectory": "",
-  "latest_verdict": "",
-  "latest_score": null,
-  "latest_code": ""
+  "attempts": 4,
+  "best_score": 100,
+  "trajectory": "WA→WA→WA→AC",
+  "latest_verdict": "AC",
+  "latest_score": 100,
+  "latest_code": "#include<bits/stdc++.h>\r\n#define int long long\r\nusing namespace std;\r\nstruct node{\r\n\tint x,y;\r\n};\r\nint n,k;\r\nint c[1111];\r\nvector<int>v[1111];\r\nint ans=1;\r\nvoid dfs(int p,int d,int f,int b){\r\n\tif(b>k){\r\n\t\treturn;\r\n\t}\r\n\tif(b<=k){\r\n\t\tans=max(ans,d);\r\n\t}\r\n\tfor(int i=0;i<v[p].size();i++){\r\n\t\tint x=v[p][i];\r\n\t\tif(x!=f){\r\n\t\t\tif(c[x]==0){\r\n\t\t\t\tdfs(x,d+1,p,b);\r\n\t\t\t}else{\r\n\t\t\t\tdfs(x,d+1,p,b+1);\r\n\t\t\t}\r\n\t\t}\r\n\t}\r\n}\r\nsigned main(){\r\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\r\n\tcin>>n>>k;\r\n\tfor(int i=1;i<=n;i++){\r\n\t\tcin>>c[i];\r\n\t}\r\n\tfor(int i=1;i<n;i++){\r\n\t\tint x,y;\r\n\t\tcin>>x>>y;\r\n\t\tv[x].push_back(y);\r\n\t\tv[y].push_back(x);\r\n\t}\r\n\tfor(int i=1;i<=n;i++){\r\n\t\tif(c[i]==1){\r\n\t\t\tdfs(i,1,-1,1);\t\t\r\n\t\t}else{\r\n\t\t\tdfs(i,1,-1,0);\r\n\t\t}\r\n\t\r\n\t}\r\n\tcout<<ans;\r\n\treturn 0;\r\n}\r\n"
 }

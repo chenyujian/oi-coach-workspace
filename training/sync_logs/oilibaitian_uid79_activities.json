@@ -12,11 +12,16 @@
       {
         "pid": "2321",
         "title": "[GESP202606 八级] 堆石子",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "组合数学",
+          "GESP八级"
+        ],
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "1861",
@@ -49,11 +54,20 @@
       {
         "pid": "796",
         "title": "[GESP202412 八级] 树上移动",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "图的存储与遍历",
+          "DFS",
+          "GESP八级"
+        ],
+        "submissions": 4,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "WA",
+          "WA",
+          "AC"
+        ]
       },
       {
         "pid": "1611",
