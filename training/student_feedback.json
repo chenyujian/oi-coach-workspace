@@ -1,6 +1,16 @@
 {
-  "updatedAt": "2026-12-05T07:32:08.635Z",
+  "updatedAt": "2026-12-05T07:35:57.818Z",
   "items": [
+    {
+      "id": "fb-1796456157818-d9d68e",
+      "ts": "2026-12-05T07:35:57.818Z",
+      "category": "feature",
+      "text": "是这个AI输入界面可以支持Markdown。包括我自己发的内容也要支持Markdown。",
+      "pageTab": "coach",
+      "activeTitle": "听课学知识点 · 一条直线铁路上有 N N 个车站，",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1796455928635-008d93",
       "ts": "2026-12-05T07:32:08.635Z",
