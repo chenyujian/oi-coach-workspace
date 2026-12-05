@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-12-05T12:02:50.292Z",
-  "updatedAt": "2026-12-05T12:03:12.249Z",
+  "updatedAt": "2026-12-05T12:06:31.249Z",
   "messages": [
     {
       "role": "user",
@@ -33,6 +33,17 @@
       "text": "## 题目描述\n\n1 英寸恰好等于 2.54 厘米。\n\n美国高桥的身高为 A 英寸，巴西高桥的身高为 B 厘米。\n\n请按以下格式输出比较二者身高的结果。\n\n- 如果美国高桥更高，输出 `A`。\n- 如果巴西高桥更高，输出 `B`。\n\n保证两人的身高不相同。",
       "model": "dsh-native",
       "ts": "2026-12-05T12:03:12.249Z"
+    },
+    {
+      "role": "user",
+      "text": "Problem Statement\r\nYou have decided to give Takahashi some slices of bread to eat.\r\n\r\nTakahashi eats the slices one at a time. When Takahashi eats a slice, its satisfaction is determined as follows.\r\n\r\nThe satisfaction of the \r\n1-st slice is \r\nA.\r\nThe satisfaction of each of the \r\n2-nd and subsequent slices is exactly half the satisfaction of the previous slice.\r\nDetermine whether it is possible to make the total satisfaction of the slices at least \r\nB. If it is possible, print the minimum number of slices required; otherwise, print \r\n−1.",
+      "ts": "2026-12-05T12:06:29.679Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 题目描述\n\n你决定给高桥若干片面包吃。\n\n高桥会一片一片地吃。当高桥吃下一片面包时，其满足度的定义如下：\n\n- 第 1 片的满足度为 A。\n- 从第 2 片起，每片的满足度都恰好是前一片满足度的一半。\n\n请判断是否能使面包的满足度总和至少为 B。如果可能，输出所需的最少片数；否则输出 `-1`。",
+      "model": "dsh-native",
+      "ts": "2026-12-05T12:06:31.249Z"
     }
   ]
 }
