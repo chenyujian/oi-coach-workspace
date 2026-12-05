@@ -1,0 +1,38 @@
+{
+  "id": "dsh-2864bf3e56",
+  "title": "[c++学习] 英译中格式化翻译",
+  "mode": "coach",
+  "source": "dsh-native",
+  "workspaceLabel": "c++学习",
+  "subMode": "",
+  "model": "dsh-native",
+  "conversationId": null,
+  "previewQuery": "",
+  "skipProblemContext": false,
+  "createdAt": "2026-12-05T12:02:50.292Z",
+  "updatedAt": "2026-12-05T12:03:12.249Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "在这个对话中，我会给你英文，你翻译，格式化，但是不要输出除翻译不会的其他东西。",
+      "ts": "2026-12-05T12:03:05.766Z"
+    },
+    {
+      "role": "assistant",
+      "text": "好的，请发英文。",
+      "model": "dsh-native",
+      "ts": "2026-12-05T12:03:08.025Z"
+    },
+    {
+      "role": "user",
+      "text": "Problem Statement\r\n1 inch is exactly \r\n2.54 cm.\r\n\r\nAmerican Takahashi's height is \r\nA inches, and Brazilian Takahashi's height is \r\nB cm.\r\n\r\nPrint the result of comparing their heights in the following format.\r\n\r\nIf American Takahashi is taller, print A.\r\nIf Brazilian Takahashi is taller, print B.\r\nIt is guaranteed that the two have different heights.",
+      "ts": "2026-12-05T12:03:10.301Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 题目描述\n\n1 英寸恰好等于 2.54 厘米。\n\n美国高桥的身高为 A 英寸，巴西高桥的身高为 B 厘米。\n\n请按以下格式输出比较二者身高的结果。\n\n- 如果美国高桥更高，输出 `A`。\n- 如果巴西高桥更高，输出 `B`。\n\n保证两人的身高不相同。",
+      "model": "dsh-native",
+      "ts": "2026-12-05T12:03:12.249Z"
+    }
+  ]
+}
