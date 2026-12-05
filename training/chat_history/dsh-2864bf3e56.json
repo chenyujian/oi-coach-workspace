@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-12-05T12:02:50.292Z",
-  "updatedAt": "2026-12-05T12:15:00.278Z",
+  "updatedAt": "2026-12-05T12:16:11.130Z",
   "messages": [
     {
       "role": "user",
@@ -55,6 +55,17 @@
       "text": "## 题目描述\n\n有一块正方形菠萝包，其表面被划分为 N 行 N 列的网格。\n\n从上往下第 i 行、从左往右第 j 列（1 ≤ i, j ≤ N）的格子的硬度为 A_{i,j}。\n\n高桥从左上角的格子开始吃菠萝包，每次吃一个格子。此后，从第 2 个开始的每个格子都必须满足以下全部条件：\n\n- 它是尚未被吃过的格子，且与上一个刚吃掉的格子共有一条边。\n- 他吃的偶数号格子（第 2 个、第 4 个……）的硬度（严格）小于前一个格子的硬度。\n- 他吃的奇数号格子（第 3 个、第 5 个……）的硬度（严格）大于前一个格子的硬度。\n\n求他吃到右下角格子为止（包含右下角格子本身）最少需要吃多少个格子。如果无法在满足条件的情况下吃到右下角格子，输出 `-1`。\n\n## 约束条件\n\n- 1 ≤ N ≤ 500\n- 1 ≤ A_{i,j} ≤ 10^6\n- 所有输入值均为整数\n\n## 输入\n\n输入从标准输入按以下格式给出：\n\n```\nN\nA_{1,1} A_{1,2} … A_{1,N}\nA_{2,1} A_{2,2} … A_{2,N}\n⋮\nA_{N,1} A_{N,2} … A_{N,N}\n```\n\n## 输出\n\n输出他吃到右下角格子为止最少需要吃的格子数。如果无法在满足条件的情况下吃到右下角格子，输出 `-1`。",
       "model": "dsh-native",
       "ts": "2026-12-05T12:15:00.278Z"
+    },
+    {
+      "role": "user",
+      "text": "Sample Input 1\r\nCopy\r\n3\r\n7 5 1\r\n6 5 1\r\n8 3 3\r\nSample Output 1\r\nCopy\r\n7\r\nThe hardness of the melon bread is as shown in the left figure below.\r\nBy eating the melon bread in the order shown in the right figure below, he can eat the bottom-right cell as the \r\n7-th cell.\r\nThis is the minimum number of cells eaten, so print \r\n7. Here, (the heads of) the blue arrows indicate the even-numbered cells he eats, and (the heads of) the red arrows indicate the odd-numbered cells he eats.",
+      "ts": "2026-12-05T12:16:09.586Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 样例输入 1\n\n```\n3\n7 5 1\n6 5 1\n8 3 3\n```\n\n## 样例输出 1\n\n```\n7\n```\n\n菠萝包的硬度如下方左图所示。\n\n按照下方右图所示的顺序吃菠萝包，他可以把右下角格子作为第 7 个格子吃掉。\n\n这是最少的吃的格子数，因此输出 `7`。这里，蓝色箭头的（箭头端）指向他吃的偶数号格子，红色箭头的（箭头端）指向他吃的奇数号格子。",
+      "model": "dsh-native",
+      "ts": "2026-12-05T12:16:11.130Z"
     }
   ]
 }
