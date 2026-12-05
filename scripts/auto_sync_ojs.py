@@ -35,6 +35,7 @@ except Exception:
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CACHE_STATE = REPO_ROOT / ".dsh" / "cache" / "last_oj_sync.json"
+REQ_STATE = REPO_ROOT / ".dsh" / "logs" / "last_handled_sync_req.txt"
 
 
 def resolve_python_for(need_crypto: bool = False) -> str:
@@ -214,27 +215,104 @@ def scoped_git_push_if_changed() -> str:
         return f"git_busy_or_failed: {str(exc)[:120]}"
 
 
+def check_remote_sync_request(git_bin: str) -> str | None:
+    """检查 origin/main 上是否有孩子端发出的新抓题请求，若无新请求立即返回 None。"""
+    git_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    fetch = subprocess.run(
+        [git_bin, "fetch", "origin", "main"],
+        cwd=str(REPO_ROOT),
+        env=git_env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    if fetch.returncode != 0:
+        return None
+    show = subprocess.run(
+        [git_bin, "show", "origin/main:training/oj_sync_request.json"],
+        cwd=str(REPO_ROOT),
+        env=git_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if show.returncode != 0:
+        return None
+    try:
+        req = json.loads(show.stdout)
+    except Exception:
+        return None
+    req_at = str(req.get("requestedAt") or "").strip()
+    if not req_at:
+        return None
+    last_handled = REQ_STATE.read_text(encoding="utf-8").strip() if REQ_STATE.exists() else ""
+    if last_handled and req_at <= last_handled:
+        return None
+    return req_at
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="四平台 OJ 自动增量同步总管")
     parser.add_argument("--git-push", action="store_true", help="检测到真实新提交数据时自动定向推送至 GitHub")
+    parser.add_argument("--oilibaitian-only", action="store_true", help="仅快速增量抓取信奥李拜天（约 6~10 秒）")
+    parser.add_argument("--watch-request", action="store_true", help="按需哨兵：检查孩子端交卷请求后再触发李拜天快同步")
     args = parser.parse_args()
 
     py_std = resolve_python_for(False)
     py_crypto = resolve_python_for(True)
     git_bin = shutil.which("git") or "/usr/bin/git"
 
-    steps = [
-        run_step("AtCoder", [py_std, "scripts/fetch_atcoder.py", "--user", "chenyanxu", "--days", "30"], timeout=45),
-        run_step("好吧平台", [py_std, "scripts/fetch_haoba.py", "sync", "--domains", "cpptrain,Cpp2023", "--days", "60"], timeout=150),
-        run_step("信奥李拜天", [py_crypto, "scripts/fetch_oilibaitian.py", "--uid", "79", "--days", "30", "--incremental"], timeout=90),
-        run_step("洛谷 Luogu", [py_crypto, "scripts/fetch_luogu.py", "--uid", "1346216", "--user", "qiq2015", "--max-pages", "3"], timeout=45),
-        run_step("重建跨站时间线", [py_std, "scripts/build_timeline.py"], timeout=45),
-    ]
+    if args.watch_request:
+        new_req_at = check_remote_sync_request(git_bin)
+        if not new_req_at:
+            return 0
+        REQ_STATE.parent.mkdir(parents=True, exist_ok=True)
+        REQ_STATE.write_text(new_req_at + "\n", encoding="utf-8")
+        print(f"⚡ 检测到孩子端按需同步请求 ({new_req_at})，立即启动李拜天快同步...")
+        st_dirty = subprocess.run(
+            [git_bin, "status", "--porcelain"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if not (st_dirty.stdout or "").strip():
+            subprocess.run(
+                [git_bin, "pull", "--ff-only", "origin", "main"],
+                cwd=str(REPO_ROOT),
+                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+                capture_output=True,
+                check=False,
+            )
+        args.oilibaitian_only = True
+
+    if args.oilibaitian_only:
+        steps = [
+            run_step("信奥李拜天", [py_crypto, "scripts/fetch_oilibaitian.py", "--uid", "79", "--days", "30", "--incremental"], timeout=90),
+            run_step("重建跨站时间线", [py_std, "scripts/build_timeline.py"], timeout=45),
+        ]
+        cache_platform = "oilibaitian"
+    else:
+        steps = [
+            run_step("AtCoder", [py_std, "scripts/fetch_atcoder.py", "--user", "chenyanxu", "--days", "30"], timeout=45),
+            run_step("好吧平台", [py_std, "scripts/fetch_haoba.py", "sync", "--domains", "cpptrain,Cpp2023", "--days", "60"], timeout=150),
+            run_step("信奥李拜天", [py_crypto, "scripts/fetch_oilibaitian.py", "--uid", "79", "--days", "30", "--incremental"], timeout=90),
+            run_step("洛谷 Luogu", [py_crypto, "scripts/fetch_luogu.py", "--uid", "1346216", "--user", "qiq2015", "--max-pages", "3"], timeout=45),
+            run_step("重建跨站时间线", [py_std, "scripts/build_timeline.py"], timeout=45),
+        ]
+        cache_platform = "all"
 
     has_new_submissions = has_real_json_changes_vs_head(git_bin)
 
     if has_new_submissions:
-        steps.append(run_step("增量缓存未过题题面与源码", [py_std, "scripts/cache_problem_context.py", "--incremental"], timeout=90))
+        steps.append(
+            run_step(
+                "增量缓存未过题题面与源码",
+                [py_std, "scripts/cache_problem_context.py", "--incremental", "--platform", cache_platform],
+                timeout=90,
+            )
+        )
     else:
         # 无任何真实 JSON 提交变动时还原纯时间戳行，避免产生无意义脏 diff
         subprocess.run(

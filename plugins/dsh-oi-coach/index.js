@@ -2184,6 +2184,7 @@ export function apply(ctx, config) {
             'mistakes',
             'training/quiz_progress.json',
             'training/student_feedback.json',
+            'training/oj_sync_request.json',
             'training/local_cpp_catalog.json',
           ].filter((rel) => existsSync(path.join(workspace, rel)))
           if (childPaths.length > 0) {
@@ -3032,6 +3033,66 @@ export function apply(ctx, config) {
         py = await resolvePythonCommand()
         cmd = py.cmd
         args = [...py.prefixArgs, 'scripts/build_timeline.py']
+      } else if (action === 'request-oj-sync') {
+        const cleanPid = String(body?.pid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)
+        const requestedAt = new Date().toISOString()
+        if (isChildPlatform) {
+          const reqPath = path.join(workspace, 'training', 'oj_sync_request.json')
+          await fs.mkdir(path.dirname(reqPath), { recursive: true })
+          await fs.writeFile(
+            reqPath,
+            JSON.stringify({ requestedAt, pid: cleanPid, platform: 'oilibaitian', reason: 'student-submit' }, null, 2) + '\n',
+            'utf8',
+          )
+          await runSilentBackgroundSync('oj-request')
+          return sendJson(
+            res,
+            {
+              ok: true,
+              action,
+              immediate: false,
+              requestedAt,
+              sync: syncState,
+              output: '已通知 Mac 端立刻抓取最新成绩，约 20~40 秒自动解锁！',
+            },
+            200,
+          )
+        }
+        py = await resolvePythonCommand()
+        const fastRes = await runExclusiveGit(async () => {
+          syncState.running = true
+          try {
+            const out = await execFileAsync(
+              py.cmd,
+              [...py.prefixArgs, 'scripts/auto_sync_ojs.py', '--oilibaitian-only', '--git-push'],
+              {
+                cwd: workspace,
+                env: execEnv,
+                timeout: 120_000,
+                maxBuffer: 4 * 1024 * 1024,
+                windowsHide: true,
+              },
+            )
+            syncState.lastSyncAt = new Date().toISOString()
+            syncState.lastResult = 'ok'
+            syncState.lastMessage = '信奥李拜天最新提交与错题已刷新'
+            return out
+          } finally {
+            syncState.running = false
+          }
+        })
+        return sendJson(
+          res,
+          {
+            ok: true,
+            action,
+            immediate: true,
+            requestedAt,
+            sync: syncState,
+            output: [fastRes.stdout, fastRes.stderr].filter(Boolean).join('\n').trim().slice(-2000),
+          },
+          200,
+        )
       } else if (action === 'git-sync') {
         if (process.platform === 'win32') {
           await runSilentBackgroundSync('manual')

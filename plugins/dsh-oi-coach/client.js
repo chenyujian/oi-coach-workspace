@@ -1739,6 +1739,79 @@ window.__ModuleLoader__.load({
       }
     }
 
+    let ojUnlockPollTimer = null
+    function stopOjUnlockPolling() {
+      if (ojUnlockPollTimer) {
+        clearTimeout(ojUnlockPollTimer)
+        ojUnlockPollTimer = null
+      }
+    }
+
+    async function requestOjUnlockSync(pid = '', label = '最新成绩') {
+      stopOjUnlockPolling()
+      const targetPid = String(pid || '').trim()
+      setState({ busy: 'sync:request-oj-sync', error: null, notice: null })
+      try {
+        const res = await fetchJson(`${API}/sync`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'request-oj-sync', pid: targetPid }),
+        })
+        if (res.immediate) {
+          setState({ busy: null, notice: { text: `🎉 【${label}】成绩已同步刷新！` } })
+          await loadOverview()
+          return
+        }
+        setState({
+          busy: null,
+          notice: { text: `📡 已通知 Mac 抓【${label}】最新成绩，约 20~40 秒自动轮询解锁…` },
+        })
+        const checkPidUnlocked = (ovData) => {
+          if (!targetPid || !ovData) return false
+          const papers = Array.isArray(ovData?.gesp8?.objectivePapers) ? ovData.gesp8.objectivePapers : []
+          if (papers.some((x) => String(x.pid) === targetPid && (x.attempts || 0) > 0)) return true
+          const hwProbs = Array.isArray(ovData?.latestHomework?.problems) ? ovData.latestHomework.problems : []
+          return hwProbs.some((x) => String(x.pid) === targetPid && ((x.attempts || 0) > 0 || x.solved))
+        }
+        let round = 0
+        const schedulePoll = () => {
+          ojUnlockPollTimer = setTimeout(async () => {
+            round += 1
+            try {
+              await fetchJson(`${API}/sync`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ action: 'git-sync' }),
+              })
+              await loadOverview()
+            } catch {
+              // ignore transient poll error
+            }
+            if (checkPidUnlocked(state.data)) {
+              stopOjUnlockPolling()
+              setState({ notice: { text: `🎉 【${label}】成绩已同步解锁，现在可以逐题慢放复盘啦！` } })
+              return
+            }
+            if (round < 6) {
+              schedulePoll()
+            } else {
+              stopOjUnlockPolling()
+            }
+          }, 12_000)
+          ojUnlockPollTimer.unref?.()
+        }
+        schedulePoll()
+      } catch (err) {
+        const msg = String(err?.message || err)
+        setState({
+          busy: null,
+          error: /\b40[045]\b/.test(msg)
+            ? '按需同步需要彻底退出一次软件（Windows 右下角托盘右键退出）再重开才能启用哦！'
+            : `同步【${label}】失败：${msg}`,
+        })
+      }
+    }
+
     async function triggerSync(action, label) {
       setState({ busy: `sync:${action}`, error: null, notice: null })
       try {
@@ -2054,9 +2127,12 @@ window.__ModuleLoader__.load({
           notice: { text: '🎉 建议已发给爸爸啦！合理的好点子很快就会安排升级~' },
         })
       } catch (err) {
+        const msg = String(err?.message || err)
         setState({
           feedbackModal: { ...m, submitting: false },
-          error: `发送建议失败：${err?.message || err}`,
+          error: /\b40[45]\b/.test(msg)
+            ? '新功能需要彻底退出一次软件（Windows 右下角托盘右键退出）再重开才能生效哦！（已保留你写好的内容）'
+            : `发送建议失败：${msg}`,
         })
       }
     }
@@ -4172,6 +4248,17 @@ window.__ModuleLoader__.load({
                       },
                       '🔗 去李拜天限时 30 分钟首刷 →',
                     ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-btn',
+                        style: { padding: '5px 10px', fontSize: 12 },
+                        disabled: !!st.busy,
+                        onClick: () => void requestOjUnlockSync(paper.pid, paper.title),
+                      },
+                      st.busy === 'sync:request-oj-sync' ? '正在拉成绩…' : '🔄 刚交完卷？拉成绩解锁',
+                    ),
                   )
                 : null,
             )
@@ -6076,6 +6163,21 @@ window.__ModuleLoader__.load({
                         h('span', { className: 'oi-pill', style: { fontSize: 11, color: sb.color, borderColor: sb.color } }, sb.label),
                       ),
                       h('div', { style: { color: C.text, lineHeight: 1.5, whiteSpace: 'pre-wrap' } }, it.text),
+                      it.reply
+                        ? h(
+                            'div',
+                            {
+                              style: {
+                                fontSize: 12,
+                                lineHeight: 1.5,
+                                color: C.ok,
+                                paddingTop: 4,
+                                borderTop: `1px dashed ${C.border}`,
+                              },
+                            },
+                            `👨 爸爸回复：${it.reply}`,
+                          )
+                        : null,
                     )
                   }),
                 )
@@ -7203,25 +7305,45 @@ window.__ModuleLoader__.load({
                               },
                               done ? '🔗 再刷一遍提分' : '🔗 去李拜天独立作答',
                             ),
-                            h(
-                              'button',
-                              {
-                                type: 'button',
-                                className: done ? 'oi-btn oi-btn-primary' : 'oi-btn oi-btn-ghost',
-                                disabled: !!st.busy,
-                                onClick: () =>
-                                  done
-                                    ? launchObjReview(p)
-                                    : setState({ notice: { text: `请先在信奥李拜天完成交卷（#${p.pid}）并点顶栏同步，交卷后即解锁逐题慢放复盘！` } }),
-                              },
-                              done
-                                ? wrongList.length > 0
-                                  ? remainCnt === 0
-                                    ? '🎉 错题全清零 · 再聊复盘'
-                                    : `🩺 继续慢放复盘（剩 ${remainCnt} 题）`
-                                  : '🩺 错题逐题慢放复盘'
-                                : '🔒 交卷后解锁复盘',
-                            ),
+                            done
+                              ? h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: 'oi-btn oi-btn-primary',
+                                    disabled: !!st.busy,
+                                    onClick: () => launchObjReview(p),
+                                  },
+                                  wrongList.length > 0
+                                    ? remainCnt === 0
+                                      ? '🎉 错题全清零 · 再聊复盘'
+                                      : `🩺 继续慢放复盘（剩 ${remainCnt} 题）`
+                                    : '🩺 错题逐题慢放复盘',
+                                )
+                              : h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: 'oi-btn',
+                                    style: { borderColor: C.accent, color: C.accent },
+                                    disabled: !!st.busy,
+                                    onClick: () => void requestOjUnlockSync(p.pid, p.title),
+                                  },
+                                  st.busy === 'sync:request-oj-sync' ? '正在拉成绩…' : '🔄 刚交完卷？点此拉成绩解锁',
+                                ),
+                            done
+                              ? h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: 'oi-btn oi-btn-ghost',
+                                    style: { fontSize: 11.5, padding: '4px 8px' },
+                                    disabled: !!st.busy,
+                                    onClick: () => void requestOjUnlockSync(p.pid, p.title),
+                                  },
+                                  '🔄 重拉最新分',
+                                )
+                              : null,
                           ),
                         )
                       }),

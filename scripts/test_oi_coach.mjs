@@ -1287,6 +1287,18 @@ await test('AtCoder bilingual preview + C++学习 native zstd session mirror + l
     const catAfterRestart = JSON.parse(await fs.readFile(catPath, 'utf8'))
     assert.equal(catAfterRestart.updatedAt, '2020-01-01T00:00:00.000Z', 'Restarting Windows plugin with unchanged files must NOT rewrite local_cpp_catalog.json updatedAt!')
 
+    // Verify Windows request-oj-sync writes training/oj_sync_request.json cleanly
+    const { res: rOjReq, out: oOjReq, json: jOjReq } = makeRes()
+    await winRoutesRestart.get('/dsh-oi-coach/api/sync')(
+      makeReq('POST', '/dsh-oi-coach/api/sync', { action: 'request-oj-sync', pid: '1717' }),
+      rOjReq,
+    )
+    assert.equal(oOjReq.status, 200)
+    assert.equal(jOjReq().immediate, false)
+    const ojReqDoc = JSON.parse(await fs.readFile(path.join(wsDir, 'training', 'oj_sync_request.json'), 'utf8'))
+    assert.equal(ojReqDoc.pid, '1717')
+    assert.equal(ojReqDoc.platform, 'oilibaitian')
+
     const { res: rChats, json: jChats } = makeRes()
     await winRoutes.get('/dsh-oi-coach/api/chats')(makeReq('GET', '/dsh-oi-coach/api/chats'), rChats)
     const mirrored = jChats().chats
@@ -1616,7 +1628,8 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
               ts: '2026-12-05T03:05:00.000Z',
               category: reqBody.category || 'feature',
               text: reqBody.text || '测试建议',
-              status: 'new',
+              status: 'adopted',
+              reply: '已加上按需拉成绩解锁！',
             },
           ],
         }),
@@ -1765,6 +1778,11 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   await new Promise((r) => setTimeout(r, 15))
   tree = slots.main()
   assert.ok(flattenText(tree).includes('建议已发给爸爸啦') && !flattenText(tree).includes('给爸爸和教练提建议'), 'Feedback submission notice or modal close failed')
+  findButtons(tree).find((b) => flattenText(b).includes('提建议')).props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('爸爸回复：已加上按需拉成绩解锁'), 'FeedbackModal missing parent reply rendering')
+  findButtons(tree).find((b) => flattenText(b).includes('关闭')).props.onClick()
+  tree = slots.main()
 
   // 1b. Open chat from history sidebar -> restores messages, lectureNote chips & enables 存秘籍卡 modal
   const histItem = (function findHist(n) {
@@ -2037,7 +2055,13 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   findButtons(tree).find((b) => flattenText(b).includes('客观题 44+ 特训')).props.onClick()
   tree = slots.main()
-  assert.ok(flattenText(tree).includes('C++ 类、继承与虚函数多态') && flattenText(tree).includes('[GESP202609 八级] 客观题') && flattenText(tree).includes('27 题即点即判'), 'GESP8 objective subtab missing blind packs, 27-question count, or papers')
+  assert.ok(
+    flattenText(tree).includes('C++ 类、继承与虚函数多态') &&
+      flattenText(tree).includes('[GESP202609 八级] 客观题') &&
+      flattenText(tree).includes('27 题即点即判') &&
+      flattenText(tree).includes('刚交完卷？点此拉成绩解锁'),
+    'GESP8 objective subtab missing blind packs, 27-question count, papers, or on-demand unlock button',
+  )
   const oopRightBtn = findButtons(tree).find((b) => flattenText(b).includes('B. class 默认 private，struct 默认 public'))
   assert.ok(oopRightBtn, 'Missing OOP blind-spot option B')
   oopRightBtn.props.onClick()
