@@ -884,6 +884,8 @@ window.__ModuleLoader__.load({
       drillLevel: 'cspj',
       archiveSubTab: 'mistakes',
       intakeMode: 'hint',
+      intakeImages: [],
+      replyImages: [],
       data: null,
       intakeText: '',
       useAgyBrain: true,
@@ -943,6 +945,106 @@ window.__ModuleLoader__.load({
       if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16)
       const pad = (n) => String(n).padStart(2, '0')
       return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result || ''))
+        reader.onerror = () => reject(new Error('读取图片失败'))
+        reader.readAsDataURL(file)
+      })
+    }
+
+    function compressDataUrlIfNeeded(dataUrl, mime, rawSize) {
+      return new Promise((resolve) => {
+        if (typeof Image === 'undefined' || typeof document === 'undefined') {
+          resolve(dataUrl)
+          return
+        }
+        const img = new Image()
+        img.onload = () => {
+          try {
+            const maxDim = 1600
+            const needResize = img.width > maxDim || img.height > maxDim
+            const needCompress = rawSize > 600 * 1024
+            if (!needResize && !needCompress) {
+              resolve(dataUrl)
+              return
+            }
+            const scale = needResize ? Math.min(maxDim / img.width, maxDim / img.height) : 1
+            const w = Math.max(1, Math.round(img.width * scale))
+            const hPx = Math.max(1, Math.round(img.height * scale))
+            const canvas = document.createElement('canvas')
+            canvas.width = w
+            canvas.height = hPx
+            const ctx2d = canvas.getContext('2d')
+            if (!ctx2d) {
+              resolve(dataUrl)
+              return
+            }
+            ctx2d.drawImage(img, 0, 0, w, hPx)
+            const outMime = mime === 'image/png' && !needCompress ? 'image/png' : 'image/jpeg'
+            const out = canvas.toDataURL(outMime, 0.85)
+            resolve(out && out.length < dataUrl.length ? out : dataUrl)
+          } catch {
+            resolve(dataUrl)
+          }
+        }
+        img.onerror = () => resolve(dataUrl)
+        img.src = dataUrl
+      })
+    }
+
+    async function readAndCompressImages(fileList, currentList = [], maxCount = 3) {
+      const files = Array.from(fileList || []).filter(Boolean)
+      if (files.length === 0) return currentList
+      const next = [...(Array.isArray(currentList) ? currentList : [])]
+      const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/webp'])
+      for (const f of files) {
+        if (next.length >= maxCount) {
+          setState({ error: `单次提问最多附带 ${maxCount} 张截图哦！` })
+          break
+        }
+        const mime = String(f.type || '').toLowerCase()
+        if (!allowedMimes.has(mime)) {
+          setState({ error: '仅支持 PNG / JPG / WEBP 格式的截图哦！' })
+          continue
+        }
+        if (f.size > 10 * 1024 * 1024) {
+          setState({ error: '原图太大（>10MB），请截图小一点再贴~' })
+          continue
+        }
+        try {
+          const rawUrl = await readFileAsDataUrl(f)
+          const finalUrl = await compressDataUrlIfNeeded(rawUrl, mime, f.size)
+          if (finalUrl.length > 2.8 * 1024 * 1024) {
+            setState({ error: '图片压缩后仍超过 2MB，请缩小截图范围后重试~' })
+            continue
+          }
+          next.push({
+            localId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            label: String(f.name || `截图 ${next.length + 1}`).slice(0, 48),
+            mime: /^data:(image\/[a-z0-9+.-]+);/i.exec(finalUrl)?.[1] || mime,
+            dataUrl: finalUrl,
+          })
+        } catch {
+          setState({ error: '读取剪贴板/本地图片失败，请重试' })
+        }
+      }
+      return next
+    }
+
+    function extractClipboardImages(e) {
+      const items = Array.from(e?.clipboardData?.items || [])
+      const files = []
+      for (const it of items) {
+        if (it.kind === 'file' && /^image\/(?:png|jpeg|webp)$/i.test(it.type || '')) {
+          const f = it.getAsFile?.()
+          if (f) files.push(f)
+        }
+      }
+      return files
     }
 
     function setState(patch) {
@@ -1415,6 +1517,7 @@ window.__ModuleLoader__.load({
               showCoachToolbox: false,
               confirmObjClearQid: null,
               returnNav: null,
+              replyImages: [],
             }
           : {}),
         agyChat: {
@@ -1428,7 +1531,8 @@ window.__ModuleLoader__.load({
 
     async function sendAgyMessage(text, opts = {}) {
       const msg = String(text || '').trim()
-      if (!msg) return
+      const attachedImgs = Array.isArray(opts.images) ? opts.images : []
+      if (!msg && attachedImgs.length === 0) return
       if (activeAgyAbort) {
         try { activeAgyAbort.abort() } catch { /* ignore */ }
         activeAgyAbort = null
@@ -1440,7 +1544,8 @@ window.__ModuleLoader__.load({
 
       const isNew = Boolean(opts.reset)
       const prev = state.agyChat
-      const title = opts.title || (isNew ? msg.slice(0, 24) : prev.title) || '新题目'
+      const effectiveMsg = msg || '请帮我看看这张图里的问题'
+      const title = opts.title || (isNew ? (msg ? msg.slice(0, 24) : '📷 截图提问') : prev.title) || '新题目'
       const mode = opts.mode || (isNew ? 'coach' : prev.mode) || 'coach'
       const reqSubMode = opts.subMode !== undefined ? String(opts.subMode || '') : isNew ? '' : String(prev.subMode || '')
       const subMode = reqSubMode === 'stress-gen' ? (isNew ? '' : String(prev.subMode || '')) : reqSubMode
@@ -1458,8 +1563,19 @@ window.__ModuleLoader__.load({
         : String(prev.previewQuery || '')
       const skipProblemContext = isNew ? Boolean(opts.skipProblemContext) : Boolean(prev.skipProblemContext)
       const baseMsgs = isNew ? [] : prev.messages
-      const displayText = String(opts.displayText || msg).trim()
-      const nextMsgs = [...baseMsgs, { role: 'user', text: displayText }]
+      const displayText = String(opts.displayText || msg || `📷 [${attachedImgs.length} 张截图] 请帮我看看图里的问题`).trim()
+      const msgAttachments = attachedImgs.map((im) => ({
+        localId: im.localId || '',
+        label: im.label || '截图',
+        mime: im.mime || 'image/png',
+        dataUrl: im.dataUrl || '',
+      }))
+      const userMsgObj = {
+        role: 'user',
+        text: displayText,
+        ...(msgAttachments.length > 0 ? { attachments: msgAttachments } : {}),
+      }
+      const nextMsgs = [...baseMsgs, userMsgObj]
 
       const controller = new AbortController()
       activeAgyAbort = controller
@@ -1475,6 +1591,7 @@ window.__ModuleLoader__.load({
         error: null,
         notice: null,
         intakeText: '',
+        ...(isNew ? { intakeImages: [] } : { replyImages: [] }),
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
         ...(isNew
           ? {
@@ -1514,7 +1631,7 @@ window.__ModuleLoader__.load({
           headers: { 'content-type': 'application/json' },
           signal: controller.signal,
           body: JSON.stringify({
-            message: msg,
+            message: effectiveMsg,
             displayText,
             title,
             previewQuery: previewQuery || undefined,
@@ -1527,6 +1644,9 @@ window.__ModuleLoader__.load({
             mode,
             subMode: reqSubMode || undefined,
             parentPin: parentPin || undefined,
+            ...(attachedImgs.length > 0
+              ? { images: attachedImgs.map((im) => ({ dataUrl: im.dataUrl, label: im.label })) }
+              : {}),
           }),
         })
         const ctype = String(rawRes.headers?.get?.('content-type') || '').toLowerCase()
@@ -1694,6 +1814,7 @@ window.__ModuleLoader__.load({
       skipProblemContext = false,
       subMode = '',
       intakeMode = '',
+      images = [],
       returnNav = null,
       inlinePreview = null,
       autoOpenPreview = false,
@@ -1711,6 +1832,7 @@ window.__ModuleLoader__.load({
           mode: wantsParent ? 'parent' : 'coach',
           subMode: wantsParent ? '' : subMode,
           intakeMode: wantsParent ? '' : intakeMode,
+          images,
           parentPin: wantsParent ? pin : undefined,
           returnNav,
           inlinePreview,
@@ -2170,12 +2292,14 @@ window.__ModuleLoader__.load({
     }
 
     function buildQuickPrompt(mode, raw) {
+      const cleanRaw = String(raw || '').trim() || '请先看我附带的图片截图，用大白话给我讲解'
       const prompts = {
-        hint: `教练你好！我做这道题卡住了，请严格按【实战探索 + 数学搭桥 5 步法】（先用 N=3~4 具体小数字带我手算破冰并排掉题眼陷阱，绝不一上来甩抽象字母式 → 扶着把数字译成字母 → 让我自己发现哪步算重了、不直接塞套路菜单 → 代边界小数字慢放公式并做直观微证明 → 验毒对拍与回看讲义）从第 1 步开始，严禁首轮剧透解法方向或算法名，绝不给完整 AC 代码：\n\n${raw}`,
-        wa: `教练你好！我这道题 WA 了，请先帮我核对数学模型和任氏验毒四件套边界（绝不要直接剧透正解思路或替我改代码；若已连错 2 次请先喂 1 组 N<=4 极小反例让我手算或本地暴力对拍抓虫）：\n\n${raw}`,
-        tle: `教练你好！我这道题超时 TLE 了，先别告诉我怎么优化！请按【实战探索 + 数学搭桥 5 步法】先拿 1 组 N=3~4 具体小数字带我手算一遍，帮我自己看清哪一步算重了（严禁首轮剧透算法方向，绝不给 AC 代码）：\n\n${raw}`,
-        re: `教练你好！我这道题 RE/CE 了，请带我自己定位数组越界、初始化或语法问题（绝不替我改代码）：\n\n${raw}`,
-        pm: `教练你好！我刚刚把这道题 AC 了！请按 post-mortem 的 3 秒“敲 1 确认”模式直接帮我提炼 3 行通关秘籍卡，我确认后请你调用 save_mistake_card 存入错题库：\n\n${raw}`,
+        hint: `教练你好！我做这道题卡住了，请严格按【实战探索 + 数学搭桥 5 步法】（先用 N=3~4 具体小数字带我手算破冰并排掉题眼陷阱，绝不一上来甩抽象字母式 → 扶着把数字译成字母 → 让我自己发现哪步算重了、不直接塞套路菜单 → 代边界小数字慢放公式并做直观微证明 → 验毒对拍与回看讲义）从第 1 步开始，严禁首轮剧透解法方向或算法名，绝不给完整 AC 代码：\n\n${cleanRaw}`,
+        concept: `老师你好！我想学懂一个概念/知识点，请用六年级秒懂的大白话和具体小数字一口气把原理讲透（不用卡着不告诉定义，讲完最后只用 1 道 10 秒小检验题考考我是否听懂；当然不要直接给具体 OJ 题 AC 代码）：\n\n${cleanRaw}`,
+        wa: `教练你好！我这道题 WA 了，请先帮我核对数学模型和任氏验毒四件套边界（绝不要直接剧透正解思路或替我改代码；若已连错 2 次请先喂 1 组 N<=4 极小反例让我手算或本地暴力对拍抓虫）：\n\n${cleanRaw}`,
+        tle: `教练你好！我这道题超时 TLE 了，先别告诉我怎么优化！请按【实战探索 + 数学搭桥 5 步法】先拿 1 组 N=3~4 具体小数字带我手算一遍，帮我自己看清哪一步算重了（严禁首轮剧透算法方向，绝不给 AC 代码）：\n\n${cleanRaw}`,
+        re: `教练你好！我这道题 RE/CE 了，请带我自己定位数组越界、初始化或语法问题（绝不替我改代码）：\n\n${cleanRaw}`,
+        pm: `教练你好！我刚刚把这道题 AC 了！请按 post-mortem 的 3 秒“敲 1 确认”模式直接帮我提炼 3 行通关秘籍卡，我确认后请你调用 save_mistake_card 存入错题库：\n\n${cleanRaw}`,
       }
       return prompts[mode] || prompts.hint
     }
@@ -3984,6 +4108,8 @@ window.__ModuleLoader__.load({
       const chat = st.agyChat
       const scrollRef = React.useRef(null)
       const replyInputRef = React.useRef(null)
+      const intakeImgInputRef = React.useRef(null)
+      const replyImgInputRef = React.useRef(null)
       const isActive = Boolean(chat?.open && (chat.messages.length > 0 || chat.sending))
 
       const lastMsgLen = chat.messages.length > 0 ? String(chat.messages[chat.messages.length - 1]?.text || '').length : 0
@@ -3994,20 +4120,105 @@ window.__ModuleLoader__.load({
         }
       }, [chat.messages.length, lastMsgLen, chat.sending])
 
+      const renderAttachmentStrip = (items, { removable = false, onRemove = null, keyPrefix = 'att' } = {}) => {
+        if (!Array.isArray(items) || items.length === 0) return null
+        return h(
+          'div',
+          { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+          ...items.map((att, idx) => {
+            const src = att.dataUrl || (att.id ? `${API}/chat-image?id=${encodeURIComponent(att.id)}` : '')
+            return h(
+              'div',
+              {
+                key: att.localId || att.id || `${keyPrefix}-${idx}`,
+                style: {
+                  position: 'relative',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: src ? 3 : '4px 9px',
+                  borderRadius: 8,
+                  border: `1px solid ${C.border}`,
+                  background: C.layer,
+                },
+              },
+              src
+                ? h('img', {
+                    src,
+                    alt: att.label || `截图 ${idx + 1}`,
+                    title: att.label || `截图 ${idx + 1}`,
+                    style: {
+                      maxWidth: removable ? 76 : 220,
+                      maxHeight: removable ? 56 : 160,
+                      borderRadius: 6,
+                      objectFit: 'cover',
+                      display: 'block',
+                    },
+                    onError: (e) => {
+                      try {
+                        e.currentTarget.style.display = 'none'
+                      } catch {
+                        // ignore
+                      }
+                    },
+                  })
+                : null,
+              !src || !removable
+                ? h('span', { style: { fontSize: 11.5, color: C.sub } }, `📷 ${att.label || `截图 ${idx + 1}`}`)
+                : null,
+              removable && onRemove
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      title: '移除截图',
+                      onClick: () => onRemove(idx),
+                      style: {
+                        position: 'absolute',
+                        top: -6,
+                        right: -6,
+                        width: 18,
+                        height: 18,
+                        borderRadius: '50%',
+                        border: `1px solid ${C.border}`,
+                        background: C.base,
+                        color: C.text,
+                        fontSize: 11,
+                        lineHeight: 1,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      },
+                    },
+                    '×',
+                  )
+                : null,
+            )
+          }),
+        )
+      }
+
       const handleStartNew = () => {
         const raw = st.intakeText.trim()
-        if (!raw) {
-          setState({ error: '先输入题号、题面或报错信息哦！' })
+        const imgs = Array.isArray(st.intakeImages) ? st.intakeImages : []
+        if (!raw && imgs.length === 0) {
+          setState({ error: '先输入问题、粘贴 OJ 题目链接，或贴 1 张截图哦！' })
           return
         }
         const mode = st.intakeMode || 'hint'
-        const labels = { hint: '探索建模', wa: 'WA 排错', tle: 'TLE 重拆', re: 'RE/CE 排查', pm: 'AC 存秘籍' }
+        const isConcept = mode === 'concept'
+        const labels = { hint: '探索建模', concept: '听课学知识点', wa: 'WA 排错', tle: 'TLE 重拆', re: 'RE/CE 排查', pm: 'AC 存秘籍' }
+        const snippet = raw ? raw.slice(0, 18).replace(/\s+/g, ' ') : `📷 ${imgs.length} 张截图`
         void launchCoachSession({
           presetId: 'oi-coach',
           intakeMode: mode,
-          title: `${labels[mode]} · ${raw.slice(0, 18).replace(/\s+/g, ' ')}`,
-          displayText: raw,
+          subMode: isConcept ? 'concept-learn' : '',
+          skipProblemContext: isConcept && !/https?:\/\//i.test(raw),
+          title: `${labels[mode] || '探索建模'} · ${snippet}`,
+          displayText: raw || `📷 [${imgs.length} 张截图] 请帮我看看图里的问题`,
           previewQuery: raw,
+          images: imgs,
           prompt: buildQuickPrompt(mode, raw),
         })
       }
@@ -4422,8 +4633,22 @@ window.__ModuleLoader__.load({
 
         const modes = [
           { id: 'hint', label: '🧮 探索建模' },
+          { id: 'concept', label: '📖 听课学知识点' },
           { id: 'wa', label: '🩺 排错 / TLE' },
         ]
+        const gs = g.summary || {}
+        const blindDoneCount = allBlindIds.filter((id) => ansMap[id] !== undefined).length
+        const allTplIds = GESP8_TEMPLATE_PACKS.flatMap((pk) => pk.questions.map((q) => q.id))
+        const tplDoneCount = allTplIds.filter((id) => ansMap[id] !== undefined).length
+        const finishedMocks = (g.mockSuites || []).filter((m) => m.completedAll3 && m.totalScore !== null)
+        const bestMockScore = finishedMocks.length > 0 ? Math.max(...finishedMocks.map((m) => m.totalScore)) : null
+        const quickGespBlocks = [
+          { sub: 'objective', icon: '📝', title: '客观题 44+ 特训', stat: `微卡 ${blindDoneCount}/${allBlindIds.length} · 平时卷 ${gs.objRegularDone || 0}/${gs.objRegularTotal || 0}`, accent: step1Cleared ? C.ok : C.accent },
+          { sub: 'board', icon: '🗺️', title: '编程真题棋盘', stat: `已攻克 ${gs.progSolved || 0}/${gs.progTotal || 26} 题`, accent: C.accent },
+          { sub: 'mock', icon: '🏆', title: '100分全真模考舱', stat: bestMockScore !== null ? `合卷最高 ${bestMockScore}/100` : '限时合卷演练', accent: C.warn },
+          { sub: 'templates', icon: '🛡️', title: '四大模板排雷卡', stat: `模板卡 ${tplDoneCount}/${allTplIds.length}`, accent: C.sub },
+        ]
+        const isConceptSelected = st.intakeMode === 'concept'
         mainArea = h(
           'div',
           { className: 'oi-chat-room' },
@@ -4462,18 +4687,41 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { style: { fontSize: 13.5, color: C.sub } },
-                  '先把八级客观题打稳到 44/50 以上（不泄答案 + 变式验真），编程题跟着网课巩固即可；有急题随时提问',
+                  '先把八级客观题打稳到 44/50 以上（不泄答案 + 变式验真），不懂概念可点「📖 听课学知识点」痛快讲透，支持贴图与四大 OJ 题目链接！',
                 ),
               ),
               h(
                 'div',
                 { className: 'oi-composer' },
+                h('input', {
+                  ref: intakeImgInputRef,
+                  type: 'file',
+                  accept: 'image/png,image/jpeg,image/webp',
+                  multiple: true,
+                  style: { display: 'none' },
+                  onChange: async (e) => {
+                    const files = e.target?.files
+                    const nextImgs = await readAndCompressImages(files, st.intakeImages || [])
+                    setState({ intakeImages: nextImgs })
+                    try { e.target.value = '' } catch { /* ignore */ }
+                  },
+                }),
                 h('textarea', {
                   className: 'oi-textarea',
                   style: { minHeight: 62 },
-                  placeholder: '输入题号（如 790、797、abc485_c）、粘贴题面，或贴一段报错/超时的代码…（Ctrl/Cmd + Enter 发送）',
+                  placeholder: isConceptSelected
+                    ? '问任何没听懂的概念或原理（如：什么是乘法逆元？C++虚函数怎么工作？），讲完只配 1 道 10 秒小检验…（支持 Ctrl+V 贴图）'
+                    : '输入题号（790/abc485_c）、贴洛谷/李拜天/AtCoder/好吧题目链接、Ctrl+V 贴截图，或贴报错代码…（Ctrl/Cmd+Enter 发送）',
                   value: st.intakeText,
                   onChange: (e) => setState({ intakeText: e.target.value }),
+                  onPaste: async (e) => {
+                    const imgs = extractClipboardImages(e)
+                    if (imgs.length > 0) {
+                      e.preventDefault()
+                      const nextImgs = await readAndCompressImages(imgs, st.intakeImages || [])
+                      setState({ intakeImages: nextImgs })
+                    }
+                  },
                   onKeyDown: (e) => {
                     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                       e.preventDefault()
@@ -4481,12 +4729,20 @@ window.__ModuleLoader__.load({
                     }
                   },
                 }),
+                renderAttachmentStrip(st.intakeImages || [], {
+                  removable: true,
+                  keyPrefix: 'intake',
+                  onRemove: (rmIdx) =>
+                    setState({
+                      intakeImages: (st.intakeImages || []).filter((_, i) => i !== rmIdx),
+                    }),
+                }),
                 h(
                   'div',
                   { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
                   h(
                     'div',
-                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
                     ...modes.map((m) =>
                       h(
                         'button',
@@ -4498,6 +4754,16 @@ window.__ModuleLoader__.load({
                         },
                         m.label,
                       ),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-chip',
+                        title: '选择截图或演草纸照片（也支持输入框内 Ctrl+V 直接粘贴）',
+                        onClick: () => intakeImgInputRef.current?.click?.(),
+                      },
+                      (st.intakeImages || []).length > 0 ? `🖼️ 加图 (${st.intakeImages.length}/3)` : '🖼️ 加图',
                     ),
                   ),
                   h(
@@ -4520,12 +4786,49 @@ window.__ModuleLoader__.load({
                       {
                         type: 'button',
                         className: 'oi-btn oi-btn-primary',
-                        disabled: !!st.busy || !st.intakeText.trim(),
+                        disabled: !!st.busy || (!st.intakeText.trim() && (st.intakeImages || []).length === 0),
                         style: { padding: '8px 18px', fontSize: 13.5 },
                         onClick: handleStartNew,
                       },
-                      '开始辅导 →',
+                      isConceptSelected ? '开讲知识点 →' : '开始辅导 →',
                     ),
+                  ),
+                ),
+              ),
+
+              // 八级冲刺四大专区一键直达卡（不撑爆顶栏，同时 1 点直达四块）
+              h(
+                'div',
+                {
+                  style: {
+                    width: '100%',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                    gap: 8,
+                  },
+                },
+                ...quickGespBlocks.map((b) =>
+                  h(
+                    'button',
+                    {
+                      key: b.sub,
+                      type: 'button',
+                      className: 'oi-btn',
+                      style: {
+                        display: 'grid',
+                        gap: 3,
+                        textAlign: 'left',
+                        padding: '9px 11px',
+                        borderRadius: 10,
+                        borderColor: C.border,
+                        background: C.layer,
+                        alignItems: 'start',
+                        justifyContent: 'start',
+                      },
+                      onClick: () => setState({ tab: 'gesp8', gesp8SubTab: b.sub }),
+                    },
+                    h('div', { style: { fontSize: 12.5, fontWeight: 800, color: C.text } }, `${b.icon} ${b.title}`),
+                    h('div', { style: { fontSize: 11, color: b.accent, fontWeight: 600 } }, b.stat),
                   ),
                 ),
               ),
@@ -5073,8 +5376,15 @@ window.__ModuleLoader__.load({
                   : null,
                 h(
                   'div',
-                  { style: { fontWeight: 700, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-                  chat.title || '教练对话',
+                  { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
+                  chat.subMode === 'concept-learn'
+                    ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent, flexShrink: 0 } }, '📖 听课讲透')
+                    : null,
+                  h(
+                    'div',
+                    { style: { fontWeight: 700, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                    chat.title || '教练对话',
+                  ),
                 ),
               ),
               h(
@@ -5656,14 +5966,27 @@ window.__ModuleLoader__.load({
               { className: 'oi-chat-stream' },
               ...chat.messages.map((m, idx) =>
                 m.role === 'user'
-                  ? h('div', { key: idx, className: 'oi-msg-user' }, ...renderRichMessage(m.text, `u-${idx}`))
+                  ? h(
+                      'div',
+                      { key: idx, className: 'oi-msg-user', style: { display: 'grid', gap: 8 } },
+                      ...renderRichMessage(m.text, `u-${idx}`),
+                      renderAttachmentStrip(m.attachments, { removable: false, keyPrefix: `msg-${idx}` }),
+                    )
                   : h(
                       'div',
                       { key: idx, className: 'oi-msg-assistant' },
                       h(
                         'div',
                         { style: { fontSize: 12, color: C.sub, marginBottom: 6, display: 'flex', justifyContent: 'space-between', gap: 8 } },
-                        h('span', { style: { fontWeight: 600 } }, chat.mode === 'parent' ? '📊 家长教研官' : '🧭 OI 教练'),
+                        h(
+                          'span',
+                          { style: { fontWeight: 600 } },
+                          chat.mode === 'parent'
+                            ? '📊 家长教研官'
+                            : chat.subMode === 'concept-learn'
+                              ? '👨‍🏫 知识点讲师'
+                              : '🧭 OI 教练',
+                        ),
                         m.duration ? h('span', null, `${Number(m.duration).toFixed(1)}s`) : null,
                       ),
                       ...renderRichMessage(m.text, `a-${idx}`),
@@ -5726,15 +6049,22 @@ window.__ModuleLoader__.load({
                       '我的第 3 关边界坑：',
                       '先暂停，我明天画图再独立想',
                     ]
-                  : [
-                      'A',
-                      'B',
-                      'C',
-                      '✏️ 没听懂，撤掉字母退回小数字/画图',
-                      '🏷️ 帮我核对符号标牌（编号/位置/时间）',
-                      '给我一组 N≤4 的小反例',
-                      '请按 3 行通关秘籍卡帮我总结这道题',
-                    ]
+                  : chat.subMode === 'concept-learn'
+                    ? [
+                        '听懂了！再出 1 个小例子考我',
+                        '这一步还有点晕，换个大白话比喻讲',
+                        '这个点在八级客观题里常怎么挖坑？',
+                        '帮我总结成 3 句考场口诀',
+                      ]
+                    : [
+                        'A',
+                        'B',
+                        'C',
+                        '✏️ 没听懂，撤掉字母退回小数字/画图',
+                        '🏷️ 帮我核对符号标牌（编号/位置/时间）',
+                        '给我一组 N≤4 的小反例',
+                        '请按 3 行通关秘籍卡帮我总结这道题',
+                      ]
                 ).map((quick) =>
                   h(
                     'button',
@@ -5756,21 +6086,64 @@ window.__ModuleLoader__.load({
                   ),
                 ),
               ),
+              renderAttachmentStrip(st.replyImages || [], {
+                removable: true,
+                keyPrefix: 'reply',
+                onRemove: (rmIdx) =>
+                  setState({
+                    replyImages: (st.replyImages || []).filter((_, i) => i !== rmIdx),
+                  }),
+              }),
+              h('input', {
+                ref: replyImgInputRef,
+                type: 'file',
+                accept: 'image/png,image/jpeg,image/webp',
+                multiple: true,
+                style: { display: 'none' },
+                onChange: async (e) => {
+                  const files = e.target?.files
+                  const nextImgs = await readAndCompressImages(files, st.replyImages || [])
+                  setState({ replyImages: nextImgs })
+                  try { e.target.value = '' } catch { /* ignore */ }
+                },
+              }),
               h(
                 'div',
-                { style: { display: 'flex', gap: 10, alignItems: 'center' } },
+                { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn',
+                    title: '上传或 Ctrl+V 粘贴截图',
+                    disabled: chat.sending,
+                    style: { padding: '9px 12px', fontSize: 13, flexShrink: 0 },
+                    onClick: () => replyImgInputRef.current?.click?.(),
+                  },
+                  (st.replyImages || []).length > 0 ? `🖼️ ${st.replyImages.length}/3` : '🖼️ 加图',
+                ),
                 h('input', {
                   ref: replyInputRef,
                   type: 'text',
                   className: 'oi-reply-input',
                   value: chat.draft,
                   disabled: chat.sending,
-                  placeholder: '回复 A / B / C、演草纸算出的数字，或直接提问…（回车发送）',
+                  placeholder: chat.subMode === 'concept-learn'
+                    ? '继续追问不懂的地方，或回答小检验题…（支持 Ctrl+V 贴图，回车发送）'
+                    : '回复 A / B / C、演草纸算出的数字，或 Ctrl+V 贴截图提问…（回车发送）',
                   onChange: (e) => setState({ agyChat: { ...chat, draft: e.target.value } }),
+                  onPaste: async (e) => {
+                    const imgs = extractClipboardImages(e)
+                    if (imgs.length > 0) {
+                      e.preventDefault()
+                      const nextImgs = await readAndCompressImages(imgs, st.replyImages || [])
+                      setState({ replyImages: nextImgs })
+                    }
+                  },
                   onKeyDown: (e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault()
-                      void sendAgyMessage(chat.draft)
+                      void sendAgyMessage(chat.draft, { images: st.replyImages || [] })
                     }
                   },
                 }),
@@ -5780,8 +6153,8 @@ window.__ModuleLoader__.load({
                     type: 'button',
                     className: 'oi-btn oi-btn-primary',
                     style: { padding: '11px 20px', fontSize: 14 },
-                    disabled: chat.sending || !chat.draft.trim(),
-                    onClick: () => sendAgyMessage(chat.draft),
+                    disabled: chat.sending || (!chat.draft.trim() && (st.replyImages || []).length === 0),
+                    onClick: () => sendAgyMessage(chat.draft, { images: st.replyImages || [] }),
                   },
                   chat.sending ? '思考中…' : '发送',
                 ),
@@ -6060,7 +6433,13 @@ window.__ModuleLoader__.load({
         adopted: { label: '✅ 已采纳', color: C.ok },
         replied: { label: '💬 已回复', color: C.warn },
       }
-      const list = Array.isArray(items) ? items.slice(0, 5) : []
+      const cutoffMs = Date.now() - 90 * 24 * 3600 * 1000
+      const list = Array.isArray(items)
+        ? items.filter((it) => {
+            const t = Date.parse(it?.ts || '')
+            return !Number.isFinite(t) || t >= cutoffMs
+          })
+        : []
       return h(
         'div',
         { className: 'oi-modal-bg', onClick: () => setState({ feedbackModal: null }) },
@@ -6139,7 +6518,7 @@ window.__ModuleLoader__.load({
               ? h(
                   'div',
                   { style: { borderTop: `1px solid ${C.border}`, paddingTop: 12, display: 'grid', gap: 8 } },
-                  h('div', { style: { fontSize: 12.5, fontWeight: 700, color: C.sub } }, `我提过的建议（最近 ${list.length} 条）`),
+                  h('div', { style: { fontSize: 12.5, fontWeight: 700, color: C.sub } }, `我提过的建议（近 3 个月共 ${list.length} 条）`),
                   ...list.map((it) => {
                     const sb = statusBadges[it.status] || statusBadges.new
                     return h(
@@ -6853,49 +7232,73 @@ window.__ModuleLoader__.load({
               )
             : null,
 
-          // Sub-tab switcher
+          // 四大专区大入口卡片（1 点直达，清爽醒目）
           h(
             'div',
-            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
+            { style: { display: 'grid', gap: 8 } },
             h(
               'div',
-              { className: 'oi-nav-seg' },
-              h(
-                'button',
+              { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 } },
+              ...[
                 {
-                  type: 'button',
-                  className: `oi-nav-btn ${st.gesp8SubTab === 'board' ? 'oi-nav-btn-active' : ''}`,
-                  onClick: () => setState({ gesp8SubTab: 'board' }),
+                  id: 'board',
+                  icon: '🗺️',
+                  title: '编程真题棋盘',
+                  sub: `已攻克 ${s.progSolved}/${s.progTotal} 题`,
+                  accent: C.accent,
                 },
-                `🗺️ 编程真题棋盘（${s.progSolved}/${s.progTotal}）`,
-              ),
-              h(
-                'button',
                 {
-                  type: 'button',
-                  className: `oi-nav-btn ${st.gesp8SubTab === 'objective' ? 'oi-nav-btn-active' : ''}`,
-                  onClick: () => setState({ gesp8SubTab: 'objective' }),
+                  id: 'objective',
+                  icon: '📝',
+                  title: '客观题 44+ 特训',
+                  sub: `微卡 ${blindDone}/${allBlindIds.length} · 平时卷 ${s.objRegularDone}/${s.objRegularTotal}`,
+                  accent: s.objRecentAvg50 !== null && s.objRecentAvg50 >= 44 ? C.ok : C.warn,
                 },
-                `📝 客观题 44+ 特训（${blindDone}/${allBlindIds.length}）`,
-              ),
-              h(
-                'button',
                 {
-                  type: 'button',
-                  className: `oi-nav-btn ${st.gesp8SubTab === 'mock' ? 'oi-nav-btn-active' : ''}`,
-                  onClick: () => setState({ gesp8SubTab: 'mock' }),
+                  id: 'mock',
+                  icon: '🏆',
+                  title: '100分全真模考舱',
+                  sub: bestMockScore !== null ? `合卷最高 ${bestMockScore}/100` : '限时合卷演练',
+                  accent: C.warn,
                 },
-                '🏆 100分全真模考舱',
-              ),
-              h(
-                'button',
                 {
-                  type: 'button',
-                  className: `oi-nav-btn ${st.gesp8SubTab === 'templates' ? 'oi-nav-btn-active' : ''}`,
-                  onClick: () => setState({ gesp8SubTab: 'templates' }),
+                  id: 'templates',
+                  icon: '🛡️',
+                  title: '四大模板排雷卡',
+                  sub: `互动排雷 ${tplDone}/${allTplIds.length}`,
+                  accent: C.ok,
                 },
-                `🛡️ 四大模板排雷卡（${tplDone}/12）`,
-              ),
+              ].map((blk) => {
+                const active = st.gesp8SubTab === blk.id
+                return h(
+                  'button',
+                  {
+                    key: blk.id,
+                    type: 'button',
+                    className: 'oi-card',
+                    style: {
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      padding: '11px 14px',
+                      display: 'grid',
+                      gap: 4,
+                      borderColor: active ? C.accent : C.border,
+                      background: active ? C.layer : C.base,
+                      boxShadow: active ? `0 0 0 1px ${C.accent}` : 'none',
+                    },
+                    onClick: () => setState({ gesp8SubTab: blk.id }),
+                  },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 } },
+                    h('span', { style: { fontWeight: 800, fontSize: 13.5, color: C.text } }, `${blk.icon} ${blk.title}`),
+                    active
+                      ? h('span', { className: 'oi-pill', style: { fontSize: 10.5, color: C.accent, borderColor: C.accent } }, '当前')
+                      : null,
+                  ),
+                  h('div', { style: { fontSize: 12, color: active ? blk.accent : C.sub, fontWeight: 600 } }, blk.sub),
+                )
+              }),
             ),
             h(
               'span',
@@ -7788,15 +8191,20 @@ window.__ModuleLoader__.load({
               }),
               isSyncing ? '同步中…' : behindCount > 0 ? `有 ${behindCount} 项新记录` : '☁️ 自动同步',
             ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'oi-btn oi-btn-ghost',
-                onClick: () => setState({ feedbackModal: { category: 'feature', text: '', submitting: false } }),
-              },
-              '💡 提建议',
-            ),
+            (() => {
+              const fbList = Array.isArray(data?.studentFeedback) ? data.studentFeedback : []
+              const newFbCount = !data?.isWindows ? fbList.filter((f) => f?.status === 'new').length : 0
+              return h(
+                'button',
+                {
+                  type: 'button',
+                  className: newFbCount > 0 ? 'oi-btn' : 'oi-btn oi-btn-ghost',
+                  style: newFbCount > 0 ? { height: 30, padding: '0 10px', fontSize: 12, borderColor: C.accent, color: C.accent, fontWeight: 700 } : undefined,
+                  onClick: () => setState({ feedbackModal: { category: 'feature', text: '', submitting: false } }),
+                },
+                newFbCount > 0 ? `💡 新建议 (${newFbCount})` : '💡 提建议',
+              )
+            })(),
             h(
               'button',
               {
