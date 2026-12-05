@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.0.0：面向小学六年级 OI 选手与家长的 3 主分区智能教练工作台（全屏/独立专注模式、多行 Markdown 与贴图问答、四大 OJ 鉴权抓题与防剧透、八级冲刺四大专区、云端无感同步）。",
+  "description": "麒麒 OI 学习台 v1.0.1：面向小学六年级 OI 选手与家长的 3 主分区智能教练工作台（全屏/独立专注模式、多行 Markdown 与贴图问答、四大 OJ 鉴权抓题与防剧透、八级冲刺四大专区、云端无感同步）。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

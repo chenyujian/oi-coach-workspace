@@ -2966,6 +2966,20 @@ export function apply(ctx, config) {
 
   const activeChatJobs = new Map()
 
+  function cancelActiveJobForDelete(chatId) {
+    const job = activeChatJobs.get(chatId)
+    if (!job) return
+    job.deleted = true
+    job.done = true
+    if (job.cleanupTimer) clearTimeout(job.cleanupTimer)
+    try {
+      job.controller?.abort?.()
+    } catch {
+      // ignore
+    }
+    activeChatJobs.delete(chatId)
+  }
+
   ctx.on?.('dispose', () => {
     if (startupSyncTimer) clearTimeout(startupSyncTimer)
     if (debounceSyncTimer) clearTimeout(debounceSyncTimer)
@@ -5188,14 +5202,15 @@ export function apply(ctx, config) {
         model: chosenModel,
         streamedText: '',
         done: false,
+        deleted: false,
         error: null,
         cleanupTimer: null,
       }
       activeChatJobs.set(resolvedChatId, job)
 
       const finishRecordOnDisk = async ({ replyText = '', nextConvId = null, durationSeconds = null } = {}) => {
-        if (skipSaveHistory) {
-          return { id: reqChatId || null, title: chatTitle || '', previewQuery: persistedPreviewQuery, attachments: userAttachments }
+        if (skipSaveHistory || job.deleted) {
+          return { id: reqChatId || resolvedChatId || null, title: chatTitle || resolvedTitle || '', previewQuery: persistedPreviewQuery, attachments: userAttachments }
         }
         try {
           const nowIso = new Date().toISOString()
@@ -5587,6 +5602,7 @@ export function apply(ctx, config) {
         }
       }
       if (method === 'DELETE') {
+        cancelActiveJobForDelete(id)
         const removed = await deleteChatRecord(workspace, id)
         if (removed) await rememberDeletedNativeChatId(id)
         if (removed && existing?.mode !== 'parent') scheduleAutoSync('chat-deleted', 30_000)
@@ -5647,6 +5663,20 @@ export function apply(ctx, config) {
     }
   }
 
+  let ojCredsMutex = Promise.resolve()
+
+  async function runWithOjCredsLock(fn) {
+    let release
+    const prev = ojCredsMutex
+    ojCredsMutex = new Promise((r) => { release = r })
+    await prev
+    try {
+      return await fn()
+    } finally {
+      release()
+    }
+  }
+
   async function handleOjCredentials(req, res) {
     const method = (req.method || 'GET').toUpperCase()
     if (method === 'GET') {
@@ -5677,12 +5707,14 @@ export function apply(ctx, config) {
       const uKey = platform === 'haoba' ? 'HAOBA_USERNAME' : 'OILIBAITIAN_USERNAME'
       const pKey = platform === 'haoba' ? 'HAOBA_PASSWORD' : 'OILIBAITIAN_PASSWORD'
       if (body?.clear) {
-        await updateLocalOjEnvKeys(workspace, { [uKey]: null, [pKey]: null })
-        hydroSessionCache.delete(platform)
-        for (const k of liveProblemCache.keys()) {
-          if (k.startsWith(platform)) liveProblemCache.delete(k)
-        }
-        return sendJson(res, { ok: true, platform, configured: false, username: '' }, 200)
+        return await runWithOjCredsLock(async () => {
+          await updateLocalOjEnvKeys(workspace, { [uKey]: null, [pKey]: null })
+          hydroSessionCache.delete(platform)
+          for (const k of liveProblemCache.keys()) {
+            if (k.startsWith(platform)) liveProblemCache.delete(k)
+          }
+          return sendJson(res, { ok: true, platform, configured: false, username: '' }, 200)
+        })
       }
       const username = String(body?.username || '').trim()
       const password = String(body?.password || '')
@@ -5692,12 +5724,14 @@ export function apply(ctx, config) {
       if (!body?.skipVerify) {
         await loginHydroSession(platform, { forceRefresh: true, overrideCreds: { username, password } })
       }
-      await updateLocalOjEnvKeys(workspace, { [uKey]: username, [pKey]: password })
-      hydroSessionCache.delete(platform)
-      for (const k of liveProblemCache.keys()) {
-        if (k.startsWith(platform)) liveProblemCache.delete(k)
-      }
-      return sendJson(res, { ok: true, platform, configured: true, username }, 200)
+      return await runWithOjCredsLock(async () => {
+        await updateLocalOjEnvKeys(workspace, { [uKey]: username, [pKey]: password })
+        hydroSessionCache.delete(platform)
+        for (const k of liveProblemCache.keys()) {
+          if (k.startsWith(platform)) liveProblemCache.delete(k)
+        }
+        return sendJson(res, { ok: true, platform, configured: true, username }, 200)
+      })
     } catch (err) {
       return sendJson(res, { ok: false, error: err?.message || String(err) }, err?.statusCode || 400)
     }
@@ -5720,6 +5754,7 @@ export function apply(ctx, config) {
           return sendJson(res, { ok: false, error: '删除家长教研对话需要 Mac 家长端有效口令' }, 403)
         }
       }
+      cancelActiveJobForDelete(id)
       const deleted = await deleteChatRecord(workspace, id)
       if (deleted) await rememberDeletedNativeChatId(id)
       if (deleted && existing?.mode !== 'parent') scheduleAutoSync('chat-deleted', 30_000)

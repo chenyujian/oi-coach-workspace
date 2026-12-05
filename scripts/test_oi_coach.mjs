@@ -2940,6 +2940,40 @@ if (process.platform !== 'win32') {
       assert.equal(jStopOk().stopped, true)
       await slowPromise
 
+      // 2b. Deleting an in-flight chat aborts its job & must NEVER resurrect it on disk after completion
+      const deletePostHandler = tmpRoutes.get('/dsh-oi-coach/api/chat-delete')
+      assert.ok(deletePostHandler, 'Expected /api/chat-delete route')
+      process.env.FAKE_AGY_DELAY_MS = '240'
+      const { res: rDelStream, text: tDelStream } = makeRes()
+      const delStreamPromise = chatHandler(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          stream: true,
+          mode: 'coach',
+          skipProblemContext: true,
+          message: '测试进行中删除不回写',
+        }),
+        rDelStream,
+      )
+      let delChatId = ''
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 20))
+        const metaLine = tDelStream().split('\n').find((l) => l.includes('"type":"meta"'))
+        if (metaLine) {
+          delChatId = JSON.parse(metaLine).chatId
+          break
+        }
+      }
+      assert.ok(delChatId, 'Expected in-flight delete test chatId')
+      const { res: rDelOk, out: oDelOk, json: jDelOk } = makeRes()
+      await deletePostHandler(makeReq('POST', '/dsh-oi-coach/api/chat-delete', { id: delChatId }), rDelOk)
+      assert.equal(oDelOk.status, 200)
+      assert.equal(jDelOk().deleted, true)
+      await delStreamPromise
+      await new Promise((r) => setTimeout(r, 280))
+      const { res: rAfterDel, out: oAfterDel } = makeRes()
+      await singleChatHandler(makeReq('GET', `/dsh-oi-coach/api/chat?id=${encodeURIComponent(delChatId)}`), rAfterDel)
+      assert.equal(oAfterDel.status, 404, 'Deleted in-flight chat must NOT be resurrected on disk after background completion')
+
       // 3. GET/POST /api/oj-credentials: whitelist keys, no password leak, injection validation, preserves OI_PARENT_PIN
       const { res: rCred0, out: oCred0, json: jCred0 } = makeRes()
       await credsHandler(makeReq('GET', '/dsh-oi-coach/api/oj-credentials'), rCred0)
@@ -3025,9 +3059,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.0.0, stale wording cleanup & v1.0.0 focus-shell / Markdown UI assertions
+      // 5. Version 1.0.1, stale wording cleanup & focus-shell clearance / Markdown UI assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.0.0', 'package.json version must be 1.0.0')
+      assert.equal(pkgJson.version, '1.0.1', 'package.json version must be 1.0.1')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3035,12 +3069,14 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.0.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.0.0 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.0.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.0.1 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.0.0'",
+        "APP_VERSION = '1.0.1'",
         'oi-shell-focus',
+        'oi-shell-win',
+        'padding-right: 168px',
         '独立专注模式',
         '返回经典 Agent 模式',
         '预览 Markdown',
@@ -3051,7 +3087,7 @@ if (process.platform !== 'win32') {
         'renderInlineRich',
         'ojCredForm',
       ]) {
-        assert.ok(clientSrc.includes(token), `client.js missing v1.0.0 token: ${token}`)
+        assert.ok(clientSrc.includes(token), `client.js missing v1.0.1 token: ${token}`)
       }
 
       if (disposeTmp) disposeTmp()

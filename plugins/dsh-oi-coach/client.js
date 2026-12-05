@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.0.0'
+    const APP_VERSION = '1.0.1'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -574,6 +574,12 @@ window.__ModuleLoader__.load({
         height: 100vh;
         width: 100vw;
         background: var(--dsw-alias-bg-base);
+      }
+      .oi-shell-focus.oi-shell-win .oi-topbar {
+        padding-right: 168px;
+      }
+      .oi-shell-focus.oi-shell-mac .oi-topbar {
+        padding-left: 88px;
       }
       .oi-modal-bg {
         position: fixed;
@@ -8513,6 +8519,7 @@ window.__ModuleLoader__.load({
       }, [])
 
       const data = st.data
+      const isWinShell = data ? Boolean(data.isWindows) : true
       const hasLiveChat = Boolean(st.agyChat?.open && (st.agyChat.messages.length > 0 || st.agyChat.sending))
       const sync = st.syncStatus
       const isSyncing = st.busy === 'sync:git-sync' || st.busy === 'sync:all-ojs' || Boolean(sync?.running)
@@ -8521,7 +8528,7 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: st.focusMode ? 'oi-shell oi-shell-focus' : 'oi-shell' },
+        { className: st.focusMode ? `oi-shell oi-shell-focus ${isWinShell ? 'oi-shell-win' : 'oi-shell-mac'}` : 'oi-shell' },
         // Clean single-row top navigation bar
         h(
           'div',
