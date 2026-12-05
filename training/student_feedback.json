@@ -1,6 +1,24 @@
 {
-  "updatedAt": "2026-12-05T05:23:22.856Z",
+  "updatedAt": "2026-12-05T05:23:55.268Z",
   "items": [
+    {
+      "id": "fb-1796448235268-11e18c",
+      "ts": "2026-12-05T05:23:55.268Z",
+      "category": "feature",
+      "text": "还是有黑窗口，把它删了。",
+      "pageTab": "coach",
+      "platform": "win32",
+      "status": "new"
+    },
+    {
+      "id": "fb-1796448226087-705ae7",
+      "ts": "2026-12-05T05:23:46.087Z",
+      "category": "feature",
+      "text": "使这个AI可以fetch网页。",
+      "pageTab": "coach",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1796448202857-62f524",
       "ts": "2026-12-05T05:23:22.856Z",
