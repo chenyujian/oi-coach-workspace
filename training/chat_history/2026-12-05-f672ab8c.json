@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-05-f672ab8c",
+  "title": "WA 排错 · https://atcoder.jp",
+  "mode": "coach",
+  "subMode": "",
+  "model": "gemini-4-neon-high",
+  "conversationId": null,
+  "previewQuery": "https://atcoder.jp/contests/abc487/tasks/abc487_c",
+  "activeProbKey": "atcoder_abc487_c",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": true,
+  "createdAt": "2026-12-05T14:14:08.056Z",
+  "updatedAt": "2026-12-05T14:14:08.056Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "https://atcoder.jp/contests/abc487/tasks/abc487_c #include<bits/stdc++.h>\n#define int long long\nusing namespace std;\nstruct node{\n\tint x,y,z,px,py;\n};\nint a[555][555],d[555][555];\nint dx[]={1,0,-1,0};\nint dy[]={0,1,0,-1};\nint vis[555][555],n,s[555][555][2];\nint ans=INT_MAX;\nint dfs(int x,int y,int z){\n\t\n\tif(x==n&&y==n){\n\t\treturn 1;\n\t}\n\tif(s[x][y][z%2]!=0x3f3f3f3f3f3f3f3f){\n\t\treturn s[x][y][z%2];\n\t}\n\tint g=0x3f3f3f3f3f3f3f3f;\n\tfor(int i=0;i<4;i++){\n\t\tint nx=x+dx[i],ny=y+dy[i];\n\t\tif(nx>=1&&nx<=n&&ny>=1&&ny<=n){\n\t\t\tif(vis[nx][ny]==0){\n\t\t\t\tvis[nx][ny]=1;\n\t\t\t\tif(x==1&&y==1){\n\t\t\t\t\tg=min(g,dfs(nx,ny,z+1)+1);\n\t\t\t\t\tvis[nx][ny]=0;\n\t\t\t\t\tcontinue;\n\t\t\t\t}\n\t\t\t\tint zz=z+1;\n\t\t\t\tif(zz%2==0){\n\t\t\t\t\tif(a[nx][ny]<a[x][y]){\n\t\t\t\t\t\tg=min(g,dfs(nx,ny,z+1)+1);\n\t\t\t\t\t}\n\t\t\t\t}else{\n\t\t\t\t\tif(a[nx][ny]>a[x][y]){\n\t\t\t\t\t\tg=min(g,dfs(nx,ny,z+1)+1);\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tvis[nx][ny]=0;\n\t\t\t}\n\t\t} \n\t}\n\treturn s[x][y][z%2]=min(s[x][y][z%2],g);\n}\nsigned main(){\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\n\tcin>>n;\n\tfor(int i=1;i<=n;i++){\n\t\tfor(int j=1;j<=n;j++){\n\t\t\tcin>>a[i][j];\n\t\t}\t\n\t}\n\tvis[1][1]=1;\n\tmemset(s,0x3f,sizeof(s));\n\tint x=dfs(1,1,1);\n\tcout<<(x>255555?-1:x);\n\treturn 0;\n}",
+      "ts": "2026-12-05T14:14:08.056Z"
+    }
+  ]
+}
