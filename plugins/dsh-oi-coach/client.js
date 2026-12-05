@@ -930,6 +930,7 @@ window.__ModuleLoader__.load({
       lectureDigestModal: null,
       syncStatus: null,
       showSyncModal: false,
+      feedbackModal: null,
       activePrimerId: 'combo-mod',
       primerAnswers: {},
       docModal: null,
@@ -2023,6 +2024,40 @@ window.__ModuleLoader__.load({
         } catch {
           setState({ error: `请复制链接到浏览器打开：${url}` })
         }
+      }
+    }
+
+    async function submitStudentFeedback() {
+      const m = state.feedbackModal
+      if (!m || m.submitting) return
+      const clean = String(m.text || '').trim()
+      if (!clean) {
+        setState({ error: '先写一句你的建议或想法再发送哦！' })
+        return
+      }
+      setState({ feedbackModal: { ...m, submitting: true }, error: null })
+      try {
+        const res = await fetchJson(`${API}/feedback`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            category: m.category || 'feature',
+            text: clean,
+            pageTab: state.tab || 'coach',
+            activeTitle: state.agyChat?.open ? state.agyChat.title || '' : '',
+          }),
+        })
+        const nextItems = Array.isArray(res.items) ? res.items : state.data?.studentFeedback || []
+        setState({
+          feedbackModal: null,
+          data: state.data ? { ...state.data, studentFeedback: nextItems } : state.data,
+          notice: { text: '🎉 建议已发给爸爸啦！合理的好点子很快就会安排升级~' },
+        })
+      } catch (err) {
+        setState({
+          feedbackModal: { ...m, submitting: false },
+          error: `发送建议失败：${err?.message || err}`,
+        })
       }
     }
 
@@ -5924,6 +5959,132 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function FeedbackModal({ modal, items }) {
+      if (!modal) return null
+      const cats = [
+        { id: 'feature', label: '🛠️ 功能建议' },
+        { id: 'bug', label: '🐛 遇到问题' },
+        { id: 'coach', label: '🤖 教练节奏' },
+        { id: 'praise', label: '✨ 想保留/夸一夸' },
+      ]
+      const catNames = Object.fromEntries(cats.map((c) => [c.id, c.label]))
+      const statusBadges = {
+        new: { label: '📬 已收到', color: C.accent },
+        adopted: { label: '✅ 已采纳', color: C.ok },
+        replied: { label: '💬 已回复', color: C.warn },
+      }
+      const list = Array.isArray(items) ? items.slice(0, 5) : []
+      return h(
+        'div',
+        { className: 'oi-modal-bg', onClick: () => setState({ feedbackModal: null }) },
+        h(
+          'div',
+          { className: 'oi-modal', style: { width: 'min(540px, 94vw)' }, onClick: (e) => e.stopPropagation() },
+          h(
+            'div',
+            {
+              style: {
+                padding: '14px 20px',
+                borderBottom: `1px solid ${C.border}`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+              },
+            },
+            h('div', { style: { fontWeight: 800, fontSize: 15 } }, '💡 给爸爸和教练提建议'),
+            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => setState({ feedbackModal: null }) }, '关闭'),
+          ),
+          h(
+            'div',
+            { style: { padding: 18, display: 'grid', gap: 12, overflowY: 'auto' } },
+            h(
+              'div',
+              { style: { fontSize: 13, color: C.sub, lineHeight: 1.5 } },
+              '用着哪里不顺手、希望加什么功能，或觉得教练哪里讲得太快/太慢，都可以直接写下来——合理的好点子很快就会改上来看得见！',
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+              ...cats.map((c) =>
+                h(
+                  'button',
+                  {
+                    key: c.id,
+                    type: 'button',
+                    className: `oi-chip ${modal.category === c.id ? 'oi-chip-active' : ''}`,
+                    onClick: () => setState({ feedbackModal: { ...modal, category: c.id } }),
+                  },
+                  c.label,
+                ),
+              ),
+            ),
+            h('textarea', {
+              className: 'oi-textarea',
+              style: { minHeight: 88, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 12px' },
+              maxLength: 600,
+              placeholder: '说说哪里不顺手、想要什么新功能，或希望教练怎么讲…（Ctrl/Cmd + Enter 发送）',
+              value: modal.text || '',
+              onChange: (e) => setState({ feedbackModal: { ...modal, text: e.target.value } }),
+              onKeyDown: (e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault()
+                  void submitStudentFeedback()
+                }
+              },
+            }),
+            h(
+              'div',
+              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 } },
+              h('span', { style: { fontSize: 12, color: C.sub } }, `${String(modal.text || '').trim().length}/600 字 · 发送后自动同步给爸爸`),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'oi-btn oi-btn-primary',
+                  disabled: Boolean(modal.submitting) || !String(modal.text || '').trim(),
+                  onClick: () => void submitStudentFeedback(),
+                },
+                modal.submitting ? '发送中…' : '📨 发给爸爸',
+              ),
+            ),
+            list.length > 0
+              ? h(
+                  'div',
+                  { style: { borderTop: `1px solid ${C.border}`, paddingTop: 12, display: 'grid', gap: 8 } },
+                  h('div', { style: { fontSize: 12.5, fontWeight: 700, color: C.sub } }, `我提过的建议（最近 ${list.length} 条）`),
+                  ...list.map((it) => {
+                    const sb = statusBadges[it.status] || statusBadges.new
+                    return h(
+                      'div',
+                      {
+                        key: it.id,
+                        style: {
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          border: `1px solid ${C.border}`,
+                          background: C.layer,
+                          display: 'grid',
+                          gap: 4,
+                          fontSize: 12.5,
+                        },
+                      },
+                      h(
+                        'div',
+                        { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                        h('span', { style: { fontSize: 11.5, color: C.sub } }, `${catNames[it.category] || '💡 建议'} · ${String(it.ts || '').slice(0, 10)}`),
+                        h('span', { className: 'oi-pill', style: { fontSize: 11, color: sb.color, borderColor: sb.color } }, sb.label),
+                      ),
+                      h('div', { style: { color: C.text, lineHeight: 1.5, whiteSpace: 'pre-wrap' } }, it.text),
+                    )
+                  }),
+                )
+              : null,
+          ),
+        ),
+      )
+    }
+
     const GESP8_BLIND_PACKS = [
       {
         id: 'oop',
@@ -7510,6 +7671,15 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'oi-btn oi-btn-ghost',
+                onClick: () => setState({ feedbackModal: { category: 'feature', text: '', submitting: false } }),
+              },
+              '💡 提建议',
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'oi-btn oi-btn-ghost',
                 onClick: () => loadOverview(),
               },
               '↻ 刷新',
@@ -7629,6 +7799,10 @@ window.__ModuleLoader__.load({
           sync: st.syncStatus,
           isWindows: data ? Boolean(data.isWindows) : true,
           busy: st.busy,
+        }),
+        h(FeedbackModal, {
+          modal: st.feedbackModal,
+          items: st.data?.studentFeedback,
         }),
       )
     }

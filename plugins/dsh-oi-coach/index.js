@@ -2183,6 +2183,7 @@ export function apply(ctx, config) {
             'training/chat_history',
             'mistakes',
             'training/quiz_progress.json',
+            'training/student_feedback.json',
             'training/local_cpp_catalog.json',
           ].filter((rel) => existsSync(path.join(workspace, rel)))
           if (childPaths.length > 0) {
@@ -2749,12 +2750,13 @@ export function apply(ctx, config) {
       await syncLocalStudyCatalog(false)
     }
     const syncDir = path.join(workspace, 'training/sync_logs')
-    const [allSubs, solved, oiRecords, oiActivities, quizProg, localCatalog, solvedMd, unsolvedCleaned, mistakeCards, courseNotes, mOi, mLg, mHb, mAc, agyStatus] = await Promise.all([
+    const [allSubs, solved, oiRecords, oiActivities, quizProg, feedbackDoc, localCatalog, solvedMd, unsolvedCleaned, mistakeCards, courseNotes, mOi, mLg, mHb, mAc, agyStatus] = await Promise.all([
       readJsonFile(path.join(syncDir, 'all_submissions_timeline.json')),
       readJsonFile(path.join(syncDir, 'solved_timeline.json')),
       readJsonFile(path.join(syncDir, 'oilibaitian_uid79_records.json')),
       readJsonFile(path.join(syncDir, 'oilibaitian_uid79_activities.json')),
       readJsonFile(path.join(workspace, 'training', 'quiz_progress.json')),
+      readJsonFile(path.join(workspace, 'training', 'student_feedback.json')),
       readJsonFile(localCatalogPath),
       fs.readFile(path.join(workspace, 'profile', 'solved_timeline.md'), 'utf8').catch(() => ''),
       parseCleanedUnsolved(workspace),
@@ -2818,6 +2820,7 @@ export function apply(ctx, config) {
     const hwInfo = await buildLatestOiliHomework(workspace, oiActivities || [], oiRecords || [], data.gesp8)
     data.latestHomework = hwInfo.latestHomework
     data.quizProgress = quizProg || null
+    data.studentFeedback = Array.isArray(feedbackDoc?.items) ? feedbackDoc.items : []
     data.retestAlarm = await buildRetestAlarmData(workspace, quizProg?.retestRecords || {})
     data.localCppCatalog = localCatalog || null
     if (includeAgy) {
@@ -3030,21 +3033,28 @@ export function apply(ctx, config) {
         cmd = py.cmd
         args = [...py.prefixArgs, 'scripts/build_timeline.py']
       } else if (action === 'git-sync') {
+        if (process.platform === 'win32') {
+          await runSilentBackgroundSync('manual')
+          return sendJson(
+            res,
+            {
+              ok: true,
+              action,
+              sync: syncState,
+              output: syncState.lastMessage || '云端双向同步已完成',
+            },
+            200,
+          )
+        }
         const result = await runExclusiveGit(async () => {
           syncState.running = true
           try {
             const oldHead = existsSync(path.join(workspace, '.git'))
               ? String((await execGit(['rev-parse', 'HEAD'], 8_000).catch(() => ({ stdout: '' }))).stdout || '').trim()
               : ''
-            const gCmd = process.platform === 'win32' ? 'cmd.exe' : 'bash'
-            const gArgs =
-              process.platform === 'win32'
-                ? ['/c', 'scripts\\sync_windows.bat', '--no-pause']
-                : ['scripts/sync_mac.sh', 'chore: oi-coach board sync']
-            const gEnv = process.platform === 'win32' ? { ...execEnv, OI_NO_PAUSE: '1' } : execEnv
-            const out = await execFileAsync(gCmd, gArgs, {
+            const out = await execFileAsync('bash', ['scripts/sync_mac.sh', 'chore: oi-coach board sync'], {
               cwd: workspace,
-              env: gEnv,
+              env: execEnv,
               timeout: 120_000,
               maxBuffer: 2 * 1024 * 1024,
               windowsHide: true,
@@ -4321,7 +4331,7 @@ export function apply(ctx, config) {
       if (process.platform === 'darwin') {
         await execFileAsync('open', [target], { timeout: 5000 })
       } else if (process.platform === 'win32') {
-        await execFileAsync('cmd.exe', ['/c', 'start', '', target], { timeout: 5000, windowsHide: true })
+        await execFileAsync('rundll32.exe', ['url.dll,FileProtocolHandler', target], { timeout: 5000, windowsHide: true })
       } else {
         await execFileAsync('xdg-open', [target], { timeout: 5000 })
       }
@@ -4690,6 +4700,72 @@ export function apply(ctx, config) {
     }
   }
 
+  let feedbackMutex = Promise.resolve()
+
+  async function handleFeedback(req, res) {
+    const method = (req.method || 'GET').toUpperCase()
+    const fbPath = path.join(workspace, 'training', 'student_feedback.json')
+    if (method === 'GET') {
+      const doc = (await readJsonFile(fbPath)) || {}
+      const items = Array.isArray(doc.items) ? doc.items : []
+      return sendJson(res, { ok: true, items }, 200)
+    }
+    if (method !== 'POST') {
+      return sendJson(res, { ok: false, error: '仅支持 GET/POST' }, 405)
+    }
+    try {
+      const body = await readNodeJsonBody(req, 16 * 1024)
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return sendJson(res, { ok: false, error: '请求体必须为 JSON 对象' }, 400)
+      }
+      const rawText = typeof body.text === 'string' ? body.text.trim() : ''
+      if (!rawText || rawText.length > 600) {
+        return sendJson(res, { ok: false, error: '建议内容需为 1~600 字的文本' }, 400)
+      }
+      const ALLOWED_CATS = new Set(['feature', 'bug', 'coach', 'praise'])
+      const category = ALLOWED_CATS.has(String(body.category || '')) ? String(body.category) : 'feature'
+      const pageTab = typeof body.pageTab === 'string' ? body.pageTab.trim().slice(0, 32) : ''
+      const activeTitle = typeof body.activeTitle === 'string' ? body.activeTitle.trim().slice(0, 80) : ''
+
+      const runWrite = async () => {
+        await fs.mkdir(path.dirname(fbPath), { recursive: true })
+        const prev = (await readJsonFile(fbPath)) || {}
+        const prevItems = Array.isArray(prev.items) ? prev.items : []
+        const nowIso = new Date().toISOString()
+        const item = {
+          id: `fb-${Date.now()}-${randomUUID().slice(0, 6)}`,
+          ts: nowIso,
+          category,
+          text: rawText,
+          ...(pageTab ? { pageTab } : {}),
+          ...(activeTitle ? { activeTitle } : {}),
+          platform: process.platform,
+          status: 'new',
+        }
+        const items = [item, ...prevItems].slice(0, 100)
+        await fs.writeFile(fbPath, JSON.stringify({ updatedAt: nowIso, items }, null, 2) + '\n', 'utf8')
+        scheduleAutoSync('feedback', 15_000)
+        return { ok: true, item, items }
+      }
+
+      const prevMutex = feedbackMutex
+      let releaseMutex
+      feedbackMutex = new Promise((resolve) => {
+        releaseMutex = resolve
+      })
+      let result
+      try {
+        await prevMutex
+        result = await runWrite()
+      } finally {
+        releaseMutex()
+      }
+      return sendJson(res, result, 200)
+    } catch (err) {
+      return sendJson(res, { ok: false, error: err?.message || String(err) }, 400)
+    }
+  }
+
   async function handleStaticCheck(req, res) {
     if ((req.method || 'GET').toUpperCase() !== 'POST') {
       return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
@@ -4913,6 +4989,7 @@ export function apply(ctx, config) {
       [`${API_BASE}/chat-delete`, handleDeleteChatPost],
       [`${API_BASE}/save-card`, handleSaveCard],
       [`${API_BASE}/quiz-progress`, handleQuizProgress],
+      [`${API_BASE}/feedback`, handleFeedback],
       [`${API_BASE}/static-check`, handleStaticCheck],
       [`${API_BASE}/study-folders`, handleStudyFolders],
       [`${API_BASE}/local-cpp-file`, handleLocalCppFile],

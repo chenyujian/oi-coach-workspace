@@ -134,6 +134,7 @@ await test('Route & tool registration completeness', async () => {
     '/dsh-oi-coach/api/chat-delete',
     '/dsh-oi-coach/api/save-card',
     '/dsh-oi-coach/api/quiz-progress',
+    '/dsh-oi-coach/api/feedback',
     '/dsh-oi-coach/api/static-check',
     '/dsh-oi-coach/api/open-math-lab',
     '/dsh-oi-coach/api/open-oj',
@@ -1027,6 +1028,36 @@ await test('Chat history APIs (list, get, delete, path traversal rejection) & PO
     assert.equal(qzAfterRet.gesp8Answers['conc-a'], 2)
     assert.ok(qzAfterRet.objCleared?.['2718']?.['6'])
 
+    // Verify /api/feedback GET/POST validation, concurrency & persistence (student_feedback.json), plus zero Windows cmd.exe flash spawns in index.js
+    const { res: rFbDel, out: oFbDel } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/feedback')(makeReq('DELETE', '/dsh-oi-coach/api/feedback'), rFbDel)
+    assert.equal(oFbDel.status, 405)
+    for (const badFb of [{}, { text: '   ' }, { text: 'a'.repeat(601) }, []]) {
+      const { res: rFbBad, out: oFbBad } = makeRes()
+      await tmpRoutes.get('/dsh-oi-coach/api/feedback')(makeReq('POST', '/dsh-oi-coach/api/feedback', badFb), rFbBad)
+      assert.equal(oFbBad.status, 400, `Expected 400 for malformed feedback payload`)
+    }
+    const rFb1 = makeRes()
+    const rFb2 = makeRes()
+    await Promise.all([
+      tmpRoutes.get('/dsh-oi-coach/api/feedback')(
+        makeReq('POST', '/dsh-oi-coach/api/feedback', { category: 'feature', text: '希望加上错题统计开关', pageTab: 'coach' }),
+        rFb1.res,
+      ),
+      tmpRoutes.get('/dsh-oi-coach/api/feedback')(
+        makeReq('POST', '/dsh-oi-coach/api/feedback', { category: 'coach', text: '教练说话再简短一点' }),
+        rFb2.res,
+      ),
+    ])
+    assert.equal(rFb1.out.status, 200)
+    assert.equal(rFb2.out.status, 200)
+    const { res: rFbGet, out: oFbGet, json: jFbGet } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/feedback')(makeReq('GET', '/dsh-oi-coach/api/feedback'), rFbGet)
+    assert.equal(oFbGet.status, 200)
+    assert.equal(jFbGet().items.length, 2, 'Concurrent feedback POSTs lost an entry!')
+    const idxSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'index.js'), 'utf8')
+    assert.ok(!idxSrc.includes('sync_windows.bat') && !idxSrc.includes("['/c', 'start', '', target]"), 'index.js must not spawn visible-risk cmd.exe for Windows sync or math-lab open!')
+
     // Verify teacher homework exemption: if teacher assigns a mock programming problem (e.g. 1800) in oilibaitian_uid79_activities.json, preview unlocks it while objective paper 2269 remains locked
     await fs.mkdir(path.join(tmpDir, 'training', 'sync_logs'), { recursive: true })
     await fs.mkdir(path.join(tmpDir, 'training', 'problem_cache'), { recursive: true })
@@ -1572,6 +1603,25 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     if (String(url).includes('/api/save-card')) {
       return { ok: true, status: 200, json: async () => ({ ok: true, saved: 'mistakes/2026-11-23-atcoder-abc485_c.md' }) }
     }
+    if (String(url).includes('/api/feedback')) {
+      const reqBody = opts?.body ? JSON.parse(opts.body) : {}
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          items: [
+            {
+              id: 'fb-mock-1',
+              ts: '2026-12-05T03:05:00.000Z',
+              category: reqBody.category || 'feature',
+              text: reqBody.text || '测试建议',
+              status: 'new',
+            },
+          ],
+        }),
+      }
+    }
     if (String(url).includes('/problem-preview')) {
       if (String(url).includes('q=2718')) {
         return {
@@ -1696,12 +1746,25 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.ok(!coachEmptyText.includes('CodePlan'), 'Engineering jargon leaked into coach UI!')
   assert.ok(!coachEmptyText.includes('21:15'), 'Removed 21:15 cutoff still visible in coach UI!')
 
-  // Open & close SyncStatusModal from topbar
+  // Open & close SyncStatusModal + FeedbackModal (💡 提建议) from topbar
   findButtons(tree).find((b) => flattenText(b).includes('自动同步')).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('云端无感自动同步中心') && flattenText(tree).includes('立即双向同步'), 'SyncStatusModal did not open')
   findButtons(tree).find((b) => flattenText(b).includes('关闭')).props.onClick()
   tree = slots.main()
+  const fbBtn = findButtons(tree).find((b) => flattenText(b).includes('提建议'))
+  assert.ok(fbBtn, 'Topbar missing 💡 提建议 button')
+  fbBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('给爸爸和教练提建议'), 'FeedbackModal did not open')
+  const fbTextarea = findByType(tree, 'textarea').find((ta) => String(ta.props?.placeholder || '').includes('不顺手'))
+  assert.ok(fbTextarea, 'FeedbackModal textarea missing')
+  fbTextarea.props.onChange({ target: { value: '希望增加一个一键复制错题的功能' } })
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('发给爸爸')).props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('建议已发给爸爸啦') && !flattenText(tree).includes('给爸爸和教练提建议'), 'Feedback submission notice or modal close failed')
 
   // 1b. Open chat from history sidebar -> restores messages, lectureNote chips & enables 存秘籍卡 modal
   const histItem = (function findHist(n) {
