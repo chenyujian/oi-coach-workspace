@@ -960,15 +960,108 @@ async function listMistakeCards(workspace) {
   }
 }
 
+const ALLOWED_OJ_ENV_KEYS = new Set([
+  'HAOBA_USERNAME',
+  'HAOBA_PASSWORD',
+  'OILIBAITIAN_USERNAME',
+  'OILIBAITIAN_PASSWORD',
+])
+
 function parseEnvValue(rawVal) {
   const v = String(rawVal || '').trim()
   if (!v) return ''
-  if ((v.startsWith('"') && v.includes('"', 1)) || (v.startsWith("'") && v.includes("'", 1))) {
-    const q = v[0]
-    const endIdx = v.indexOf(q, 1)
+  if (v.startsWith('"') && v.length >= 2) {
+    let out = ''
+    for (let i = 1; i < v.length; i += 1) {
+      if (v[i] === '\\' && i + 1 < v.length) {
+        out += v[i + 1]
+        i += 1
+      } else if (v[i] === '"') {
+        return out.trim()
+      } else {
+        out += v[i]
+      }
+    }
+    return v.slice(1).trim()
+  }
+  if (v.startsWith("'") && v.includes("'", 1)) {
+    const endIdx = v.indexOf("'", 1)
     return v.slice(1, endIdx).trim()
   }
   return v.replace(/\s+#.*$/, '').trim()
+}
+
+async function readLocalEnvMap(workspace) {
+  const map = {}
+  try {
+    const raw = await fs.readFile(path.join(workspace, '.env.local'), 'utf8')
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+      const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(trimmed)
+      if (m) map[m[1]] = parseEnvValue(m[2])
+    }
+  } catch {
+    // .env.local optional
+  }
+  for (const k of ALLOWED_OJ_ENV_KEYS) {
+    const ev = String(process.env[k] || '').trim()
+    if (ev) map[k] = ev
+  }
+  return map
+}
+
+async function updateLocalOjEnvKeys(workspace, updates) {
+  for (const [k, v] of Object.entries(updates || {})) {
+    if (!ALLOWED_OJ_ENV_KEYS.has(k)) {
+      throw Object.assign(new Error(`不允许写入非白名单配置键：${k}`), { statusCode: 400 })
+    }
+    if (v !== null) {
+      const str = String(v)
+      if (!str.trim() || str.length > 128 || /[\r\n\0]/.test(str)) {
+        throw Object.assign(new Error('账号或密码格式无效（不能包含换行或超过 128 字符）'), { statusCode: 400 })
+      }
+    }
+  }
+  const envPath = path.join(workspace, '.env.local')
+  let lines = []
+  try {
+    const raw = await fs.readFile(envPath, 'utf8')
+    lines = raw.split(/\r?\n/)
+    if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+  } catch {
+    lines = ['# 本地机密与平台账号配置（已加入 .gitignore，绝不提交到 Git）']
+  }
+
+  const remaining = new Map(Object.entries(updates || {}))
+  const nextLines = []
+  const formatEnvVal = (val) => {
+    const s = String(val)
+    if (/^[A-Za-z0-9_.-]+$/.test(s)) return s
+    return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  }
+
+  for (const line of lines) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)
+    if (m && remaining.has(m[1])) {
+      const nextVal = remaining.get(m[1])
+      remaining.delete(m[1])
+      if (nextVal !== null) {
+        nextLines.push(`${m[1]}=${formatEnvVal(nextVal)}`)
+      }
+      continue
+    }
+    nextLines.push(line)
+  }
+  for (const [k, nextVal] of remaining.entries()) {
+    if (nextVal !== null) {
+      nextLines.push(`${k}=${formatEnvVal(nextVal)}`)
+    }
+  }
+  await fs.writeFile(envPath, nextLines.join('\n') + '\n', { encoding: 'utf8', mode: 0o600 })
+  if (process.platform !== 'win32') {
+    await fs.chmod(envPath, 0o600).catch(() => {})
+  }
 }
 
 async function resolveParentPin(workspace) {
@@ -2871,10 +2964,21 @@ export function apply(ctx, config) {
     }
   }
 
+  const activeChatJobs = new Map()
+
   ctx.on?.('dispose', () => {
     if (startupSyncTimer) clearTimeout(startupSyncTimer)
     if (debounceSyncTimer) clearTimeout(debounceSyncTimer)
     if (heartbeatSyncTimer) clearInterval(heartbeatSyncTimer)
+    for (const job of activeChatJobs.values()) {
+      if (job.cleanupTimer) clearTimeout(job.cleanupTimer)
+      try {
+        job.controller?.abort?.()
+      } catch {
+        // ignore
+      }
+    }
+    activeChatJobs.clear()
     destroyAllWarmWorkers()
   })
 
@@ -3781,31 +3885,41 @@ export function apply(ctx, config) {
           blockedUrl: '',
         }
       }
-      if ((m = /^https:\/\/(?:www\.)?oilibaitian\.cn\/p\/(\d{1,6})(?:[?#].*)?$/i.exec(urlStr))) {
+      if ((m = /^https:\/\/(?:www\.)?oilibaitian\.cn\/p\/(\d{1,6})(?:\?([^#\s]*))?(?:#.*)?$/i.exec(urlStr))) {
         const pid = m[1]
+        const tidM = /(?:^|&)tid=([a-f0-9]{16,32})(?:&|$)/i.exec(m[2] || '')
+        const tid = tidM ? tidM[1].toLowerCase() : ''
+        const qs = tid ? `?tid=${tid}` : ''
         return {
           allowed: {
             platform: '信奥李拜天',
-            key: `oilibaitian_${pid}`,
+            authPlatform: 'oilibaitian',
+            key: tid ? `oilibaitian_${pid}_t_${tid}` : `oilibaitian_${pid}`,
             pid,
-            canonicalUrl: `https://www.oilibaitian.cn/p/${pid}`,
-            displayUrl: `https://www.oilibaitian.cn/p/${pid}`,
+            tid,
+            canonicalUrl: `https://www.oilibaitian.cn/p/${pid}${qs}`,
+            displayUrl: `https://www.oilibaitian.cn/p/${pid}${qs}`,
           },
           blockedUrl: '',
         }
       }
-      if ((m = /^https:\/\/(?:www\.)?haoba\.vip\/(?:d\/([a-z0-9_-]{2,24})\/)?p\/(\d{1,6})(?:[?#].*)?$/i.exec(urlStr))) {
+      if ((m = /^https:\/\/(?:www\.)?haoba\.vip\/(?:d\/([a-z0-9_-]{2,24})\/)?p\/(\d{1,6})(?:\?([^#\s]*))?(?:#.*)?$/i.exec(urlStr))) {
         const domain = m[1] || ''
         const pid = m[2]
+        const tidM = /(?:^|&)tid=([a-f0-9]{16,32})(?:&|$)/i.exec(m[3] || '')
+        const tid = tidM ? tidM[1].toLowerCase() : ''
         const prefix = domain ? `d/${domain}/` : ''
+        const qs = tid ? `?tid=${tid}` : ''
         return {
           allowed: {
             platform: domain ? `好吧(${domain})` : '好吧',
-            key: `haoba_${pid}`,
+            authPlatform: 'haoba',
+            key: tid ? `haoba_${pid}_t_${tid}` : `haoba_${pid}`,
             pid,
             domain,
-            canonicalUrl: `https://haoba.vip/${prefix}p/${pid}`,
-            displayUrl: `https://haoba.vip/${prefix}p/${pid}`,
+            tid,
+            canonicalUrl: `https://haoba.vip/${prefix}p/${pid}${qs}`,
+            displayUrl: `https://haoba.vip/${prefix}p/${pid}${qs}`,
           },
           blockedUrl: '',
         }
@@ -3832,7 +3946,11 @@ export function apply(ctx, config) {
     return s.trim()
   }
 
-  async function httpsFetchWithOptionalProxy(canonicalUrl, { headers = {}, timeoutMs = 8000, maxBytes = 512 * 1024 } = {}, redirectsLeft = 1) {
+  async function httpsFetchWithOptionalProxy(
+    canonicalUrl,
+    { method = 'GET', headers = {}, body = '', timeoutMs = 8000, maxBytes = 512 * 1024 } = {},
+    redirectsLeft = 1,
+  ) {
     const u = new URL(canonicalUrl)
     if (u.protocol !== 'https:') {
       throw new Error('Only HTTPS whitelisted URLs are permitted')
@@ -3851,16 +3969,18 @@ export function apply(ctx, config) {
     const doSingleFetch = () =>
       new Promise((resolve, reject) => {
         const targetPort = Number(u.port || 443)
+        const bodyBuf = body ? Buffer.from(String(body), 'utf8') : null
         const reqHeaders = {
           'User-Agent': 'Mozilla/5.0 (compatible; OI-Coach/1.0)',
           'Accept-Encoding': 'identity',
+          ...(bodyBuf ? { 'Content-Length': String(bodyBuf.length) } : {}),
           ...headers,
         }
         const reqOpts = {
           hostname: u.hostname,
           port: targetPort,
           path: `${u.pathname}${u.search}`,
-          method: 'GET',
+          method,
           headers: reqHeaders,
           agent: false,
         }
@@ -3911,9 +4031,15 @@ export function apply(ctx, config) {
             chunks.push(chunk)
           })
           res.on('end', () => {
+            const rawSetCookies = Array.isArray(res.headers['set-cookie'])
+              ? res.headers['set-cookie']
+              : res.headers['set-cookie']
+                ? [res.headers['set-cookie']]
+                : []
             finish(null, {
               status: res.statusCode || 0,
               headers: res.headers || {},
+              setCookies: rawSetCookies,
               body: Buffer.concat(chunks).toString('utf8'),
             })
           })
@@ -3927,18 +4053,101 @@ export function apply(ctx, config) {
         timer.unref?.()
 
         req.on('error', (err) => finish(err))
+        if (bodyBuf) req.write(bodyBuf)
         req.end()
       })
 
     const out = await doSingleFetch()
-    if ([301, 302, 303, 307, 308].includes(out.status) && redirectsLeft > 0 && out.headers.location) {
+    if (method === 'GET' && [301, 302, 303, 307, 308].includes(out.status) && redirectsLeft > 0 && out.headers.location) {
       const nextU = new URL(String(out.headers.location), u)
+      if (/\/login\b/i.test(nextU.pathname)) {
+        return { ...out, redirectedToLogin: true }
+      }
       if (nextU.protocol === 'https:' && nextU.hostname === u.hostname && (!nextU.port || nextU.port === '443')) {
-        return httpsFetchWithOptionalProxy(nextU.toString(), { headers, timeoutMs, maxBytes }, redirectsLeft - 1)
+        return httpsFetchWithOptionalProxy(nextU.toString(), { method, headers, timeoutMs, maxBytes }, redirectsLeft - 1)
       }
       throw new Error('Blocked unsafe cross-host redirect')
     }
     return out
+  }
+
+  const hydroSessionCache = new Map()
+
+  function mergeCookiesToJar(jar, setCookies = []) {
+    for (const raw of setCookies) {
+      const firstPart = String(raw || '').split(';')[0]
+      const eq = firstPart.indexOf('=')
+      if (eq > 0) {
+        const name = firstPart.slice(0, eq).trim()
+        const val = firstPart.slice(eq + 1).trim()
+        if (name) jar.set(name, val)
+      }
+    }
+  }
+
+  function formatCookieJar(jar) {
+    return [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ')
+  }
+
+  async function loginHydroSession(platformKey, { forceRefresh = false, overrideCreds = null } = {}) {
+    if (platformKey !== 'haoba' && platformKey !== 'oilibaitian') {
+      return { cookie: '', hasCreds: false }
+    }
+    if (!forceRefresh && !overrideCreds) {
+      const cached = hydroSessionCache.get(platformKey)
+      if (cached && cached.cookie && Date.now() - cached.at < 25 * 60_000) {
+        return { cookie: cached.cookie, hasCreds: true }
+      }
+    }
+    const envMap = await readLocalEnvMap(workspace)
+    const userKey = platformKey === 'haoba' ? 'HAOBA_USERNAME' : 'OILIBAITIAN_USERNAME'
+    const passKey = platformKey === 'haoba' ? 'HAOBA_PASSWORD' : 'OILIBAITIAN_PASSWORD'
+    const username = String(overrideCreds?.username ?? envMap[userKey] ?? '').trim()
+    const password = String(overrideCreds?.password ?? envMap[passKey] ?? '').trim()
+    if (!username || !password) {
+      return { cookie: '', hasCreds: false }
+    }
+
+    const baseUrl = platformKey === 'haoba' ? 'https://haoba.vip' : 'https://www.oilibaitian.cn'
+    const jar = new Map()
+    const getRes = await httpsFetchWithOptionalProxy(`${baseUrl}/login`, {
+      headers: { Accept: 'text/html' },
+      timeoutMs: 8000,
+    })
+    mergeCookiesToJar(jar, getRes.setCookies)
+    if (/captcha|turnstile|recaptcha|hcaptcha|geetest/i.test(getRes.body)) {
+      throw new Error(`${platformKey === 'haoba' ? '好吧' : '信奥李拜天'}登录页触发人机验证，请暂改用 Ctrl+V 截图问教练。`)
+    }
+
+    const formBody = new URLSearchParams({
+      uname: username,
+      password,
+      rememberme: 'on',
+      tfa: '',
+      authnChallenge: '',
+    }).toString()
+    const postRes = await httpsFetchWithOptionalProxy(`${baseUrl}/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+        ...(jar.size > 0 ? { Cookie: formatCookieJar(jar) } : {}),
+      },
+      body: formBody,
+      timeoutMs: 8000,
+    })
+    mergeCookiesToJar(jar, postRes.setCookies)
+    if (postRes.status >= 400 || /"error"\s*:|Invalid|错误|失败/i.test(postRes.body.slice(0, 400))) {
+      throw new Error(`${platformKey === 'haoba' ? '好吧' : '信奥李拜天'}账号或密码有误，请检查后重试。`)
+    }
+    const cookieStr = formatCookieJar(jar)
+    if (!cookieStr) {
+      throw new Error(`${platformKey === 'haoba' ? '好吧' : '信奥李拜天'}未返回登录会话 Cookie，请检查账号密码。`)
+    }
+    if (!overrideCreds) {
+      hydroSessionCache.set(platformKey, { cookie: cookieStr, at: Date.now() })
+    }
+    return { cookie: cookieStr, hasCreds: true }
   }
 
   const liveProblemCache = new Map()
@@ -3979,21 +4188,22 @@ export function apply(ctx, config) {
       return { problem: null, blockedUrl: '', locked: true, needLogin: false }
     }
     const cached = liveProblemCache.get(allowed.key)
-    if (cached && Date.now() - cached.at < 30 * 60_000) {
-      return { problem: cached.problem, blockedUrl: '', needLogin: Boolean(cached.needLogin) }
+    if (cached && cached.problem && Date.now() - cached.at < 30 * 60_000) {
+      return { problem: cached.problem, blockedUrl: '', needLogin: false }
     }
 
-    try {
+    const requestOnce = async (cookieStr = '') => {
       const res = await httpsFetchWithOptionalProxy(allowed.canonicalUrl, {
         headers: {
           Accept: allowed.platform === 'AtCoder' ? 'text/html' : 'application/json, text/html;q=0.8',
+          ...(cookieStr ? { Cookie: cookieStr } : {}),
         },
         timeoutMs: 8000,
       })
 
       let title = allowed.pid
       let statement = ''
-      let needLogin = res.status === 401 || res.status === 403
+      let needLogin = res.status === 401 || res.status === 403 || Boolean(res.redirectedToLogin)
 
       if (allowed.platform === '洛谷' && res.status === 200) {
         try {
@@ -4054,19 +4264,44 @@ export function apply(ctx, config) {
           statement = mContent ? stripHtmlForProblem(mContent[1]) : stripHtmlForProblem(res.body)
         }
       }
+      return { title, statement, needLogin }
+    }
 
+    try {
+      let authCookie = ''
+      let hasCreds = false
+      if (allowed.authPlatform) {
+        const auth = await loginHydroSession(allowed.authPlatform).catch(() => ({ cookie: '', hasCreds: false }))
+        authCookie = auth.cookie
+        hasCreds = auth.hasCreds
+      }
+
+      let out = await requestOnce(authCookie)
+      if ((out.needLogin || !out.statement) && allowed.authPlatform && hasCreds) {
+        const fresh = await loginHydroSession(allowed.authPlatform, { forceRefresh: true }).catch(() => ({ cookie: '' }))
+        if (fresh.cookie) {
+          out = await requestOnce(fresh.cookie)
+        }
+      }
+
+      let statement = out.statement
       if (statement.length > 3200) {
         statement = statement.slice(0, 3200) + '\n...(已截断)'
       }
-      if (needLogin || !statement) {
-        liveProblemCache.set(allowed.key, { at: Date.now(), problem: null, needLogin: true })
-        return { problem: null, blockedUrl: '', needLogin: true }
+      if (out.needLogin || !statement) {
+        return {
+          problem: null,
+          blockedUrl: '',
+          needLogin: true,
+          needCredentials: Boolean(allowed.authPlatform && !hasCreds),
+          authPlatform: allowed.authPlatform || '',
+        }
       }
 
       const problem = {
         platform: allowed.platform,
         pid: allowed.pid,
-        title,
+        title: out.title,
         url: allowed.displayUrl,
         statement,
         attempts: null,
@@ -4127,7 +4362,11 @@ export function apply(ctx, config) {
           return `【白名单外链接拦截说明】孩子粘贴了非白名单网页链接（${liveMeta.blockedUrl}）。为防误抓题解破坏独立思考，你无法访问该网页。请直接用 2 句话温和告知孩子“为了防剧透，这里只自动读取信奥李拜天/洛谷/好吧/AtCoder 的题目页，请直接把题目文字或截图发给我”。`
         }
         if (liveMeta?.needLogin) {
-          return '【白名单题面需登录提示】孩子贴的 OJ 题目页需要登录权限暂未能直接读取正文，请温和请孩子把题面文字或截图发给你。'
+          if (liveMeta.needCredentials) {
+            const pLabel = liveMeta.authPlatform === 'haoba' ? '好吧' : '信奥李拜天'
+            return `【白名单题面需登录提示】孩子贴的 ${pLabel} 题目页需要登录本机尚未绑定的 ${pLabel} 账号，暂未读取正文。请温和告诉孩子：可以直接按 Ctrl+V 截图发给你（1 秒读图），也可以点顶栏「☁️ 自动同步 → 🔑 绑定 OJ 抓题账号」填一次自己的${pLabel}账号密码以后就自动直读。`
+          }
+          return '【白名单题面需登录提示】孩子贴的 OJ 题目页登录态失效或未授权读取，请温和请孩子把题面文字或 Ctrl+V 截图发给你。'
         }
         return ''
       }
@@ -4562,6 +4801,7 @@ export function apply(ctx, config) {
     if ((req.method || 'GET').toUpperCase() !== 'POST') {
       return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
     }
+    let clientClosed = false
     try {
       const body = await readNodeJsonBody(req, 8 * 1024 * 1024)
       const rawTextMsg = String(body?.message || '').trim()
@@ -4877,97 +5117,163 @@ export function apply(ctx, config) {
       const bin = await resolveAgyBinary()
       const ac = new AbortController()
       const onClose = () => {
-        if (!res.writableEnded) ac.abort()
+        clientClosed = true
       }
       res.on?.('close', onClose)
       req.on?.('aborted', onClose)
 
       const userAttachments = savedImages.map(({ id, mime, label }) => ({ id, mime, label }))
-      const persistTurn = async (replyText, nextConvId, durationSeconds) => {
-        if (skipSaveHistory) return { id: reqChatId || null, title: chatTitle || '', previewQuery: persistedPreviewQuery, attachments: userAttachments }
+      const resolvedChatId = existingRec?.id || reqChatId || `${localDateStamp()}-${randomUUID().slice(0, 8)}`
+      const nowStartIso = new Date().toISOString()
+      const baseMsgs = Array.isArray(existingRec?.messages) ? existingRec.messages : []
+      const cleanMsgSnippet = displayUserMsg.replace(/^(题目描述|问题描述)\s*/i, '').replace(/\s+/g, ' ').trim().slice(0, 26)
+      let resolvedTitle = existingRec?.title || chatTitle || cleanMsgSnippet || '新对话'
+      if (existingRec?.title && isGenericGreetingTitle(existingRec.title) && !isGenericGreetingTitle(displayUserMsg)) {
+        resolvedTitle = persistedPreviewQuery && !isGenericGreetingTitle(persistedPreviewQuery)
+          ? String(persistedPreviewQuery).replace(/\s+/g, ' ').slice(0, 26)
+          : cleanMsgSnippet || existingRec.title
+        if (!persistedPreviewQuery && cleanMsgSnippet) {
+          persistedPreviewQuery = cleanMsgSnippet
+        }
+      }
+      const finalPreviewQuery =
+        persistedPreviewQuery ||
+        (existingRec?.previewQuery && !isGenericGreetingTitle(existingRec.previewQuery) ? existingRec.previewQuery : cleanReqPreview)
+      const userMsgEntry = {
+        role: 'user',
+        text: displayUserMsg,
+        ...(userAttachments.length > 0 ? { attachments: userAttachments } : {}),
+        ts: nowStartIso,
+      }
+      let initialRecordSnapshot = null
+      if (!skipSaveHistory) {
+        initialRecordSnapshot = {
+          id: resolvedChatId,
+          title: resolvedTitle,
+          mode: existingRec?.mode === 'parent' ? 'parent' : mode,
+          ...(existingRec?.source ? { source: existingRec.source } : {}),
+          ...(existingRec?.workspaceLabel ? { workspaceLabel: existingRec.workspaceLabel } : {}),
+          subMode: subMode === 'stress-gen' ? (existingRec?.subMode || '') : (subMode || existingRec?.subMode || ''),
+          model: chosenModel,
+          conversationId: convId || existingRec?.conversationId || null,
+          previewQuery: finalPreviewQuery,
+          activeProbKey: resolvedProbKey || existingRec?.activeProbKey || '',
+          noteFullInjectedFor: {
+            ...(existingRec?.noteFullInjectedFor || {}),
+            ...(didInjectFullNote && resolvedProbKey ? { [resolvedProbKey]: true } : {}),
+          },
+          skipProblemContext: Boolean(existingRec?.skipProblemContext || skipProblemContext),
+          pending: true,
+          createdAt: existingRec?.createdAt || nowStartIso,
+          updatedAt: nowStartIso,
+          messages: [...baseMsgs, userMsgEntry],
+        }
+        await saveChatRecord(workspace, initialRecordSnapshot).catch(() => {})
+      }
+
+      const prevJob = activeChatJobs.get(resolvedChatId)
+      if (prevJob) {
+        if (prevJob.cleanupTimer) clearTimeout(prevJob.cleanupTimer)
+        try {
+          prevJob.controller?.abort?.()
+        } catch {
+          // ignore
+        }
+      }
+      const job = {
+        chatId: resolvedChatId,
+        mode: existingRec?.mode === 'parent' ? 'parent' : mode,
+        controller: ac,
+        startedAt: Date.now(),
+        model: chosenModel,
+        streamedText: '',
+        done: false,
+        error: null,
+        cleanupTimer: null,
+      }
+      activeChatJobs.set(resolvedChatId, job)
+
+      const finishRecordOnDisk = async ({ replyText = '', nextConvId = null, durationSeconds = null } = {}) => {
+        if (skipSaveHistory) {
+          return { id: reqChatId || null, title: chatTitle || '', previewQuery: persistedPreviewQuery, attachments: userAttachments }
+        }
         try {
           const nowIso = new Date().toISOString()
-          const rec = existingRec || (reqChatId ? await readChatRecord(workspace, reqChatId) : null)
-          const id = rec?.id || reqChatId || `${localDateStamp()}-${randomUUID().slice(0, 8)}`
-          const prevMsgs = Array.isArray(rec?.messages) ? rec.messages : []
-          const cleanMsgSnippet = displayUserMsg.replace(/^(题目描述|问题描述)\s*/i, '').replace(/\s+/g, ' ').trim().slice(0, 26)
-          let resolvedTitle = rec?.title || chatTitle || cleanMsgSnippet || '新对话'
-          // 若首轮孩子只发了“你好！”寒暄，第 2 轮贴出真实题目时自动把历史对话标题与检索词升级为真实题目
-          if (rec?.title && isGenericGreetingTitle(rec.title) && !isGenericGreetingTitle(displayUserMsg)) {
-            resolvedTitle = persistedPreviewQuery && !isGenericGreetingTitle(persistedPreviewQuery)
-              ? String(persistedPreviewQuery).replace(/\s+/g, ' ').slice(0, 26)
-              : cleanMsgSnippet || rec.title
-            if (!persistedPreviewQuery && cleanMsgSnippet) {
-              persistedPreviewQuery = cleanMsgSnippet
-            }
-          }
-          const finalPreviewQuery =
-            persistedPreviewQuery ||
-            (rec?.previewQuery && !isGenericGreetingTitle(rec.previewQuery) ? rec.previewQuery : cleanReqPreview)
-          const nextRec = {
-            id,
-            title: resolvedTitle,
-            mode: rec?.mode === 'parent' ? 'parent' : mode,
-            ...(rec?.source ? { source: rec.source } : {}),
-            ...(rec?.workspaceLabel ? { workspaceLabel: rec.workspaceLabel } : {}),
-            subMode: subMode === 'stress-gen' ? (rec?.subMode || '') : (subMode || rec?.subMode || ''),
+          const diskRec = (await readChatRecord(workspace, resolvedChatId)) || initialRecordSnapshot
+          const curMsgs = Array.isArray(diskRec?.messages) ? diskRec.messages : [userMsgEntry]
+          const nextMsgs = replyText
+            ? [
+                ...curMsgs,
+                {
+                  role: 'assistant',
+                  text: replyText,
+                  model: chosenModel,
+                  duration: durationSeconds ?? null,
+                  ts: nowIso,
+                },
+              ]
+            : curMsgs
+          const finalRec = {
+            ...(diskRec || {}),
+            id: resolvedChatId,
+            title: diskRec?.title || resolvedTitle,
+            mode: diskRec?.mode === 'parent' ? 'parent' : mode,
+            subMode: subMode === 'stress-gen' ? (diskRec?.subMode || '') : (subMode || diskRec?.subMode || ''),
             model: chosenModel,
-            conversationId: nextConvId || rec?.conversationId || null,
-            previewQuery: finalPreviewQuery,
-            activeProbKey: resolvedProbKey || rec?.activeProbKey || '',
+            conversationId: nextConvId || diskRec?.conversationId || null,
+            previewQuery: finalPreviewQuery || diskRec?.previewQuery || '',
+            activeProbKey: resolvedProbKey || diskRec?.activeProbKey || '',
             noteFullInjectedFor: {
-              ...(rec?.noteFullInjectedFor || {}),
+              ...(diskRec?.noteFullInjectedFor || {}),
               ...(didInjectFullNote && resolvedProbKey ? { [resolvedProbKey]: true } : {}),
             },
-            skipProblemContext: Boolean(rec?.skipProblemContext || skipProblemContext),
-            createdAt: rec?.createdAt || nowIso,
+            skipProblemContext: Boolean(diskRec?.skipProblemContext || skipProblemContext),
+            pending: false,
+            createdAt: diskRec?.createdAt || nowStartIso,
             updatedAt: nowIso,
-            messages: [
-              ...prevMsgs,
-              {
-                role: 'user',
-                text: displayUserMsg,
-                ...(userAttachments.length > 0 ? { attachments: userAttachments } : {}),
-                ts: nowIso,
-              },
-              {
-                role: 'assistant',
-                text: replyText,
-                model: chosenModel,
-                duration: durationSeconds ?? null,
-                ts: nowIso,
-              },
-            ],
+            messages: nextMsgs,
           }
-          await saveChatRecord(workspace, nextRec)
-          if (nextRec.mode !== 'parent') {
+          await saveChatRecord(workspace, finalRec)
+          if (finalRec.mode !== 'parent') {
             scheduleAutoSync('chat-idle', 90_000)
           }
-          return { id, title: resolvedTitle, previewQuery: finalPreviewQuery, attachments: userAttachments }
+          return { id: resolvedChatId, title: finalRec.title, previewQuery: finalRec.previewQuery, attachments: userAttachments }
         } catch {
-          return { id: reqChatId || null, title: chatTitle || '', previewQuery: persistedPreviewQuery, attachments: userAttachments }
+          return { id: resolvedChatId, title: resolvedTitle, previewQuery: finalPreviewQuery, attachments: userAttachments }
         }
       }
 
+      const scheduleJobCleanup = () => {
+        job.done = true
+        if (job.cleanupTimer) clearTimeout(job.cleanupTimer)
+        job.cleanupTimer = setTimeout(() => {
+          if (activeChatJobs.get(resolvedChatId) === job) {
+            activeChatJobs.delete(resolvedChatId)
+          }
+        }, 60_000)
+        job.cleanupTimer.unref?.()
+      }
+
       const agyEnv = await buildAgyEnv()
-      if (wantStream) {
+      if (wantStream && !clientClosed && !res.writableEnded) {
         res.writeHead(200, {
           'content-type': 'application/x-ndjson; charset=utf-8',
           'cache-control': 'no-cache, no-transform',
           'x-accel-buffering': 'no',
         })
-        res.write(JSON.stringify({ type: 'meta', model: chosenModel }) + '\n')
+        res.write(JSON.stringify({ type: 'meta', model: chosenModel, chatId: resolvedChatId }) + '\n')
       }
 
       let emittedDelta = false
-      const onStreamDelta = wantStream
-        ? (delta) => {
-            emittedDelta = true
-            if (!res.writableEnded) {
-              res.write(JSON.stringify({ type: 'delta', delta }) + '\n')
-            }
-          }
-        : undefined
+      const onStreamDelta = (delta) => {
+        const dStr = String(delta || '')
+        if (!dStr) return
+        emittedDelta = true
+        job.streamedText += dStr
+        if (wantStream && !clientClosed && !res.writableEnded) {
+          res.write(JSON.stringify({ type: 'delta', delta: dStr }) + '\n')
+        }
+      }
 
       let turnOut = null
       try {
@@ -5003,6 +5309,11 @@ export function apply(ctx, config) {
             throw firstErr
           }
         }
+      } catch (turnErr) {
+        await finishRecordOnDisk({})
+        job.error = String(turnErr?.message || turnErr)
+        scheduleJobCleanup()
+        throw turnErr
       } finally {
         res.off?.('close', onClose)
         req.off?.('aborted', onClose)
@@ -5011,19 +5322,23 @@ export function apply(ctx, config) {
       const replyText = String(turnOut?.response || '').trim()
       if (!replyText) {
         const emptyErr = `Antigravity 返回空内容（status=${turnOut?.status || 'unknown'}），请重试或切换模型。`
+        await finishRecordOnDisk({})
+        job.error = emptyErr
+        scheduleJobCleanup()
         if (wantStream) {
-          if (!res.writableEnded) {
+          if (!clientClosed && !res.writableEnded) {
             res.write(JSON.stringify({ type: 'error', error: emptyErr }) + '\n')
             res.end()
           }
           return
         }
-        return sendJson(res, { ok: false, error: emptyErr }, 502)
+        return !clientClosed && !res.writableEnded ? sendJson(res, { ok: false, error: emptyErr }, 502) : undefined
       }
 
       const nextConvId = turnOut?.conversationId || convId || null
       const durationSeconds = turnOut?.durationSeconds ?? null
-      const savedMeta = await persistTurn(replyText, nextConvId, durationSeconds)
+      const savedMeta = await finishRecordOnDisk({ replyText, nextConvId, durationSeconds })
+      scheduleJobCleanup()
       const doneBody = {
         ok: true,
         chatId: savedMeta.id,
@@ -5036,22 +5351,21 @@ export function apply(ctx, config) {
         reply: replyText,
       }
       if (wantStream) {
-        if (!res.writableEnded) {
+        if (!clientClosed && !res.writableEnded) {
           res.write(JSON.stringify({ type: 'done', ...doneBody }) + '\n')
           res.end()
         }
         return
       }
-      return sendJson(res, doneBody, 200)
+      return !clientClosed && !res.writableEnded ? sendJson(res, doneBody, 200) : undefined
     } catch (err) {
-      if (err?.name === 'AbortError' || err?.code === 'ABORT_ERR' || res.writableEnded) {
-        if (!res.writableEnded) {
-          if (res.headersSent) {
-            res.write(JSON.stringify({ type: 'error', aborted: true, error: '已取消本次思考' }) + '\n')
-            res.end()
-          } else {
-            return sendJson(res, { ok: false, aborted: true, error: '已取消本次思考' }, 499)
-          }
+      if (clientClosed || res.writableEnded) return
+      if (err?.name === 'AbortError' || err?.code === 'ABORT_ERR') {
+        if (res.headersSent) {
+          res.write(JSON.stringify({ type: 'error', aborted: true, error: '已取消本次思考' }) + '\n')
+          res.end()
+        } else {
+          return sendJson(res, { ok: false, aborted: true, error: '已取消本次思考' }, 499)
         }
         return
       }
@@ -5284,9 +5598,108 @@ export function apply(ctx, config) {
       if (!existing) {
         return sendJson(res, { ok: false, error: '找不到该历史对话' }, 404)
       }
-      return sendJson(res, { ok: true, chat: existing }, 200)
+      const job = activeChatJobs.get(id)
+      const inFlight = job
+        ? {
+            active: !job.done,
+            startedAt: job.startedAt,
+            model: job.model,
+            streamedText: job.streamedText,
+            error: job.error || null,
+          }
+        : null
+      return sendJson(res, { ok: true, chat: existing, ...(inFlight ? { inFlight } : {}) }, 200)
     } catch (err) {
       return sendJson(res, { ok: false, error: err?.message || String(err) }, 500)
+    }
+  }
+
+  async function handleChatStop(req, res) {
+    if ((req.method || 'GET').toUpperCase() !== 'POST') {
+      return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
+    }
+    try {
+      const body = await readNodeJsonBody(req, 16 * 1024)
+      const id = sanitizeChatId(body?.chatId || body?.id)
+      if (!id) {
+        return sendJson(res, { ok: false, error: '无效的对话 ID' }, 400)
+      }
+      const job = activeChatJobs.get(id)
+      if (!job) {
+        return sendJson(res, { ok: true, stopped: false }, 200)
+      }
+      if (job.mode === 'parent') {
+        const pin = body?.parentPin || req.headers?.['x-oi-parent-pin'] || ''
+        if (!(await verifyParentAccess(workspace, pin))) {
+          return sendJson(res, { ok: false, error: '停止家长教研对话需要 Mac 家长端有效口令' }, 403)
+        }
+      }
+      job.error = '已取消本次思考'
+      job.done = true
+      try {
+        job.controller?.abort?.()
+      } catch {
+        // ignore
+      }
+      return sendJson(res, { ok: true, stopped: true, chatId: id }, 200)
+    } catch (err) {
+      return sendJson(res, { ok: false, error: err?.message || String(err) }, 400)
+    }
+  }
+
+  async function handleOjCredentials(req, res) {
+    const method = (req.method || 'GET').toUpperCase()
+    if (method === 'GET') {
+      const envMap = await readLocalEnvMap(workspace)
+      const hbUser = String(envMap.HAOBA_USERNAME || '').trim()
+      const hbPass = String(envMap.HAOBA_PASSWORD || '').trim()
+      const oiUser = String(envMap.OILIBAITIAN_USERNAME || '').trim()
+      const oiPass = String(envMap.OILIBAITIAN_PASSWORD || '').trim()
+      return sendJson(
+        res,
+        {
+          ok: true,
+          haoba: { configured: Boolean(hbUser && hbPass), username: hbUser },
+          oilibaitian: { configured: Boolean(oiUser && oiPass), username: oiUser },
+        },
+        200,
+      )
+    }
+    if (method !== 'POST') {
+      return sendJson(res, { ok: false, error: '仅支持 GET / POST' }, 405)
+    }
+    try {
+      const body = await readNodeJsonBody(req, 16 * 1024)
+      const platform = String(body?.platform || '').trim().toLowerCase()
+      if (platform !== 'haoba' && platform !== 'oilibaitian') {
+        return sendJson(res, { ok: false, error: '仅支持绑定 haoba 或 oilibaitian 账号' }, 400)
+      }
+      const uKey = platform === 'haoba' ? 'HAOBA_USERNAME' : 'OILIBAITIAN_USERNAME'
+      const pKey = platform === 'haoba' ? 'HAOBA_PASSWORD' : 'OILIBAITIAN_PASSWORD'
+      if (body?.clear) {
+        await updateLocalOjEnvKeys(workspace, { [uKey]: null, [pKey]: null })
+        hydroSessionCache.delete(platform)
+        for (const k of liveProblemCache.keys()) {
+          if (k.startsWith(platform)) liveProblemCache.delete(k)
+        }
+        return sendJson(res, { ok: true, platform, configured: false, username: '' }, 200)
+      }
+      const username = String(body?.username || '').trim()
+      const password = String(body?.password || '')
+      if (!username || !password.trim()) {
+        return sendJson(res, { ok: false, error: '账号和密码均不能为空' }, 400)
+      }
+      if (!body?.skipVerify) {
+        await loginHydroSession(platform, { forceRefresh: true, overrideCreds: { username, password } })
+      }
+      await updateLocalOjEnvKeys(workspace, { [uKey]: username, [pKey]: password })
+      hydroSessionCache.delete(platform)
+      for (const k of liveProblemCache.keys()) {
+        if (k.startsWith(platform)) liveProblemCache.delete(k)
+      }
+      return sendJson(res, { ok: true, platform, configured: true, username }, 200)
+    } catch (err) {
+      return sendJson(res, { ok: false, error: err?.message || String(err) }, err?.statusCode || 400)
     }
   }
 
@@ -5793,7 +6206,9 @@ export function apply(ctx, config) {
       [`${API_BASE}/agy-chat`, handleAgyChat],
       [`${API_BASE}/chats`, handleListChats],
       [`${API_BASE}/chat`, handleSingleChat],
+      [`${API_BASE}/chat-stop`, handleChatStop],
       [`${API_BASE}/chat-delete`, handleDeleteChatPost],
+      [`${API_BASE}/oj-credentials`, handleOjCredentials],
       [`${API_BASE}/save-card`, handleSaveCard],
       [`${API_BASE}/quiz-progress`, handleQuizProgress],
       [`${API_BASE}/feedback`, handleFeedback],

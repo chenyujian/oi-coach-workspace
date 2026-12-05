@@ -5,6 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
+    const APP_VERSION = '1.0.0'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -532,6 +533,48 @@ window.__ModuleLoader__.load({
         border-color: var(--dsw-alias-brand-primary);
         background: var(--dsw-alias-bg-base);
       }
+      .oi-reply-textarea {
+        flex: 1;
+        min-height: 44px;
+        max-height: 150px;
+        resize: vertical;
+        border-radius: 11px;
+        border: 1px solid var(--dsw-alias-border-l1);
+        background: var(--dsw-alias-bg-layer-2);
+        color: var(--dsw-alias-label-primary);
+        padding: 10px 14px;
+        font-size: 14.5px;
+        line-height: 1.55;
+        font-family: inherit;
+        outline: none;
+      }
+      .oi-reply-textarea:focus {
+        border-color: var(--dsw-alias-brand-primary);
+        background: var(--dsw-alias-bg-base);
+      }
+      .oi-md-preview {
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px dashed var(--dsw-alias-border-l1);
+        background: var(--dsw-alias-bg-base);
+        font-size: 14px;
+        line-height: 1.75;
+        word-break: break-word;
+      }
+      .oi-list-item {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        padding-left: 4px;
+      }
+      .oi-shell-focus {
+        position: fixed;
+        inset: 0;
+        z-index: 9000;
+        height: 100vh;
+        width: 100vw;
+        background: var(--dsw-alias-bg-base);
+      }
       .oi-modal-bg {
         position: fixed;
         inset: 0;
@@ -932,12 +975,49 @@ window.__ModuleLoader__.load({
       lectureDigestModal: null,
       syncStatus: null,
       showSyncModal: false,
+      ojCreds: null,
+      ojCredForm: { open: false, haobaUser: '', haobaPass: '', oiliUser: '', oiliPass: '', saving: '' },
       feedbackModal: null,
+      focusMode: typeof localStorage !== 'undefined' && localStorage.getItem('oi_focus_mode_v1') === '1',
+      intakePreviewMd: false,
+      replyPreviewMd: false,
       activePrimerId: 'combo-mod',
       primerAnswers: {},
       docModal: null,
     }
     let seenPullAt = undefined
+
+    function saveActiveChatId(id) {
+      try {
+        if (typeof sessionStorage === 'undefined') return
+        if (id) sessionStorage.setItem('oi_active_chat_id_v1', String(id))
+        else sessionStorage.removeItem('oi_active_chat_id_v1')
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+
+    function loadActiveChatId() {
+      try {
+        if (typeof sessionStorage === 'undefined') return ''
+        return String(sessionStorage.getItem('oi_active_chat_id_v1') || '').trim()
+      } catch {
+        return ''
+      }
+    }
+
+    function toggleFocusMode() {
+      const next = !state.focusMode
+      setState({ focusMode: next })
+      try {
+        if (typeof localStorage !== 'undefined') {
+          if (next) localStorage.setItem('oi_focus_mode_v1', '1')
+          else localStorage.removeItem('oi_focus_mode_v1')
+        }
+      } catch {
+        // ignore storage restrictions
+      }
+    }
 
     function formatSyncTime(iso) {
       if (!iso) return '等待首次自动巡检'
@@ -1203,12 +1283,127 @@ window.__ModuleLoader__.load({
       }
     }
 
+    let inFlightPollTimer = null
+
+    function stopInFlightPolling() {
+      if (inFlightPollTimer) {
+        clearInterval(inFlightPollTimer)
+        inFlightPollTimer = null
+      }
+    }
+
+    async function loadOjCredentials() {
+      try {
+        const res = await fetchJson(`${API}/oj-credentials`)
+        setState({
+          ojCreds: { haoba: res.haoba, oilibaitian: res.oilibaitian },
+          ojCredForm: {
+            ...state.ojCredForm,
+            haobaUser: state.ojCredForm.haobaUser || res.haoba?.username || '',
+            oiliUser: state.ojCredForm.oiliUser || res.oilibaitian?.username || '',
+          },
+        })
+      } catch {
+        // ignore
+      }
+    }
+
+    async function saveOjCredentials(platform, clear = false) {
+      const f = state.ojCredForm || {}
+      const username = platform === 'haoba' ? f.haobaUser : f.oiliUser
+      const password = platform === 'haoba' ? f.haobaPass : f.oiliPass
+      setState({ ojCredForm: { ...f, saving: platform }, error: null, notice: null })
+      try {
+        const res = await fetchJson(`${API}/oj-credentials`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(clear ? { platform, clear: true } : { platform, username, password }),
+        })
+        const nextCreds = {
+          ...(state.ojCreds || {}),
+          [platform]: { configured: Boolean(res.configured), username: res.username || '' },
+        }
+        setState({
+          ojCreds: nextCreds,
+          ojCredForm: {
+            ...state.ojCredForm,
+            saving: '',
+            ...(platform === 'haoba' ? { haobaPass: '' } : { oiliPass: '' }),
+          },
+          notice: {
+            text: clear
+              ? `已解绑${platform === 'haoba' ? '好吧' : '信奥李拜天'}账号`
+              : `✅ ${platform === 'haoba' ? '好吧' : '信奥李拜天'}抓题账号（${res.username}）已验证并保存在本机！`,
+          },
+        })
+      } catch (err) {
+        setState({
+          ojCredForm: { ...state.ojCredForm, saving: '' },
+          error: `绑定账号失败：${err?.message || err}`,
+        })
+      }
+    }
+
+    function startInFlightPolling(chatId, parentPin = '') {
+      stopInFlightPolling()
+      if (!chatId) return
+      inFlightPollTimer = setInterval(async () => {
+        if (!state.agyChat?.open || state.agyChat.chatId !== chatId || !state.agyChat.sending) {
+          stopInFlightPolling()
+          return
+        }
+        try {
+          const res = await fetchJson(
+            `${API}/chat?id=${encodeURIComponent(chatId)}`,
+            parentPin ? { headers: { 'x-oi-parent-pin': parentPin } } : undefined,
+          )
+          const rec = res.chat
+          const inf = res.inFlight
+          if (inf && inf.active) {
+            const base = Array.isArray(rec?.messages) ? rec.messages : state.agyChat.messages
+            const mergedMsgs = inf.streamedText?.trim()
+              ? [...base.filter((m) => !m.streaming), { role: 'assistant', text: inf.streamedText, model: inf.model || rec?.model, streaming: true }]
+              : base
+            setState({
+              agyChat: {
+                ...state.agyChat,
+                messages: mergedMsgs,
+                activeModel: inf.model || state.agyChat.activeModel || '',
+                elapsed: Math.max(0, Math.floor((Date.now() - (inf.startedAt || Date.now())) / 1000)),
+              },
+            })
+            return
+          }
+          stopInFlightPolling()
+          if (rec) {
+            setState({
+              ...(inf?.error ? { error: inf.error } : {}),
+              agyChat: {
+                ...state.agyChat,
+                title: rec.title || state.agyChat.title,
+                conversationId: rec.conversationId || state.agyChat.conversationId,
+                previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : state.agyChat.previewQuery,
+                messages: Array.isArray(rec.messages) ? rec.messages : state.agyChat.messages,
+                activeModel: '',
+                sending: false,
+                elapsed: 0,
+              },
+            })
+            void loadChatHistory()
+          }
+        } catch {
+          // transient poll failure; retry next tick
+        }
+      }, 1200)
+    }
+
     async function openChatFromHistory(chatId) {
       if (!chatId) return
       const meta = (state.chatHistory || []).find((c) => c.id === chatId)
       const isParentChat = meta?.mode === 'parent'
       const pin = isParentChat ? ensureParentPin('查看家长教研对话，请输入家长口令：') : ''
       if (isParentChat && !pin) return
+      stopInFlightPolling()
       if (activeAgyAbort) {
         try { activeAgyAbort.abort() } catch { /* ignore */ }
         activeAgyAbort = null
@@ -1225,6 +1420,12 @@ window.__ModuleLoader__.load({
         )
         const rec = res.chat
         if (!rec) return
+        saveActiveChatId(rec.id)
+        const inf = res.inFlight && res.inFlight.active ? res.inFlight : null
+        const baseMsgs = Array.isArray(rec.messages) ? rec.messages : []
+        const initMsgs = inf && inf.streamedText?.trim()
+          ? [...baseMsgs, { role: 'assistant', text: inf.streamedText, model: inf.model || rec.model, streaming: true }]
+          : baseMsgs
         const quizCtx = rec.subMode === 'gesp8-quiz-drill' ? findGesp8QuizContextByTitle(rec.title) : null
         const restoredReturnNav =
           quizCtx?.returnNav ||
@@ -1240,6 +1441,7 @@ window.__ModuleLoader__.load({
           showProblemPreview: Boolean(quizCtx?.preview),
           showCoachToolbox: false,
           confirmObjClearQid: null,
+          replyPreviewMd: false,
           agyChat: {
             open: true,
             chatId: rec.id,
@@ -1249,12 +1451,16 @@ window.__ModuleLoader__.load({
             conversationId: rec.conversationId || null,
             previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || ''),
             skipProblemContext: Boolean(rec.skipProblemContext),
-            messages: Array.isArray(rec.messages) ? rec.messages : [],
+            messages: initMsgs,
             draft: '',
-            sending: false,
-            elapsed: 0,
+            activeModel: inf?.model || '',
+            sending: Boolean(inf),
+            elapsed: inf ? Math.max(0, Math.floor((Date.now() - (inf.startedAt || Date.now())) / 1000)) : 0,
           },
         })
+        if (inf) {
+          startInFlightPolling(rec.id, pin)
+        }
         const effectivePreview = rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || '')
         if (!quizCtx?.preview && effectivePreview && !rec.skipProblemContext) {
           void fetchProblemPreview(effectivePreview, rec.subMode === 'gesp8-obj-review')
@@ -1498,6 +1704,19 @@ window.__ModuleLoader__.load({
     }
 
     function cancelAgyRequest(clearMessages = false) {
+      stopInFlightPolling()
+      const targetChatId = state.agyChat?.chatId || ''
+      const wasSending = Boolean(state.agyChat?.sending)
+      if (!clearMessages && wasSending && targetChatId) {
+        void fetch(`${API}/chat-stop`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            chatId: targetChatId,
+            ...(state.agyChat?.mode === 'parent' ? { parentPin: activeParentPin } : {}),
+          }),
+        }).catch(() => {})
+      }
       if (activeAgyAbort) {
         try { activeAgyAbort.abort() } catch { /* ignore */ }
         activeAgyAbort = null
@@ -1505,6 +1724,9 @@ window.__ModuleLoader__.load({
       if (agyTimerId) {
         clearInterval(agyTimerId)
         agyTimerId = null
+      }
+      if (clearMessages) {
+        saveActiveChatId('')
       }
       setState({
         ...(clearMessages
@@ -1518,6 +1740,7 @@ window.__ModuleLoader__.load({
               confirmObjClearQid: null,
               returnNav: null,
               replyImages: [],
+              replyPreviewMd: false,
             }
           : {}),
         agyChat: {
@@ -1591,6 +1814,8 @@ window.__ModuleLoader__.load({
         error: null,
         notice: null,
         intakeText: '',
+        intakePreviewMd: false,
+        replyPreviewMd: false,
         ...(isNew ? { intakeImages: [] } : { replyImages: [] }),
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
         ...(isNew
@@ -1671,8 +1896,10 @@ window.__ModuleLoader__.load({
             }
             if (ev.type === 'meta') {
               activeModel = ev.model || ''
+              const metaChatId = ev.chatId || state.agyChat.chatId
+              if (metaChatId) saveActiveChatId(metaChatId)
               if (activeAgyAbort === controller) {
-                setState({ agyChat: { ...state.agyChat, activeModel } })
+                setState({ agyChat: { ...state.agyChat, activeModel, ...(metaChatId ? { chatId: metaChatId } : {}) } })
               }
             } else if (ev.type === 'delta') {
               streamedText += String(ev.delta || '')
@@ -1745,7 +1972,8 @@ window.__ModuleLoader__.load({
           state.problemPreview?.pid || state.agyChat.previewQuery || state.agyChat.chatId || state.agyChat.title || '_default',
         ).toLowerCase()
         const nextPreviewQ = res.previewQuery || state.agyChat.previewQuery
-        const nextChatId = res.chatId || chatId
+        const nextChatId = res.chatId || state.agyChat.chatId || chatId
+        if (nextChatId) saveActiveChatId(nextChatId)
         const nextTitle = res.title || state.agyChat.title
         const afterResolveScopeKey = String(
           state.problemPreview?.pid || nextPreviewQ || nextChatId || nextTitle || '_default',
@@ -1792,6 +2020,11 @@ window.__ModuleLoader__.load({
         if (agyTimerId) { clearInterval(agyTimerId); agyTimerId = null }
         if (err?.name === 'AbortError') {
           setState({ agyChat: { ...state.agyChat, sending: false, activeModel: '', elapsed: 0 } })
+          return
+        }
+        const liveCid = state.agyChat?.chatId || chatId
+        if (!controller.signal.aborted && liveCid && /network|fetch|aborted|load failed|terminated/i.test(String(err?.message || ''))) {
+          startInFlightPolling(liveCid, parentPin)
           return
         }
         const isAuthFailure = mode === 'parent' && /鉴权|口令|403/.test(String(err?.message || ''))
@@ -3390,8 +3623,9 @@ window.__ModuleLoader__.load({
       const ESC_DOLLAR = '\uE000'
       const src = String(line || '').replace(/\\\$/g, ESC_DOLLAR)
       const restore = (s) => s.replaceAll(ESC_DOLLAR, '$')
-      // Match inline code, inline math ($...$ or \(...\)), or bold (**...**)
-      const tokenRe = /`([^`\n]+)`|\\\((.+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$|\*\*([^*\n]+?)\*\*/g
+      // Match inline code, inline math ($...$ or \(...\)), safe https links, bold, strikethrough, or tight *italic*
+      const tokenRe =
+        /`([^`\n]+)`|\\\((.+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|\*\*([^*\n]+?)\*\*|~~([^~\n]+?)~~|\*([^\s*](?:[^*\n]*?[^\s*])?)\*/g
       const out = []
       let last = 0
       let idx = 0
@@ -3409,12 +3643,42 @@ window.__ModuleLoader__.load({
               ...renderMathNodes(expr, `${keyPrefix}-mn-${idx}`),
             ),
           )
-        } else if (m[4] !== undefined) {
+        } else if (m[4] !== undefined && m[5] !== undefined) {
+          out.push(
+            h(
+              'a',
+              {
+                key: `${keyPrefix}-a-${idx++}`,
+                href: m[5],
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                style: { color: C.accent, textDecoration: 'underline' },
+              },
+              restore(m[4]),
+            ),
+          )
+        } else if (m[6] !== undefined) {
           out.push(
             h(
               'strong',
               { key: `${keyPrefix}-b-${idx++}`, style: { fontWeight: 700 } },
-              ...renderInlineRich(restore(m[4]), `${keyPrefix}-bi-${idx}`),
+              ...renderInlineRich(restore(m[6]), `${keyPrefix}-bi-${idx}`),
+            ),
+          )
+        } else if (m[7] !== undefined) {
+          out.push(
+            h(
+              'del',
+              { key: `${keyPrefix}-s-${idx++}`, style: { opacity: 0.72 } },
+              ...renderInlineRich(restore(m[7]), `${keyPrefix}-si-${idx}`),
+            ),
+          )
+        } else if (m[8] !== undefined) {
+          out.push(
+            h(
+              'em',
+              { key: `${keyPrefix}-em-${idx++}`, style: { fontStyle: 'italic' } },
+              ...renderInlineRich(restore(m[8]), `${keyPrefix}-emi-${idx}`),
             ),
           )
         }
@@ -3470,7 +3734,17 @@ window.__ModuleLoader__.load({
       const elements = []
       blocks.forEach((blk, bIdx) => {
         if (blk.type === 'code') {
-          elements.push(h('pre', { key: `${keyBase}-cb-${bIdx}`, className: 'oi-code-block' }, blk.text))
+          elements.push(
+            h(
+              'pre',
+              {
+                key: `${keyBase}-cb-${bIdx}`,
+                className: 'oi-code-block',
+                ...(blk.lang ? { 'data-lang': blk.lang } : {}),
+              },
+              blk.text,
+            ),
+          )
           return
         }
         // 2. Split out display math blocks $$...$$ or \[...\]
@@ -3545,13 +3819,35 @@ window.__ModuleLoader__.load({
                   ...renderInlineRich(qText, `${keyBase}-qi-${bIdx}-${segIdx}-${i}`),
                 ),
               )
-            } else if (/^#{1,4}\s+/.test(trimmed)) {
-              const titleText = trimmed.replace(/^#{1,4}\s+/, '')
+            } else if (/^(#{1,4})\s+(.+)$/.test(trimmed)) {
+              const hm = /^(#{1,4})\s+(.+)$/.exec(trimmed)
+              const lvl = hm[1].length
+              const fSize = lvl === 1 ? 17 : lvl === 2 ? 15.5 : 14.5
               elements.push(
                 h(
                   'div',
-                  { key: `${keyBase}-h-${bIdx}-${segIdx}-${i}`, style: { fontWeight: 800, fontSize: 14.5, margin: '8px 0 4px' } },
-                  ...renderInlineRich(titleText, `${keyBase}-hi-${bIdx}-${segIdx}-${i}`),
+                  { key: `${keyBase}-h-${bIdx}-${segIdx}-${i}`, style: { fontWeight: 800, fontSize: fSize, margin: '8px 0 4px' } },
+                  ...renderInlineRich(hm[2], `${keyBase}-hi-${bIdx}-${segIdx}-${i}`),
+                ),
+              )
+            } else if (/^[-*+]\s+(.+)$/.test(trimmed)) {
+              const lm = /^[-*+]\s+(.+)$/.exec(trimmed)
+              elements.push(
+                h(
+                  'div',
+                  { key: `${keyBase}-ul-${bIdx}-${segIdx}-${i}`, className: 'oi-list-item' },
+                  h('span', { style: { color: C.accent, fontWeight: 700, flexShrink: 0 } }, '•'),
+                  h('div', { style: { flex: 1 } }, ...renderInlineRich(lm[1], `${keyBase}-uli-${bIdx}-${segIdx}-${i}`)),
+                ),
+              )
+            } else if (/^(\d+)\.\s+(.+)$/.test(trimmed)) {
+              const om = /^(\d+)\.\s+(.+)$/.exec(trimmed)
+              elements.push(
+                h(
+                  'div',
+                  { key: `${keyBase}-ol-${bIdx}-${segIdx}-${i}`, className: 'oi-list-item' },
+                  h('span', { style: { color: C.accent, fontWeight: 700, flexShrink: 0 } }, `${om[1]}.`),
+                  h('div', { style: { flex: 1 } }, ...renderInlineRich(om[2], `${keyBase}-oli-${bIdx}-${segIdx}-${i}`)),
                 ),
               )
             } else {
@@ -4706,29 +5002,37 @@ window.__ModuleLoader__.load({
                     try { e.target.value = '' } catch { /* ignore */ }
                   },
                 }),
-                h('textarea', {
-                  className: 'oi-textarea',
-                  style: { minHeight: 62 },
-                  placeholder: isConceptSelected
-                    ? '问任何没听懂的概念或原理（如：什么是乘法逆元？C++虚函数怎么工作？），讲完只配 1 道 10 秒小检验…（支持 Ctrl+V 贴图）'
-                    : '输入题号（790/abc485_c）、贴洛谷/李拜天/AtCoder/好吧题目链接、Ctrl+V 贴截图，或贴报错代码…（Ctrl/Cmd+Enter 发送）',
-                  value: st.intakeText,
-                  onChange: (e) => setState({ intakeText: e.target.value }),
-                  onPaste: async (e) => {
-                    const imgs = extractClipboardImages(e)
-                    if (imgs.length > 0) {
-                      e.preventDefault()
-                      const nextImgs = await readAndCompressImages(imgs, st.intakeImages || [])
-                      setState({ intakeImages: nextImgs })
-                    }
-                  },
-                  onKeyDown: (e) => {
-                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                      e.preventDefault()
-                      handleStartNew()
-                    }
-                  },
-                }),
+                st.intakePreviewMd
+                  ? h(
+                      'div',
+                      { className: 'oi-md-preview', style: { minHeight: 62 } },
+                      st.intakeText.trim()
+                        ? renderRichMessage(st.intakeText, 'intake-md-prev')
+                        : h('span', { style: { color: C.sub, fontSize: 13 } }, '（空内容 · 点右上角切回编辑，或先粘贴 Markdown / 代码 / 数学公式）'),
+                    )
+                  : h('textarea', {
+                      className: 'oi-textarea',
+                      style: { minHeight: 62 },
+                      placeholder: isConceptSelected
+                        ? '问任何没听懂的概念或原理（支持完整 Markdown / 代码块 / 表格 / Ctrl+V 贴图）…（Ctrl/Cmd+Enter 发送）'
+                        : '输入题号（790/abc485_c）、贴洛谷/李拜天/AtCoder/好吧题目链接、Ctrl+V 贴截图，或用 Markdown 写题目/代码…（Ctrl/Cmd+Enter 发送）',
+                      value: st.intakeText,
+                      onChange: (e) => setState({ intakeText: e.target.value }),
+                      onPaste: async (e) => {
+                        const imgs = extractClipboardImages(e)
+                        if (imgs.length > 0) {
+                          e.preventDefault()
+                          const nextImgs = await readAndCompressImages(imgs, st.intakeImages || [])
+                          setState({ intakeImages: nextImgs })
+                        }
+                      },
+                      onKeyDown: (e) => {
+                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                          e.preventDefault()
+                          handleStartNew()
+                        }
+                      },
+                    }),
                 renderAttachmentStrip(st.intakeImages || [], {
                   removable: true,
                   keyPrefix: 'intake',
@@ -4764,6 +5068,16 @@ window.__ModuleLoader__.load({
                         onClick: () => intakeImgInputRef.current?.click?.(),
                       },
                       (st.intakeImages || []).length > 0 ? `🖼️ 加图 (${st.intakeImages.length}/3)` : '🖼️ 加图',
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: `oi-chip ${st.intakePreviewMd ? 'oi-chip-active' : ''}`,
+                        title: '预览你写的 Markdown 排版效果',
+                        onClick: () => setState({ intakePreviewMd: !st.intakePreviewMd }),
+                      },
+                      st.intakePreviewMd ? '✏️ 继续编辑' : '👁️ 预览 Markdown',
                     ),
                   ),
                   h(
@@ -6109,44 +6423,67 @@ window.__ModuleLoader__.load({
               }),
               h(
                 'div',
-                { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+                { style: { display: 'flex', gap: 8, alignItems: 'flex-end' } },
                 h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'oi-btn',
-                    title: '上传或 Ctrl+V 粘贴截图',
-                    disabled: chat.sending,
-                    style: { padding: '9px 12px', fontSize: 13, flexShrink: 0 },
-                    onClick: () => replyImgInputRef.current?.click?.(),
-                  },
-                  (st.replyImages || []).length > 0 ? `🖼️ ${st.replyImages.length}/3` : '🖼️ 加图',
+                  'div',
+                  { style: { display: 'grid', gap: 5, flexShrink: 0 } },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn',
+                      title: '上传或 Ctrl+V 粘贴截图',
+                      disabled: chat.sending,
+                      style: { padding: '6px 10px', fontSize: 12.5 },
+                      onClick: () => replyImgInputRef.current?.click?.(),
+                    },
+                    (st.replyImages || []).length > 0 ? `🖼️ ${st.replyImages.length}/3` : '🖼️ 加图',
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: `oi-btn ${st.replyPreviewMd ? 'oi-chip-active' : ''}`,
+                      title: '预览输入内容的 Markdown 排版效果',
+                      style: { padding: '5px 10px', fontSize: 12 },
+                      onClick: () => setState({ replyPreviewMd: !st.replyPreviewMd }),
+                    },
+                    st.replyPreviewMd ? '✏️ 编辑' : '👁️ 预览 Markdown',
+                  ),
                 ),
-                h('input', {
-                  ref: replyInputRef,
-                  type: 'text',
-                  className: 'oi-reply-input',
-                  value: chat.draft,
-                  disabled: chat.sending,
-                  placeholder: chat.subMode === 'concept-learn'
-                    ? '继续追问不懂的地方，或回答小检验题…（支持 Ctrl+V 贴图，回车发送）'
-                    : '回复 A / B / C、演草纸算出的数字，或 Ctrl+V 贴截图提问…（回车发送）',
-                  onChange: (e) => setState({ agyChat: { ...chat, draft: e.target.value } }),
-                  onPaste: async (e) => {
-                    const imgs = extractClipboardImages(e)
-                    if (imgs.length > 0) {
-                      e.preventDefault()
-                      const nextImgs = await readAndCompressImages(imgs, st.replyImages || [])
-                      setState({ replyImages: nextImgs })
-                    }
-                  },
-                  onKeyDown: (e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault()
-                      void sendAgyMessage(chat.draft, { images: st.replyImages || [] })
-                    }
-                  },
-                }),
+                st.replyPreviewMd
+                  ? h(
+                      'div',
+                      { className: 'oi-md-preview', style: { flex: 1, minHeight: 44, maxHeight: 150, overflowY: 'auto' } },
+                      chat.draft.trim()
+                        ? renderRichMessage(chat.draft, 'reply-md-prev')
+                        : h('span', { style: { color: C.sub, fontSize: 13 } }, '（空内容 · 点左侧「✏️ 编辑」继续写 Markdown）'),
+                    )
+                  : h('textarea', {
+                      ref: replyInputRef,
+                      className: 'oi-reply-textarea',
+                      rows: 2,
+                      value: chat.draft,
+                      disabled: chat.sending,
+                      placeholder: chat.subMode === 'concept-learn'
+                        ? '支持多行 Markdown / 代码块 / Ctrl+V 贴图，Enter 发送，Shift+Enter 换行…'
+                        : '回复 A/B/C、贴多行 Markdown/代码，或 Ctrl+V 贴截图（Enter 发送，Shift+Enter 换行）…',
+                      onChange: (e) => setState({ agyChat: { ...chat, draft: e.target.value } }),
+                      onPaste: async (e) => {
+                        const imgs = extractClipboardImages(e)
+                        if (imgs.length > 0) {
+                          e.preventDefault()
+                          const nextImgs = await readAndCompressImages(imgs, st.replyImages || [])
+                          setState({ replyImages: nextImgs })
+                        }
+                      },
+                      onKeyDown: (e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault()
+                          void sendAgyMessage(chat.draft, { images: st.replyImages || [] })
+                        }
+                      },
+                    }),
                 h(
                   'button',
                   {
@@ -6326,15 +6663,19 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function SyncStatusModal({ open, sync, isWindows, busy }) {
+    function SyncStatusModal({ open, sync, isWindows, busy, ojCreds, ojCredForm }) {
       if (!open) return null
       const ojMeta = sync?.lastOjSync || null
+      const f = ojCredForm || {}
+      const hbOk = Boolean(ojCreds?.haoba?.configured)
+      const oiOk = Boolean(ojCreds?.oilibaitian?.configured)
+      const updateForm = (patch) => setState({ ojCredForm: { ...f, ...patch } })
       return h(
         'div',
         { className: 'oi-modal-bg', onClick: () => setState({ showSyncModal: false }) },
         h(
           'div',
-          { className: 'oi-modal', style: { width: 'min(480px, 94vw)' }, onClick: (e) => e.stopPropagation() },
+          { className: 'oi-modal', style: { width: 'min(520px, 94vw)' }, onClick: (e) => e.stopPropagation() },
           h(
             'div',
             {
@@ -6411,6 +6752,89 @@ window.__ModuleLoader__.load({
                       },
                     },
                     busy === 'sync:all-ojs' ? '抓题中…' : '⚡ 立即抓四平台新题',
+                  )
+                : null,
+            ),
+            h(
+              'div',
+              { style: { borderTop: `1px solid ${C.border}`, paddingTop: 12, display: 'grid', gap: 8 } },
+              h(
+                'div',
+                { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                h('span', { style: { fontSize: 13, fontWeight: 700, color: C.text } }, '🔑 OJ 抓题账号（仅存本机 .env.local，绝不上传）'),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-chip',
+                    onClick: () => updateForm({ open: !f.open }),
+                  },
+                  f.open ? '收起' : `${hbOk ? '✅好吧' : '未绑好吧'} · ${oiOk ? '✅李拜天' : '未绑李拜天'} ▾`,
+                ),
+              ),
+              f.open
+                ? h(
+                    'div',
+                    { style: { display: 'grid', gap: 10, padding: '10px 12px', borderRadius: 10, background: C.layer, border: `1px solid ${C.border}` } },
+                    ...[
+                      { key: 'haoba', title: '好吧平台 (haoba.vip)', ok: hbOk, curUser: ojCreds?.haoba?.username, uVal: f.haobaUser || '', pVal: f.haobaPass || '', uKey: 'haobaUser', pKey: 'haobaPass' },
+                      { key: 'oilibaitian', title: '信奥李拜天 (oilibaitian.cn)', ok: oiOk, curUser: ojCreds?.oilibaitian?.username, uVal: f.oiliUser || '', pVal: f.oiliPass || '', uKey: 'oiliUser', pKey: 'oiliPass' },
+                    ].map((row) =>
+                      h(
+                        'div',
+                        { key: row.key, style: { display: 'grid', gap: 6 } },
+                        h(
+                          'div',
+                          { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 } },
+                          h('strong', null, row.title),
+                          h('span', { style: { color: row.ok ? C.ok : C.sub, fontWeight: 600 } }, row.ok ? `✅ 已绑定（${row.curUser}）` : '未绑定'),
+                        ),
+                        h(
+                          'div',
+                          { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                          h('input', {
+                            type: 'text',
+                            className: 'oi-input-sm',
+                            style: { flex: 1, minWidth: 110, padding: '5px 8px', fontSize: 12 },
+                            placeholder: '用户名',
+                            value: row.uVal,
+                            onChange: (e) => updateForm({ [row.uKey]: e.target.value }),
+                          }),
+                          h('input', {
+                            type: 'password',
+                            className: 'oi-input-sm',
+                            style: { flex: 1, minWidth: 110, padding: '5px 8px', fontSize: 12 },
+                            placeholder: row.ok ? '新密码（不改可留空）' : '密码',
+                            value: row.pVal,
+                            onChange: (e) => updateForm({ [row.pKey]: e.target.value }),
+                          }),
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'oi-btn oi-btn-primary',
+                              style: { padding: '5px 10px', fontSize: 12 },
+                              disabled: f.saving === row.key || !row.uVal.trim() || !row.pVal.trim(),
+                              onClick: () => void saveOjCredentials(row.key, false),
+                            },
+                            f.saving === row.key ? '验证中…' : '保存并验证',
+                          ),
+                          row.ok
+                            ? h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  className: 'oi-btn oi-btn-ghost',
+                                  style: { padding: '5px 8px', fontSize: 12 },
+                                  disabled: f.saving === row.key,
+                                  onClick: () => void saveOjCredentials(row.key, true),
+                                },
+                                '解绑',
+                              )
+                            : null,
+                        ),
+                      ),
+                    ),
                   )
                 : null,
             ),
@@ -8075,10 +8499,17 @@ window.__ModuleLoader__.load({
       const st = useStore()
       React.useEffect(() => {
         void loadOverview()
+        const resumeId = state.agyChat?.open && state.agyChat?.chatId ? state.agyChat.chatId : loadActiveChatId()
+        if (resumeId && (!state.agyChat?.open || state.agyChat?.sending)) {
+          void openChatFromHistory(resumeId)
+        }
         const timer = setInterval(() => {
           void pollSyncStatus()
         }, 45_000)
-        return () => clearInterval(timer)
+        return () => {
+          clearInterval(timer)
+          stopInFlightPolling()
+        }
       }, [])
 
       const data = st.data
@@ -8090,12 +8521,17 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: 'oi-shell' },
+        { className: st.focusMode ? 'oi-shell oi-shell-focus' : 'oi-shell' },
         // Clean single-row top navigation bar
         h(
           'div',
           { className: 'oi-topbar' },
-          h('div', { style: { fontSize: 16, fontWeight: 800, letterSpacing: '-0.01em' } }, '🏆 麒麒 OI 学习台'),
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+            h('div', { style: { fontSize: 16, fontWeight: 800, letterSpacing: '-0.01em' } }, '🏆 麒麒 OI 学习台'),
+            h('span', { className: 'oi-pill', style: { fontSize: 10.5, color: C.sub, padding: '1px 7px' } }, `v${APP_VERSION}`),
+          ),
           h(
             'div',
             { className: 'oi-nav-seg' },
@@ -8176,9 +8612,31 @@ window.__ModuleLoader__.load({
                   height: 30,
                   padding: '0 10px',
                   fontSize: 12,
+                  borderColor: st.focusMode ? C.accent : C.border,
+                  color: st.focusMode ? C.accent : C.text,
+                  fontWeight: st.focusMode ? 700 : 600,
+                },
+                title: st.focusMode ? '退回 DeepSeek 默认侧栏与 Agent 经典界面' : '隐藏 DeepSeek 默认对话与侧栏，只看纯净 OI 学习台',
+                onClick: () => toggleFocusMode(),
+              },
+              st.focusMode ? '↩ 返回经典 Agent 模式' : '🖥️ 独立专注模式',
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'oi-btn',
+                style: {
+                  height: 30,
+                  padding: '0 10px',
+                  fontSize: 12,
                   borderColor: behindCount > 0 ? C.accent : C.border,
                 },
-                onClick: () => setState({ showSyncModal: !st.showSyncModal }),
+                onClick: () => {
+                  const nextOpen = !st.showSyncModal
+                  setState({ showSyncModal: nextOpen })
+                  if (nextOpen) void loadOjCredentials()
+                },
               },
               h('span', {
                 style: {
@@ -8329,6 +8787,8 @@ window.__ModuleLoader__.load({
           sync: st.syncStatus,
           isWindows: data ? Boolean(data.isWindows) : true,
           busy: st.busy,
+          ojCreds: st.ojCreds,
+          ojCredForm: st.ojCredForm,
         }),
         h(FeedbackModal, {
           modal: st.feedbackModal,

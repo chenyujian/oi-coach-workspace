@@ -51,7 +51,7 @@ function makeReq(method, urlPath, bodyObj = null, headers = {}) {
 
 function makeRes() {
   const out = { status: 0, headers: {}, headersSent: false, body: Buffer.alloc(0), writableEnded: false }
-  const res = {
+  const res = Object.assign(new EventEmitter(), {
     writeHead(status, headers = {}) {
       out.status = status
       out.headers = headers
@@ -79,7 +79,7 @@ function makeRes() {
     get writableEnded() {
       return out.writableEnded
     },
-  }
+  })
   return {
     res,
     out,
@@ -129,6 +129,9 @@ await test('Route & tool registration completeness', async () => {
     '/dsh-oi-coach/api/sync',
     '/dsh-oi-coach/api/sync-status',
     '/dsh-oi-coach/api/agy-chat',
+    '/dsh-oi-coach/api/chat-stop',
+    '/dsh-oi-coach/api/chat-image',
+    '/dsh-oi-coach/api/oj-credentials',
     '/dsh-oi-coach/api/chats',
     '/dsh-oi-coach/api/chat',
     '/dsh-oi-coach/api/chat-delete',
@@ -1975,7 +1978,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   findButtons(tree).find((b) => flattenText(b).includes('我的第 1 关思路')).props.onClick()
   tree = slots.main()
   assert.equal(mockAgyPayloads.length, payloadsBeforeCap, 'Closed-book draft capsule must NOT auto-dispatch request')
-  assert.ok(findByType(tree, 'input').some((el) => el.props?.value === '我的第 1 关思路：'), 'Closed-book capsule must pre-fill reply draft')
+  assert.ok(findByType(tree, 'textarea').some((el) => el.props?.value === '我的第 1 关思路：'), 'Closed-book capsule must pre-fill reply draft')
 
   // Toggle 🏷️ 符号标牌钉板 and pin a unit-tagged placard
   const placardBtn = findButtons(tree).find((b) => flattenText(b).includes('符号标牌'))
@@ -2187,7 +2190,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
               solvedCount: hwProbs.filter((p) => p.solved).length,
               allDone: hwPend.length === 0,
             },
-            quizProgress: { ...(liveOverviewData.quizProgress || {}), objCleared: {} },
+            quizProgress: { ...(liveOverviewData.quizProgress || {}), gesp8Answers: { 'oop-2': 1, 'oop-1': 1 }, objCleared: {}, retestRecords: {} },
           },
         }),
       }
@@ -2786,6 +2789,278 @@ if (process.platform !== 'win32') {
       if (createdImgId) {
         await fs.unlink(path.join(os.tmpdir(), 'oi-coach-child-isolated', 'attachments', createdImgId)).catch(() => {})
       }
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  await test('v1.0.0 upgrades: in-flight persistence + chat-stop, oj-credentials isolation, Haoba ?tid= + GESP8 lock, version & focus-shell UI', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-v100-'))
+    const prevAgyBin = process.env.AGY_BIN
+    const prevFakeDelay = process.env.FAKE_AGY_DELAY_MS
+    let disposeTmp = null
+    try {
+      const fakeBin = path.join(tmpDir, 'fake_agy_v100.mjs')
+      const promptLogPath = path.join(tmpDir, 'prompts_v100.jsonl')
+      await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+      await fs.writeFile(
+        path.join(tmpDir, '.env.local'),
+        'OI_PARENT_PIN="998877"\nUNRELATED_KEY=keep_me\n',
+        { encoding: 'utf8', mode: 0o600 },
+      )
+      await fs.writeFile(
+        fakeBin,
+        [
+          `#!${process.execPath}`,
+          `import fs from 'node:fs'`,
+          `import readline from 'node:readline'`,
+          `const convId = 'conv-v100-1'`,
+          `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: convId, init: { model: 'gemini-4-hydrogen-medium' } }) + '\\n')`,
+          `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+          `rl.on('line', (line) => {`,
+          `  if (!line.trim()) return`,
+          `  fs.appendFileSync(${JSON.stringify(promptLogPath)}, line + '\\n', 'utf8')`,
+          `  const delayMs = Number(process.env.FAKE_AGY_DELAY_MS || 220)`,
+          `  setTimeout(() => {`,
+          `    process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: convId, duration_seconds: delayMs / 1000, num_turns: 1, response: '后台已完成思考！' } }) + '\\n')`,
+          `  }, delayMs)`,
+          `})`,
+        ].join('\n') + '\n',
+        { encoding: 'utf8', mode: 0o755 },
+      )
+      process.env.AGY_BIN = fakeBin
+
+      const tmpRoutes = new Map()
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => tmpRoutes.set(p, handler) } })
+            }
+          },
+          on(ev, cb) {
+            if (ev === 'dispose') disposeTmp = cb
+          },
+          logger: { warn: () => {} },
+        },
+        { workspace: tmpDir, enablePrewarm: false },
+      )
+
+      const chatHandler = tmpRoutes.get('/dsh-oi-coach/api/agy-chat')
+      const singleChatHandler = tmpRoutes.get('/dsh-oi-coach/api/chat')
+      const stopHandler = tmpRoutes.get('/dsh-oi-coach/api/chat-stop')
+      const credsHandler = tmpRoutes.get('/dsh-oi-coach/api/oj-credentials')
+      assert.ok(chatHandler && singleChatHandler && stopHandler && credsHandler, 'Expected v1.0.0 API routes registered')
+
+      // 1. In-flight persistence: pre-persists user msg immediately & finishes in background even after res close
+      process.env.FAKE_AGY_DELAY_MS = '260'
+      const { res: rStream, text: tStream } = makeRes()
+      const streamPromise = chatHandler(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          stream: true,
+          mode: 'coach',
+          skipProblemContext: true,
+          message: '帮我看一道动态规划小练习',
+        }),
+        rStream,
+      )
+      // Wait for meta NDJSON line + immediate pre-persist
+      let metaChatId = ''
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 20))
+        const lines = tStream().split('\n').filter(Boolean)
+        const metaLine = lines.find((l) => l.includes('"type":"meta"'))
+        if (metaLine) {
+          metaChatId = JSON.parse(metaLine).chatId
+          break
+        }
+      }
+      assert.ok(metaChatId, 'Stream meta event must immediately emit pre-assigned chatId')
+
+      // Check inFlight via GET /api/chat while still running
+      const { res: rMid, out: oMid, json: jMid } = makeRes()
+      await singleChatHandler(makeReq('GET', `/dsh-oi-coach/api/chat?id=${encodeURIComponent(metaChatId)}`), rMid)
+      assert.equal(oMid.status, 200)
+      assert.equal(jMid().chat.pending, true, 'User message must be pre-persisted with pending=true while thinking')
+      assert.equal(jMid().chat.messages.length, 1)
+      assert.equal(jMid().inFlight?.active, true, 'GET /api/chat must report inFlight.active=true')
+
+      // Simulate child navigating away (HTTP stream closed)
+      rStream.emit('close')
+      await streamPromise
+      // Allow background completion flush if needed
+      for (let i = 0; i < 40; i++) {
+        const { res: rChk, json: jChk } = makeRes()
+        await singleChatHandler(makeReq('GET', `/dsh-oi-coach/api/chat?id=${encodeURIComponent(metaChatId)}`), rChk)
+        if (jChk().chat?.pending === false && jChk().inFlight?.active === false) break
+        await new Promise((r) => setTimeout(r, 25))
+      }
+
+      const { res: rDone, json: jDone } = makeRes()
+      await singleChatHandler(makeReq('GET', `/dsh-oi-coach/api/chat?id=${encodeURIComponent(metaChatId)}`), rDone)
+      assert.equal(jDone().chat.pending, false, 'Background job must mark chat.pending=false after completion')
+      assert.equal(jDone().inFlight?.active, false)
+      assert.equal(jDone().chat.messages.length, 2, 'Must persist 1 user + 1 assistant message without duplicating user message')
+      assert.equal(jDone().chat.messages[1].text, '后台已完成思考！')
+
+      // 2. Manual stop via POST /api/chat-stop & parent PIN enforcement on parent chat-stop
+      process.env.FAKE_AGY_DELAY_MS = '3000'
+      const { res: rSlow, text: tSlow } = makeRes()
+      const slowPromise = chatHandler(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          stream: true,
+          mode: 'parent',
+          parentPin: '998877',
+          skipProblemContext: true,
+          message: '家长分析测试：等待手动停止',
+        }),
+        rSlow,
+      )
+      let parentChatId = ''
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 20))
+        const metaLine = tSlow().split('\n').find((l) => l.includes('"type":"meta"'))
+        if (metaLine) {
+          parentChatId = JSON.parse(metaLine).chatId
+          break
+        }
+      }
+      assert.ok(parentChatId, 'Expected slow parent stream chatId')
+
+      const { res: rStopNoPin, out: oStopNoPin } = makeRes()
+      await stopHandler(makeReq('POST', '/dsh-oi-coach/api/chat-stop', { chatId: parentChatId }), rStopNoPin)
+      assert.equal(oStopNoPin.status, 403, 'Stopping a parent-mode job without valid PIN must return 403')
+
+      const { res: rStopOk, out: oStopOk, json: jStopOk } = makeRes()
+      await stopHandler(
+        makeReq('POST', '/dsh-oi-coach/api/chat-stop', { chatId: parentChatId, parentPin: '998877' }),
+        rStopOk,
+      )
+      assert.equal(oStopOk.status, 200)
+      assert.equal(jStopOk().ok, true)
+      assert.equal(jStopOk().stopped, true)
+      await slowPromise
+
+      // 3. GET/POST /api/oj-credentials: whitelist keys, no password leak, injection validation, preserves OI_PARENT_PIN
+      const { res: rCred0, out: oCred0, json: jCred0 } = makeRes()
+      await credsHandler(makeReq('GET', '/dsh-oi-coach/api/oj-credentials'), rCred0)
+      assert.equal(oCred0.status, 200)
+      assert.equal(jCred0().haoba.configured, false)
+      assert.equal(jCred0().oilibaitian.configured, false)
+
+      for (const badBody of [
+        { platform: 'luogu', username: 'a', password: 'b', skipVerify: true },
+        { platform: 'haoba', username: 'bad\nEVIL=1', password: 'pw', skipVerify: true },
+        { platform: 'haoba', username: 'ok', password: 'pw\0bad', skipVerify: true },
+        { platform: 'oilibaitian', username: 'x'.repeat(129), password: 'pw', skipVerify: true },
+      ]) {
+        const { res: rBadCred, out: oBadCred } = makeRes()
+        await credsHandler(makeReq('POST', '/dsh-oi-coach/api/oj-credentials', badBody), rBadCred)
+        assert.equal(oBadCred.status, 400, `Invalid oj-credentials payload must return 400: ${JSON.stringify(badBody)}`)
+      }
+
+      const { res: rSaveCred, out: oSaveCred, json: jSaveCred } = makeRes()
+      await credsHandler(
+        makeReq('POST', '/dsh-oi-coach/api/oj-credentials', {
+          platform: 'haoba',
+          username: 'qiki_test',
+          password: 'pw"123',
+          skipVerify: true,
+        }),
+        rSaveCred,
+      )
+      assert.equal(oSaveCred.status, 200)
+      assert.equal(jSaveCred().ok, true)
+      assert.equal(jSaveCred().platform, 'haoba')
+      assert.equal(jSaveCred().configured, true)
+      assert.equal(jSaveCred().username, 'qiki_test')
+
+      const { res: rGetCred, out: oGetCred, json: jGetCred } = makeRes()
+      await credsHandler(makeReq('GET', '/dsh-oi-coach/api/oj-credentials'), rGetCred)
+      assert.equal(oGetCred.status, 200)
+      assert.equal(jGetCred().haoba.configured, true)
+      assert.equal(jGetCred().haoba.username, 'qiki_test')
+      assert.ok(!JSON.stringify(jGetCred()).includes('pw"123') && !JSON.stringify(jGetCred()).includes('password'), 'GET /api/oj-credentials must NEVER expose passwords!')
+
+      const envFilePath = path.join(tmpDir, '.env.local')
+      const envText = await fs.readFile(envFilePath, 'utf8')
+      assert.ok(envText.includes('OI_PARENT_PIN="998877"'), '.env.local must preserve existing OI_PARENT_PIN')
+      assert.ok(envText.includes('UNRELATED_KEY=keep_me'), '.env.local must preserve unrelated keys')
+      assert.ok(envText.includes('HAOBA_USERNAME=qiki_test') && envText.includes('HAOBA_PASSWORD='))
+      if (process.platform !== 'win32') {
+        const st = await fs.stat(envFilePath)
+        assert.equal(st.mode & 0o777, 0o600, '.env.local must stay 0o600 on POSIX')
+      }
+
+      // 4. Haoba ?tid= URL preservation & GESP8 unattempted lock priority even when credentials exist
+      const { res: rClearCred, out: oClearCred, json: jClearCred } = makeRes()
+      await credsHandler(makeReq('POST', '/dsh-oi-coach/api/oj-credentials', { platform: 'haoba', clear: true }), rClearCred)
+      assert.equal(oClearCred.status, 200)
+      assert.equal(jClearCred().platform, 'haoba')
+      assert.equal(jClearCred().configured, false)
+
+      // Set fake oilibaitian credentials and verify unattempted GESP8 URL STILL stays locked before any network/login
+      await credsHandler(
+        makeReq('POST', '/dsh-oi-coach/api/oj-credentials', {
+          platform: 'oilibaitian',
+          username: 'qiki_oil',
+          password: 'secret_password',
+          skipVerify: true,
+        }),
+        makeRes().res,
+      )
+      const { res: rLockEvenWithCred, json: jLockEvenWithCred } = makeRes()
+      await chatHandler(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          message: '帮我讲讲 https://www.oilibaitian.cn/p/2269',
+          mode: 'coach',
+        }),
+        rLockEvenWithCred,
+      )
+      assert.equal(jLockEvenWithCred().locked, true, 'Unattempted GESP8 URL must stay locked even when OJ credentials are bound!')
+
+      // Verify Haoba URL with ?tid= preserves full ?tid= query parameter in index.js parser & prompt path
+      const idxSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'index.js'), 'utf8')
+      assert.ok(
+        idxSrc.includes('?tid=${tid}') && idxSrc.includes('loginHydroSession') && idxSrc.includes('handleOjCredentials'),
+        'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
+      )
+
+      // 5. Version 1.0.0, stale wording cleanup & v1.0.0 focus-shell / Markdown UI assertions
+      const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
+      assert.equal(pkgJson.version, '1.0.0', 'package.json version must be 1.0.0')
+      assert.ok(
+        !pkgJson.description.includes('四空间') &&
+          !pkgJson.description.includes('6 课交互建模实验室') &&
+          !pkgJson.description.includes('6 大母模型快练'),
+        `package.json description still contains stale wording: ${pkgJson.description}`,
+      )
+      const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
+      assert.ok(readmeText.includes('1.0.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.0.0 without stale 四空间 description')
+
+      const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+      for (const token of [
+        "APP_VERSION = '1.0.0'",
+        'oi-shell-focus',
+        '独立专注模式',
+        '返回经典 Agent 模式',
+        '预览 Markdown',
+        'oi-reply-textarea',
+        'oi_active_chat_id_v1',
+        '/chat-stop',
+        '/oj-credentials',
+        'renderInlineRich',
+        'ojCredForm',
+      ]) {
+        assert.ok(clientSrc.includes(token), `client.js missing v1.0.0 token: ${token}`)
+      }
+
+      if (disposeTmp) disposeTmp()
+      return 'v1.0.0 in-flight persistence, chat-stop, oj-credentials, GESP8 lock priority, package.json & focus UI verified'
+    } finally {
+      if (prevAgyBin === undefined) delete process.env.AGY_BIN
+      else process.env.AGY_BIN = prevAgyBin
+      if (prevFakeDelay === undefined) delete process.env.FAKE_AGY_DELAY_MS
+      else process.env.FAKE_AGY_DELAY_MS = prevFakeDelay
       await fs.rm(tmpDir, { recursive: true, force: true })
     }
   })
