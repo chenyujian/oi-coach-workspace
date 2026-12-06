@@ -3634,5 +3634,17 @@
     "length": 1166,
     "result": "WA",
     "execution_time": null
+  },
+  {
+    "id": 81337253,
+    "epoch_second": 1796559537,
+    "problem_id": "abc487_c",
+    "contest_id": "abc487",
+    "user_id": "chenyanxu",
+    "language": "C++23 (GCC 15.2.0)",
+    "point": 300.0,
+    "length": 1166,
+    "result": "AC",
+    "execution_time": 15
   }
 ]
