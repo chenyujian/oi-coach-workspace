@@ -903,7 +903,7 @@
     "beginAt": "2026-09-13T10:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-09-13T10:47:00.094Z",
-    "progress": 3,
+    "progress": 2,
     "dateSort": "2026-09-13T12:30:23.810Z",
     "problems": [
       {
@@ -1187,6 +1187,33 @@
       {
         "pid": "5132",
         "title": "优先墙",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "4815",
+        "title": "银将的距离",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5137",
+        "title": "最小公倍数集合",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "3971",
+        "title": "田忌赛马",
         "tags": [],
         "submissions": 0,
         "bestScore": null,
