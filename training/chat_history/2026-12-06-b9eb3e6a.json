@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-06-b9eb3e6a",
+  "title": "八级客观复盘 · 2025.09",
+  "mode": "coach",
+  "subMode": "gesp8-obj-review",
+  "model": "gemini-4-hydrogen-medium",
+  "conversationId": null,
+  "previewQuery": "1717",
+  "activeProbKey": "1717",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": false,
+  "createdAt": "2026-12-06T12:49:32.914Z",
+  "updatedAt": "2026-12-06T12:49:42.376Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "慢放复盘【[GESP202509 八级] 客观题】的错题（当前最高折算 32/50 分）",
+      "ts": "2026-12-06T12:49:32.914Z"
+    }
+  ]
+}
