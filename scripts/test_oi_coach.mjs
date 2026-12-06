@@ -163,8 +163,10 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
   assert.ok(Array.isArray(d.unsolvedRecent) && d.unsolvedRecent.length > 0, 'unsolvedRecent empty')
   assert.ok(Array.isArray(d.retentionQueue), 'retentionQueue missing')
   assert.ok(Array.isArray(d.mistakeCards), 'mistakeCards missing')
-  assert.ok(Array.isArray(d.courseNotes) && d.courseNotes.length >= 22, `Expected >=22 courseNotes (playbook + 21 lectures incl. ABC485), got ${d.courseNotes?.length}`)
-  assert.ok(d.courseNotes.some((n) => n.file === 'courses/notes/2026-11-26-abc485-modeling.md'), 'Missing newly ingested 2026-11-26-abc485-modeling.md')
+  assert.ok(Array.isArray(d.courseNotes) && d.courseNotes.length >= 24, `Expected >=24 courseNotes (playbook + 23 lectures incl. ABC486 & PJ13), got ${d.courseNotes?.length}`)
+  assert.ok(d.courseNotes.some((n) => n.file === 'courses/notes/2026-11-26-abc485-modeling.md'), 'Missing 2026-11-26-abc485-modeling.md')
+  assert.ok(d.courseNotes.some((n) => n.file === 'courses/notes/2026-12-03-abc486-modeling.md'), 'Missing newly ingested 2026-12-03-abc486-modeling.md')
+  assert.ok(d.courseNotes.some((n) => n.file === 'courses/notes/2026-12-06-pj13-modeling.md'), 'Missing newly ingested 2026-12-06-pj13-modeling.md')
   assert.equal(d.courseNotes[0].file, 'courses/notes/00-ren-teacher-modeling-playbook.md', 'Master modeling playbook must be pinned at index 0')
   assert.equal(d.courseNotes[0].pinned, true)
   // Verify Mother-Method 0 ("神仙点菜" + "抄邻居作业") is synced across playbook, AGENTS.md, SKILL.md, cordis.patch.yml, and index.js
@@ -2306,7 +2308,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   const digestModalText = flattenText(tree)
   assert.ok(digestModalText.includes('点选哪道题的数学推导没听懂'), 'LectureDigestModal did not open')
-  const probChip = findButtons(tree).find((b) => flattenText(b).includes('5313') || flattenText(b).includes('abc'))
+  const probChip = findButtons(tree).find((b) => /\b\d{4,6}\b|\babc\d+_[a-z]\b/i.test(flattenText(b)))
   assert.ok(probChip, 'LectureDigestModal missing clickable problem chips')
   const beforeLen = mockAgyPayloads.length
   await probChip.props.onClick()
