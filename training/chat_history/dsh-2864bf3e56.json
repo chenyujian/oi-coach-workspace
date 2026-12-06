@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-12-05T12:02:50.292Z",
-  "updatedAt": "2026-12-05T12:16:11.130Z",
+  "updatedAt": "2026-12-06T12:25:29.242Z",
   "messages": [
     {
       "role": "user",
@@ -66,6 +66,28 @@
       "text": "## 样例输入 1\n\n```\n3\n7 5 1\n6 5 1\n8 3 3\n```\n\n## 样例输出 1\n\n```\n7\n```\n\n菠萝包的硬度如下方左图所示。\n\n按照下方右图所示的顺序吃菠萝包，他可以把右下角格子作为第 7 个格子吃掉。\n\n这是最少的吃的格子数，因此输出 `7`。这里，蓝色箭头的（箭头端）指向他吃的偶数号格子，红色箭头的（箭头端）指向他吃的奇数号格子。",
       "model": "dsh-native",
       "ts": "2026-12-05T12:16:11.130Z"
+    },
+    {
+      "role": "user",
+      "text": "Problem Statement\r\nThere is an infinite two-dimensional grid, where each cell is represented by a pair of integers \r\n(r,c). Specifically, there is exactly one cell \r\n(0,0), and cell \r\n(r,c) denotes the cell \r\nr rows below and \r\nc columns to the right of cell \r\n(0,0).\r\nHere, \r\nr and \r\nc may be negative: \r\nr<0 means that the cell is \r\n−r rows above cell \r\n(0,0), and \r\nc<0 means that it is \r\n−c columns to the left.\r\nInitially, all cells are painted white.\r\n\r\nYou are also given sets \r\nS={(S \r\n1\r\nr\r\n​\r\n ,S \r\n1\r\nc\r\n​\r\n ),(S \r\n2\r\nr\r\n​\r\n ,S \r\n2\r\nc\r\n​\r\n ),…,(S \r\nN\r\nr\r\n​\r\n ,S \r\nN\r\nc\r\n​\r\n )} and \r\nT={(T \r\n1\r\nr\r\n​\r\n ,T \r\n1\r\nc\r\n​\r\n ),(T \r\n2\r\nr\r\n​\r\n ,T \r\n2\r\nc\r\n​\r\n ),…,(T \r\nM\r\nr\r\n​\r\n ,T \r\nM\r\nc\r\n​\r\n )}, consisting of \r\nN and \r\nM pairs of integers, respectively.\r\n\r\nTakahashi can perform the following operation at most twice.\r\n\r\nChoose a pair of integers \r\n(k \r\nr\r\n ,k \r\nc\r\n ). For each \r\n1≤i≤N, paint cell \r\n(S \r\ni\r\nr\r\n​\r\n +k \r\nr\r\n ,S \r\ni\r\nc\r\n​\r\n +k \r\nc\r\n ) black.\r\n\r\nTakahashi's goal is to reach a state after the operations where cell \r\n(T \r\ni\r\nr\r\n​\r\n ,T \r\ni\r\nc\r\n​\r\n ) is painted black for every \r\n1≤i≤M, and all other cells are painted white.\r\nDetermine whether Takahashi can achieve his goal, and if so, print one way to perform the operations.\r\nIt is not necessary to minimize the number of operations.\r\n\r\nConstraints\r\n1≤N≤2×10 \r\n5\r\n \r\n1≤M≤2×10 \r\n5\r\n \r\n1≤S \r\ni\r\nr\r\n​\r\n ,S \r\ni\r\nc\r\n​\r\n ≤10 \r\n6\r\n \r\n1≤T \r\ni\r\nr\r\n​\r\n ,T \r\ni\r\nc\r\n​\r\n ≤10 \r\n6\r\n \r\nThe pairs \r\n(S \r\ni\r\nr\r\n​\r\n ,S \r\ni\r\nc\r\n​\r\n ) are all distinct.\r\nThe pairs \r\n(T \r\ni\r\nr\r\n​\r\n ,T \r\ni\r\nc\r\n​\r\n ) are all distinct.\r\nAll input values are integers.\r\nInput\r\nThe input is given from Standard Input in the following format:\r\n\r\nN \r\nM\r\nS \r\n1\r\nr\r\n​\r\n  \r\nS \r\n1\r\nc\r\n​\r\n \r\nS \r\n2\r\nr\r\n​\r\n  \r\nS \r\n2\r\nc\r\n​\r\n \r\n⋮\r\nS \r\nN\r\nr\r\n​\r\n  \r\nS \r\nN\r\nc\r\n​\r\n \r\nT \r\n1\r\nr\r\n​\r\n  \r\nT \r\n1\r\nc\r\n​\r\n \r\nT \r\n2\r\nr\r\n​\r\n  \r\nT \r\n2\r\nc\r\n​\r\n \r\n⋮\r\nT \r\nM\r\nr\r\n​\r\n  \r\nT \r\nM\r\nc\r\n​\r\n \r\nOutput\r\nIf it is impossible to achieve the goal, print \r\n−1.\r\nIf it is possible, print the number of operations \r\nX (\r\n0≤X≤2) on the first line, followed by \r\nX lines.\r\nThe \r\n(i+1)-th line \r\n(1≤i≤X) should contain the integers \r\nk \r\nr\r\n ,k \r\nc\r\n  chosen in the \r\ni-th operation, separated by a space.\r\n\r\nIf there are multiple ways to achieve the goal, any of them will be accepted.",
+      "ts": "2026-12-06T12:23:49.847Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 题目描述\n\n有一个无限的二维网格，每个格子用一对整数 (r, c) 表示。具体来说，恰好存在一个格子 (0, 0)，格子 (r, c) 表示位于格子 (0, 0) 下方 r 行、右方 c 列的格子。\n\n这里 r 和 c 可以为负：r < 0 表示该格子在格子 (0, 0) 上方 −r 行，c < 0 表示它在格子 (0, 0) 左方 −c 列。\n\n初始时，所有格子都被涂成白色。\n\n另外给定集合 S = {(S₁ʳ, S₁ᶜ), (S₂ʳ, S₂ᶜ), …, (S_Nʳ, S_Nᶜ)} 和 T = {(T₁ʳ, T₁ᶜ), (T₂ʳ, T₂ᶜ), …, (T_Mʳ, T_Mᶜ)}，分别由 N 和 M 对整数构成。\n\n高桥最多可以执行以下操作两次：\n\n- 选择一对整数 (kᵣ, k_c)。对于每个 1 ≤ i ≤ N，把格子 (S_iʳ + kᵣ, S_iᶜ + k_c) 涂成黑色。\n\n高桥的目标是：在操作结束后，对于每个 1 ≤ i ≤ M，格子 (T_iʳ, T_iᶜ) 都被涂成黑色，而所有其他格子都被涂成白色。\n\n请判断高桥能否达成目标，若能，则输出一种执行操作的方式。不需要最小化操作次数。\n\n## 约束条件\n\n- 1 ≤ N ≤ 2 × 10⁵\n- 1 ≤ M ≤ 2 × 10⁵\n- 1 ≤ S_iʳ, S_iᶜ ≤ 10⁶\n- 1 ≤ T_iʳ, T_iᶜ ≤ 10⁶\n- 所有数对 (S_iʳ, S_iᶜ) 互不相同。\n- 所有数对 (T_iʳ, T_iᶜ) 互不相同。\n- 所有输入值均为整数。\n\n## 输入\n\n输入从标准输入按以下格式给出：\n\n```\nN M\nS₁ʳ S₁ᶜ\nS₂ʳ S₂ᶜ\n⋮\nS_Nʳ S_Nᶜ\nT₁ʳ T₁ᶜ\nT₂ʳ T₂ᶜ\n⋮\nT_Mʳ T_Mᶜ\n```\n\n## 输出\n\n如果无法达成目标，输出 `-1`。\n\n如果可以达成，则第一行输出操作次数 X（0 ≤ X ≤ 2），随后输出 X 行。\n\n第 (i + 1) 行（1 ≤ i ≤ X）应包含第 i 次操作中选择的整数 kᵣ, k_c，以空格分隔。\n\n如果存在多种达成目标的方式，输出任意一种都会被接受。",
+      "model": "dsh-native",
+      "ts": "2026-12-06T12:23:53.610Z"
+    },
+    {
+      "role": "user",
+      "text": "Sample Input 1\r\nCopy\r\n3 5\r\n2 1\r\n1 2\r\n2 3\r\n1 3\r\n2 2\r\n3 1\r\n2 4\r\n3 3\r\nSample Output 1\r\nCopy\r\n2\r\n0 1\r\n1 0\r\nWe have \r\nS={(2,1),(1,2),(2,3)} and \r\nT={(1,3),(2,2),(3,1),(2,4),(3,3)}.\r\nThe left figure below shows cells \r\n(2,1),(1,2),(2,3), and the right figure below shows cells \r\n(1,3),(2,2),(3,1),(2,4),(3,3).\r\n\r\n\r\n\r\nFirst, performing the operation with \r\n(k \r\nr\r\n ,k \r\nc\r\n )=(0,1) paints the red cells in the left figure below.\r\nNext, performing the operation with \r\n(k \r\nr\r\n ,k \r\nc\r\n )=(1,0) paints the blue and purple cells in the right figure below. The purple cell is one that was already painted in the \r\n1-st operation.\r\nAfter the \r\n2 operations, only cells \r\n(1,3),(2,2),(3,1),(2,4),(3,3) are painted black, so this is one output that satisfies the conditions.",
+      "ts": "2026-12-06T12:25:22.717Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 样例输入 1\n\n```\n3 5\n2 1\n1 2\n2 3\n1 3\n2 2\n3 1\n2 4\n3 3\n```\n\n## 样例输出 1\n\n```\n2\n0 1\n1 0\n```\n\n此时 S = {(2, 1), (1, 2), (2, 3)}，T = {(1, 3), (2, 2), (3, 1), (2, 4), (3, 3)}。\n\n下方左图展示了格子 (2, 1), (1, 2), (2, 3)，下方右图展示了格子 (1, 3), (2, 2), (3, 1), (2, 4), (3, 3)。\n\n首先，以 (kᵣ, k_c) = (0, 1) 执行操作，会把下方左图中的红色格子涂黑。\n\n接着，以 (kᵣ, k_c) = (1, 0) 执行操作，会把下方右图中的蓝色和紫色格子涂黑。紫色格子是第 1 次操作中已经被涂黑的格子。\n\n执行 2 次操作后，只有格子 (1, 3), (2, 2), (3, 1), (2, 4), (3, 3) 被涂成黑色，因此这是一个满足条件的输出。",
+      "model": "dsh-native",
+      "ts": "2026-12-06T12:25:29.242Z"
     }
   ]
 }
