@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.0.1'
+    const APP_VERSION = '1.0.2'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -575,11 +575,17 @@ window.__ModuleLoader__.load({
         width: 100vw;
         background: var(--dsw-alias-bg-base);
       }
-      .oi-shell-focus.oi-shell-win .oi-topbar {
-        padding-right: 168px;
+      .oi-shell-focus.oi-shell-win {
+        padding-top: 38px;
       }
       .oi-shell-focus.oi-shell-mac .oi-topbar {
         padding-left: 88px;
+      }
+      .oi-shell-focus .oi-topbar,
+      .oi-shell-focus .oi-topbar button,
+      .oi-shell-focus .oi-topbar a {
+        -webkit-app-region: no-drag;
+        app-region: no-drag;
       }
       .oi-modal-bg {
         position: fixed;
@@ -1382,6 +1388,7 @@ window.__ModuleLoader__.load({
           }
           stopInFlightPolling()
           if (rec) {
+            const finalMsgs = Array.isArray(rec.messages) ? rec.messages : state.agyChat.messages
             setState({
               ...(inf?.error ? { error: inf.error } : {}),
               agyChat: {
@@ -1389,12 +1396,18 @@ window.__ModuleLoader__.load({
                 title: rec.title || state.agyChat.title,
                 conversationId: rec.conversationId || state.agyChat.conversationId,
                 previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : state.agyChat.previewQuery,
-                messages: Array.isArray(rec.messages) ? rec.messages : state.agyChat.messages,
+                messages: finalMsgs,
                 activeModel: '',
                 sending: false,
                 elapsed: 0,
               },
             })
+            if ((rec.subMode || state.agyChat.subMode) === 'gesp8-obj-review') {
+              const lastCompletedAssistant = [...finalMsgs].reverse().find((m) => m && m.role === 'assistant' && !m.streaming)
+              if (lastCompletedAssistant) {
+                syncObjClearedFromMessages([lastCompletedAssistant], state.problemPreview, { allowReapply: true })
+              }
+            }
             void loadChatHistory()
           }
         } catch {
@@ -1470,6 +1483,9 @@ window.__ModuleLoader__.load({
         const effectivePreview = rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || '')
         if (!quizCtx?.preview && effectivePreview && !rec.skipProblemContext) {
           void fetchProblemPreview(effectivePreview, rec.subMode === 'gesp8-obj-review')
+        }
+        if (rec.subMode === 'gesp8-obj-review' && !inf && state.problemPreview?.isObjective) {
+          syncObjClearedFromMessages(initMsgs, state.problemPreview, { allowReapply: false })
         }
       } catch (err) {
         if (/鉴权|口令|403/.test(String(err?.message || ''))) activeParentPin = ''
@@ -1547,7 +1563,8 @@ window.__ModuleLoader__.load({
 
       const slugSource = String(pv?.pid || (urlPidMatch ? urlPidMatch[1] : '') || cleanedTitle)
       const asciiSlug = (slugSource.match(/[a-z0-9_-]{2,}/gi) || []).join('-').toLowerCase().slice(0, 32)
-      const lastAssistant = [...(chat?.messages || [])].reverse().find((m) => m.role === 'assistant')?.text || ''
+      const rawLastAssistant = [...(chat?.messages || [])].reverse().find((m) => m.role === 'assistant')?.text || ''
+      const lastAssistant = stripCoachControlTags(rawLastAssistant)
       const pickLine = (re) => {
         const m = re.exec(lastAssistant)
         return m ? m[1].replace(/\*\*/g, '').trim() : ''
@@ -1677,6 +1694,9 @@ window.__ModuleLoader__.load({
           objFocusQid: nextFocusQid,
           objShowFullPaper: false,
         })
+        if (prob?.isObjective && state.agyChat?.subMode === 'gesp8-obj-review') {
+          syncObjClearedFromMessages(state.agyChat?.messages, prob, { allowReapply: false })
+        }
       } catch {
         setState({ problemPreview: null, showProblemPreview: false, objFocusQid: null, objShowFullPaper: false })
       }
@@ -1998,6 +2018,15 @@ window.__ModuleLoader__.load({
         if (!isNew && mode === 'coach' && !skipProblemContext && nextPreviewQ && nextPreviewQ !== prev.previewQuery) {
           void fetchProblemPreview(nextPreviewQ)
         }
+        const nextChatMsgs = [
+          ...nextMsgs,
+          {
+            role: 'assistant',
+            text: res.reply || '（空回复）',
+            model: res.model,
+            duration: res.durationSeconds,
+          },
+        ]
         setState({
           agyChat: {
             ...state.agyChat,
@@ -2008,17 +2037,12 @@ window.__ModuleLoader__.load({
             activeModel: '',
             sending: false,
             elapsed: 0,
-            messages: [
-              ...nextMsgs,
-              {
-                role: 'assistant',
-                text: res.reply || '（空回复）',
-                model: res.model,
-                duration: res.durationSeconds,
-              },
-            ],
+            messages: nextChatMsgs,
           },
         })
+        if ((subMode || state.agyChat?.subMode) === 'gesp8-obj-review') {
+          syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, { allowReapply: true })
+        }
         void loadChatHistory()
       } catch (err) {
         if (activeAgyAbort !== controller) return
@@ -2230,14 +2254,120 @@ window.__ModuleLoader__.load({
       answerGesp8Quiz(qid, idx, isCorrect)
     }
 
-    function toggleObjWrongCleared(pid, qid, wrongQuestions = []) {
+    const manuallyUnclearedKeys = new Set()
+
+    function stripCoachControlTags(text) {
+      return String(text || '')
+        .replace(/\[\[OBJ_(?:VARIANT_PASS|CLEARED):\d+\]\]/g, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+    }
+
+    function computeObjQuestionGate(messages, qid) {
+      const qNum = Number(qid)
+      if (!Number.isInteger(qNum) || qNum <= 0) {
+        return { reviewDone: false, variantIssued: false, variantPassed: false, answerUnlocked: false }
+      }
+      const msgs = Array.isArray(messages) ? messages : []
+      const qMentionRe = new RegExp(`第\\s*${qNum}\\s*题`)
+      const variantTagRe = new RegExp(`\\[\\[OBJ_VARIANT_PASS:${qNum}\\]\\]`)
+      const clearedTagRe = new RegExp(`\\[\\[OBJ_CLEARED:${qNum}\\]\\]`)
+      let activeFocusQ = null
+      let reviewAsked = false
+      let reviewDone = false
+      let variantAsked = false
+      let pendingVariantIssue = false
+      let variantIssued = false
+      let variantIssuedIdx = -1
+      let variantUserAnsweredAfter = false
+      let variantPassed = false
+
+      for (let i = 0; i < msgs.length; i++) {
+        const m = msgs[i]
+        if (!m || m.streaming) continue
+        const txt = String(m.text || '')
+        if (m.role === 'user') {
+          const anyQMatches = [...txt.matchAll(/第\s*(\d+)\s*题/g)]
+            .map((x) => Number(x[1]))
+            .filter((n) => Number.isInteger(n) && n > 0)
+          if (/原题最终答案/.test(txt)) {
+            if (anyQMatches.length > 0) activeFocusQ = anyQMatches[anyQMatches.length - 1]
+            continue
+          }
+          if (/变式/.test(txt) && qMentionRe.test(txt)) {
+            activeFocusQ = qNum
+            variantAsked = true
+            pendingVariantIssue = true
+            variantUserAnsweredAfter = false
+          } else if (qMentionRe.test(txt)) {
+            activeFocusQ = qNum
+            reviewAsked = true
+          } else if (anyQMatches.length > 0) {
+            activeFocusQ = anyQMatches[anyQMatches.length - 1]
+          } else if (variantIssued && i > variantIssuedIdx && activeFocusQ === qNum) {
+            variantUserAnsweredAfter = true
+          }
+        } else if (m.role === 'assistant') {
+          const allCtrlMatches = [...txt.matchAll(/\[\[OBJ_(?:VARIANT_PASS|CLEARED):(\d+)\]\]/g)].map((x) => Number(x[1]))
+          const hasForeignTag = allCtrlMatches.some((n) => n !== qNum)
+          if (reviewAsked && activeFocusQ === qNum && !hasForeignTag) {
+            reviewDone = true
+          } else if (
+            !hasForeignTag &&
+            !variantAsked &&
+            (activeFocusQ === null || activeFocusQ === qNum) &&
+            qMentionRe.test(txt) &&
+            !/^【?\s*变式/.test(txt.trim())
+          ) {
+            reviewDone = true
+          }
+          if (pendingVariantIssue && activeFocusQ === qNum && !hasForeignTag) {
+            variantIssued = true
+            variantIssuedIdx = i
+            pendingVariantIssue = false
+          }
+          if (variantTagRe.test(txt) || clearedTagRe.test(txt)) {
+            variantPassed = true
+          } else if (
+            variantIssued &&
+            variantUserAnsweredAfter &&
+            activeFocusQ === qNum &&
+            !hasForeignTag &&
+            /(?:变式(?:题)?[^。！？\n]{0,12}(?:过关|答对|全对|完全正确|通过|解锁)|解锁原题|开放原题|原题答题入口(?:已)?(?:解锁|开放))/.test(
+              txt,
+            ) &&
+            !/还没|未过关|没过关|未通过|没通过|未解锁|不能解锁|暂不解锁|暂未开放|不开放|选错|做错|答错|不太对|不对|有误|差一点|再想想|再算|再检查/.test(
+              txt,
+            )
+          ) {
+            variantPassed = true
+          }
+        }
+      }
+      return {
+        reviewDone,
+        variantIssued,
+        variantPassed,
+        answerUnlocked: Boolean(reviewDone && variantPassed),
+      }
+    }
+
+    function setObjWrongCleared(pid, qid, nextCleared, wrongQuestions = [], opts = {}) {
       const pidStr = String(pid || '').trim()
       const qNum = Number(qid)
       if (!pidStr || !Number.isInteger(qNum) || qNum <= 0) return
+      const manualKey = `${pidStr}#${qNum}`
       const prevAll = state.gesp8ObjCleared || {}
       const prevPaper = { ...(prevAll[pidStr] || {}) }
-      const nextCleared = !prevPaper[String(qNum)]
-      if (nextCleared) {
+      const currentlyCleared = Boolean(prevPaper[String(qNum)])
+      const wantCleared = Boolean(nextCleared)
+      if (!wantCleared && opts.manual) {
+        manuallyUnclearedKeys.add(manualKey)
+      } else if (wantCleared) {
+        manuallyUnclearedKeys.delete(manualKey)
+      }
+      if (currentlyCleared === wantCleared) return
+      if (wantCleared) {
         prevPaper[String(qNum)] = new Date().toISOString()
       } else {
         delete prevPaper[String(qNum)]
@@ -2247,7 +2377,7 @@ window.__ModuleLoader__.load({
       else delete nextAll[pidStr]
 
       let nextFocus = state.objFocusQid
-      if (nextCleared && Array.isArray(wrongQuestions) && wrongQuestions.length > 0) {
+      if (wantCleared && Array.isArray(wrongQuestions) && wrongQuestions.length > 0) {
         const idxNow = wrongQuestions.indexOf(qNum)
         const afterNow = idxNow >= 0 ? wrongQuestions.slice(idxNow + 1) : []
         const remaining =
@@ -2269,8 +2399,33 @@ window.__ModuleLoader__.load({
       fetchJson(`${API}/quiz-progress`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ objClearedToggle: { pid: pidStr, qid: qNum, cleared: nextCleared } }),
+        body: JSON.stringify({ objClearedToggle: { pid: pidStr, qid: qNum, cleared: wantCleared } }),
       }).catch(() => {})
+    }
+
+    function toggleObjWrongCleared(pid, qid, wrongQuestions = []) {
+      const pidStr = String(pid || '').trim()
+      const qNum = Number(qid)
+      if (!pidStr || !Number.isInteger(qNum) || qNum <= 0) return
+      const currentlyCleared = Boolean(state.gesp8ObjCleared?.[pidStr]?.[String(qNum)])
+      setObjWrongCleared(pidStr, qNum, !currentlyCleared, wrongQuestions, { manual: true })
+    }
+
+    function syncObjClearedFromMessages(messages, pv, opts = {}) {
+      if (!pv?.isObjective || !pv?.pid) return
+      const msgs = Array.isArray(messages) ? messages : []
+      const allowReapply = Boolean(opts.allowReapply)
+      const wrongSet = new Set((Array.isArray(pv.wrongQuestions) ? pv.wrongQuestions : []).map((x) => Number(x)))
+      for (const m of msgs) {
+        if (!m || m.role !== 'assistant' || m.streaming) continue
+        const matches = String(m.text || '').matchAll(/\[\[OBJ_CLEARED:(\d+)\]\]/g)
+        for (const match of matches) {
+          const qNum = Number(match[1])
+          if (wrongSet.size > 0 && !wrongSet.has(qNum)) continue
+          if (!allowReapply && manuallyUnclearedKeys.has(`${pv.pid}#${qNum}`)) continue
+          setObjWrongCleared(pv.pid, qNum, true, pv.wrongQuestions || [])
+        }
+      }
     }
 
     function updateRetestRecord(retestId, nextStatus) {
@@ -3695,7 +3850,7 @@ window.__ModuleLoader__.load({
     }
 
     function renderRichMessage(text, keyBase = 'r') {
-      const raw = String(text || '')
+      const raw = stripCoachControlTags(text)
       // 0. Split out <details><summary>...</summary>...</details> spoiler blocks
       const detRe = /<details>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/gi
       if (detRe.test(raw)) {
@@ -4301,12 +4456,15 @@ window.__ModuleLoader__.load({
               ? Math.round(rawNum * 5) / 10
               : Math.round(rawNum * 10) / 10
             : '--')
-        const nextHint = buildObjReviewPromptHint(p, state.gesp8ObjCleared?.[p.pid] || {})
+        const clearedMap = state.gesp8ObjCleared?.[p.pid] || {}
+        const wrongList = Array.isArray(p.wrongQuestions) ? p.wrongQuestions : []
+        const firstObjQ = wrongList.find((q) => !clearedMap[String(q)]) ?? wrongList[0] ?? null
+        const nextHint = buildObjReviewPromptHint(p, clearedMap)
         return launchCoachSession({
           presetId: 'oi-coach',
           subMode: 'gesp8-obj-review',
           title: `八级客观复盘 · ${p.session || p.pid}`,
-          displayText: `慢放复盘作业客观卷【${p.displayTitle || p.title}】（当前最高折算 ${scaled}/50 分）`,
+          displayText: `慢放复盘作业客观卷【${p.displayTitle || p.title}】（${firstObjQ ? `先从第 ${firstObjQ} 题切入，` : ''}当前最高折算 ${scaled}/50 分）`,
           previewQuery: p.pid,
           autoOpenPreview: true,
           prompt: `教练，我刚在信奥李拜天交了老师布置的【${p.displayTitle || p.title}】（题号 ${p.pid}，折算得分 ${scaled}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！${nextHint}`,
@@ -4330,12 +4488,15 @@ window.__ModuleLoader__.load({
       paper,
       returnNav = { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' },
     ) {
-      const nextHint = buildObjReviewPromptHint(paper, state.gesp8ObjCleared?.[paper.pid] || {})
+      const clearedMap = state.gesp8ObjCleared?.[paper.pid] || {}
+      const wrongList = Array.isArray(paper.wrongQuestions) ? paper.wrongQuestions : []
+      const firstObjQ = wrongList.find((q) => !clearedMap[String(q)]) ?? wrongList[0] ?? null
+      const nextHint = buildObjReviewPromptHint(paper, clearedMap)
       return launchCoachSession({
         presetId: 'oi-coach',
         subMode: 'gesp8-obj-review',
         title: `八级客观复盘 · ${paper.session}`,
-        displayText: `慢放复盘【${paper.title}】的错题（当前最高折算 ${paper.scaledBest ?? '--'}/50 分）`,
+        displayText: `慢放复盘【${paper.title}】的错题（${firstObjQ ? `先从第 ${firstObjQ} 题切入，` : ''}当前最高折算 ${paper.scaledBest ?? '--'}/50 分）`,
         previewQuery: paper.pid,
         autoOpenPreview: true,
         returnNav,
@@ -6068,34 +6229,84 @@ window.__ModuleLoader__.load({
                                       )
                                     : null,
                                   (() => {
-                                    const discussedQRe = new RegExp(`第\\s*${activeObjQ}\\s*题`)
-                                    const discussedActiveObjQ = (chat.messages || []).some((m) => discussedQRe.test(String(m.text || '')))
-                                    const awaitingConfirm = !isActiveCleared && !discussedActiveObjQ && st.confirmObjClearQid === activeObjQ
+                                    const gate = computeObjQuestionGate(chat.messages || [], activeObjQ)
+                                    const isJudgmentQ = activeObjQ >= 16
+                                    const choiceBtns = isJudgmentQ
+                                      ? [
+                                          { label: '正确', val: 'A（正确）' },
+                                          { label: '错误', val: 'B（错误）' },
+                                        ]
+                                      : ['A', 'B', 'C', 'D'].map((c) => ({ label: c, val: c }))
+                                    if (isActiveCleared) {
+                                      return h(
+                                        'div',
+                                        { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                                        h('span', { className: 'oi-pill', style: { color: C.ok, borderColor: C.ok, fontSize: 11.5, fontWeight: 700 } }, '✓ 本题已吃透'),
+                                        h(
+                                          'button',
+                                          {
+                                            type: 'button',
+                                            className: 'oi-btn',
+                                            style: { padding: '4px 10px', fontSize: 12, borderColor: C.sub, color: C.sub },
+                                            onClick: () => toggleObjWrongCleared(pv.pid, activeObjQ, objWrong),
+                                          },
+                                          '↩ 取消绿勾',
+                                        ),
+                                      )
+                                    }
+                                    if (gate.answerUnlocked) {
+                                      return h(
+                                        'div',
+                                        {
+                                          style: {
+                                            display: 'flex',
+                                            gap: 6,
+                                            alignItems: 'center',
+                                            flexWrap: 'wrap',
+                                            padding: '3px 8px',
+                                            borderRadius: 8,
+                                            border: `1px solid ${C.ok}`,
+                                            background: C.base,
+                                          },
+                                        },
+                                        h('span', { style: { fontSize: 11.5, color: C.ok, fontWeight: 700 } }, '🔓 提交原题最终答案：'),
+                                        ...choiceBtns.map((opt) =>
+                                          h(
+                                            'button',
+                                            {
+                                              key: `obj-ans-${activeObjQ}-${opt.label}`,
+                                              type: 'button',
+                                              className: 'oi-chip',
+                                              style: { padding: '2px 10px', fontSize: 12, fontWeight: 700, borderColor: C.ok, color: C.ok },
+                                              disabled: Boolean(chat.sending),
+                                              onClick: () => {
+                                                void sendAgyMessage(
+                                                  `教练，我已完成第 ${activeObjQ} 题的拆解和变式验真，现在正式提交【${pv.title}】第 ${activeObjQ} 题的原题最终答案：**${opt.val}**。请按原题严格手算核对：如果完全选对，请在简短肯定并附 1 句防坑口诀后，于回复最后一行单独附上 [[OBJ_CLEARED:${activeObjQ}]] 自动帮我打绿勾；如果选错了，千万不要告诉我正确选项，点出我这一步错在哪让我重新在上方点选！`,
+                                                  {
+                                                    subMode: 'gesp8-obj-review',
+                                                    displayText: `🎯 提交第 ${activeObjQ} 题原题最终答案：${opt.label}`,
+                                                  },
+                                                )
+                                              },
+                                            },
+                                            opt.label,
+                                          ),
+                                        ),
+                                      )
+                                    }
                                     return h(
-                                      'button',
+                                      'span',
                                       {
-                                        type: 'button',
-                                        className: 'oi-btn',
+                                        className: 'oi-pill',
+                                        title: '需先由教练带过本题并做对 1 道同考点变式题后，才会解锁原题答题入口',
                                         style: {
                                           padding: '4px 10px',
-                                          fontSize: 12,
-                                          borderColor: isActiveCleared ? C.sub : awaitingConfirm ? C.warn : C.ok,
-                                          color: isActiveCleared ? C.sub : awaitingConfirm ? C.warn : C.ok,
-                                        },
-                                        onClick: () => {
-                                          if (!isActiveCleared && !discussedActiveObjQ && st.confirmObjClearQid !== activeObjQ) {
-                                            setState({ confirmObjClearQid: activeObjQ })
-                                            return
-                                          }
-                                          setState({ confirmObjClearQid: null })
-                                          toggleObjWrongCleared(pv.pid, activeObjQ, objWrong)
+                                          fontSize: 11.5,
+                                          color: C.sub,
+                                          borderColor: C.border,
                                         },
                                       },
-                                      isActiveCleared
-                                        ? '↩ 取消绿勾'
-                                        : awaitingConfirm
-                                          ? '确认已搞懂？再点打绿勾'
-                                          : '✓ 已吃透，打绿勾',
+                                      `🔒 ${gate.reviewDone ? '✓ ①过原题' : '① 过原题'} → ${gate.variantPassed ? '✓ ②过变式' : '② 过变式'} → ③ 解锁选答吃透`,
                                     )
                                   })(),
                                 ),
@@ -8519,7 +8730,11 @@ window.__ModuleLoader__.load({
       }, [])
 
       const data = st.data
-      const isWinShell = data ? Boolean(data.isWindows) : true
+      const isWinShell = data
+        ? Boolean(data.isWindows)
+        : typeof navigator !== 'undefined'
+          ? /Win/i.test(String(navigator.userAgent || navigator.platform || ''))
+          : true
       const hasLiveChat = Boolean(st.agyChat?.open && (st.agyChat.messages.length > 0 || st.agyChat.sending))
       const sync = st.syncStatus
       const isSyncing = st.busy === 'sync:git-sync' || st.busy === 'sync:all-ojs' || Boolean(sync?.running)
@@ -8869,6 +9084,10 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots'],
+      __testHooks: {
+        computeObjQuestionGate,
+        stripCoachControlTags,
+      },
       apply(ctx) {
         ensureStyles()
 

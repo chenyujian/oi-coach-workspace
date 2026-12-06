@@ -1720,7 +1720,18 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     if (String(url).includes('/open-math-lab')) {
       return { ok: true, status: 200, json: async () => ({ ok: true }) }
     }
-    return { ok: true, status: 200, json: async () => ({ ok: true, chatId: '2026-11-23-new1', reply: 'Test reply', conversationId: 'conv-1', model: 'gemini-4-neon-high', durationSeconds: 1.2 }) }
+    let mockReply = 'Test reply'
+    if (String(url).includes('/api/agy-chat') && opts?.body) {
+      try {
+        const p = JSON.parse(opts.body)
+        if (String(p.message || '').includes('原题最终答案') && String(p.message || '').includes('第 15 题')) {
+          mockReply = '完全正确！记住先父类构造、再子类构造。\n[[OBJ_CLEARED:15]]'
+        } else if (String(p.message || '').includes('变式过关测试')) {
+          mockReply = '变式已过关！上方原题答题入口已解锁，请选择原题正确选项。\n[[OBJ_VARIANT_PASS:15]]'
+        }
+      } catch { /* ignore */ }
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, chatId: '2026-11-23-new1', reply: mockReply, conversationId: 'conv-1', model: 'gemini-4-neon-high', durationSeconds: 1.2 }) }
   }
 
   new Function(code)()
@@ -2117,12 +2128,14 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   const objCoachText = flattenText(tree)
   assert.ok(
     objCoachText.includes('本卷错题清零进度：已吃透 0 / 2 题') &&
+      objCoachText.includes('先从第 1 题切入') &&
+      objCoachText.includes('✓ ①过原题') &&
       objCoachText.includes('当前聚焦：第 1 题') &&
       objCoachText.includes('你当时误选：C') &&
       objCoachText.includes('第 1 题（单选题）') &&
       !objCoachText.includes('一.单选题') &&
       !objCoachText.includes('类 A 与 B 构造析构输出'),
-    `Objective review must render focused Q1 without dot-header pollution or Q15 yet; got: ${objCoachText.slice(0, 600)}`,
+    `Objective review must render focused Q1 with first-question gate step1 unlocked and without dot-header pollution or Q15 yet; got: ${objCoachText.slice(0, 600)}`,
   )
   const fullPaperBtn = findButtons(tree).find((b) => flattenText(b).includes('查看整卷 25 题'))
   assert.ok(fullPaperBtn, 'Expected 查看整卷 25 题 toggle button')
@@ -2149,19 +2162,143 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     q15Text.includes('当前聚焦：第 15 题') && q15Text.includes('B b;') && !q15Text.includes('  cpp'),
     'Clicking #15 capsule must switch to Q15 and strip spaced ```  cpp fence info cleanly',
   )
-  const markClearedBtn = findButtons(tree).find((b) => flattenText(b).includes('已吃透，打绿勾'))
-  assert.ok(markClearedBtn, 'Missing 已吃透，打绿勾 toggle button')
-  // Un-discussed Q15 requires 2-tap confirmation to prevent accidental pre-check
-  markClearedBtn.props.onClick()
+  // 3-stage mastery gate: un-reviewed & un-verified Q15 MUST lock direct green check and answer entry!
+  assert.ok(
+    !findButtons(tree).some((b) => flattenText(b).includes('已吃透，打绿勾')) &&
+      !q15Text.includes('提交原题最终答案') &&
+      q15Text.includes('解锁选答吃透'),
+    'Q15 must lock green-check & answer submission until review + variant pass are both completed!',
+  )
+  // Step 1: coach review on Q15
+  await findButtons(tree).find((b) => flattenText(b).includes('让教练带我过第 15 题')).props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
   tree = slots.main()
-  const confirmClearedBtn = findButtons(tree).find((b) => flattenText(b).includes('确认已搞懂？再点打绿勾'))
-  assert.ok(confirmClearedBtn, 'Un-discussed objective question must ask for 2nd tap confirmation before clearing!')
-  confirmClearedBtn.props.onClick()
+  assert.ok(
+    flattenText(tree).includes('✓ ①过原题') && !flattenText(tree).includes('提交原题最终答案'),
+    'Finishing Step 1 review only must NOT unlock answer entry yet before variant pass!',
+  )
+  // Step 2: request variant & submit variant answer -> [[OBJ_VARIANT_PASS:15]] unlocks original-question choice buttons
+  await findButtons(tree).find((b) => flattenText(b).includes('出 1 道变式题考我')).props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
+  tree = slots.main()
+  findByType(tree, 'textarea').forEach((ta) => ta.props.onChange({ target: { value: '变式过关测试：选 B' } }))
+  tree = slots.main()
+  await findButtons(tree).find((b) => flattenText(b).trim() === '发送').props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
+  tree = slots.main()
+  const afterVarText = flattenText(tree)
+  assert.ok(
+    afterVarText.includes('提交原题最终答案') && !afterVarText.includes('[[OBJ_VARIANT_PASS:15]]'),
+    'Passing variant must unlock original-question choice entry and strip control tag from chat UI!',
+  )
+  // Step 3: submit final answer 'A' via unlocked entry -> coach [[OBJ_CLEARED:15]] auto-clears Q15 & advances to #1
+  const ansABtn = findButtons(tree).find((b) => flattenText(b).trim() === 'A')
+  assert.ok(ansABtn, 'Unlocked objective answer entry missing option A button')
+  await ansABtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
   tree = slots.main()
   const afterClearText = flattenText(tree)
   assert.ok(
-    afterClearText.includes('已吃透 1 / 2 题') && afterClearText.includes('当前聚焦：第 1 题'),
-    'Confirming #15 clear should increment counter and advance focus to un-cleared #1',
+    afterClearText.includes('已吃透 1 / 2 题') &&
+      afterClearText.includes('当前聚焦：第 1 题') &&
+      !afterClearText.includes('[[OBJ_CLEARED:15]]'),
+    'Correct original-question choice must strip [[OBJ_CLEARED:15]], auto-mark Q15 cleared, and advance focus to #1!',
+  )
+  // Manual un-clear (↩ 取消绿勾) must NOT be overwritten when a subsequent non-clearing message arrives
+  findButtons(tree).find((b) => flattenText(b).trim() === '✓ #15').props.onClick()
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('取消绿勾')).props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('已吃透 0 / 2 题'), 'Clicking ↩ 取消绿勾 must un-clear Q15 immediately')
+  findByType(tree, 'textarea').forEach((ta) => ta.props.onChange({ target: { value: '我再复习一下概念' } }))
+  tree = slots.main()
+  await findButtons(tree).find((b) => flattenText(b).trim() === '发送').props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
+  tree = slots.main()
+  assert.ok(
+    flattenText(tree).includes('已吃透 0 / 2 题'),
+    'Subsequent non-clearing turn must NOT re-tick manually uncleared Q15 from historical [[OBJ_CLEARED:15]]!',
+  )
+  // Re-clear #15 cleanly via unlocked answer entry for subsequent 2718 card assertions
+  await findButtons(tree).find((b) => flattenText(b).trim() === 'A').props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('已吃透 1 / 2 题'), 'Expected #15 to re-clear cleanly via final choice')
+
+  // Unit tests for computeObjQuestionGate & stripCoachControlTags
+  const { computeObjQuestionGate: gateFn, stripCoachControlTags: stripTagsFn } = plugin.__testHooks || {}
+  assert.ok(typeof gateFn === 'function' && typeof stripTagsFn === 'function', 'Missing __testHooks for objective gate unit tests')
+  // (1) Initial launchObjReview displayText ('先从第 1 题切入') unlocks Step 1 then variant pass unlocks Step 3
+  const gInit = gateFn(
+    [
+      { role: 'user', text: '慢放复盘【Mock卷】的错题（先从第 1 题切入，当前最高折算 40/50 分）' },
+      { role: 'assistant', text: '先看第 1 题的小例子...' },
+      { role: 'user', text: '🧪 请针对第 1 题考点出 1 道变式题考我' },
+      { role: 'assistant', text: '【变式题】选 A 还是 B？' },
+      { role: 'user', text: '选 A' },
+      { role: 'assistant', text: '答对了！\n[[OBJ_VARIANT_PASS:1]]' },
+    ],
+    1,
+  )
+  assert.deepEqual(gInit, { reviewDone: true, variantIssued: true, variantPassed: true, answerUnlocked: true })
+  // (2) Requesting variant alone without prior original-question review stays locked
+  const gNoReview = gateFn(
+    [
+      { role: 'user', text: '🧪 请针对第 1 题考点出 1 道变式题考我' },
+      { role: 'assistant', text: '【变式题】算算看' },
+      { role: 'user', text: '选 A' },
+      { role: 'assistant', text: '过关 [[OBJ_VARIANT_PASS:1]]' },
+    ],
+    1,
+  )
+  assert.equal(gNoReview.reviewDone, false, 'Variant-only chat must keep reviewDone === false')
+  assert.equal(gNoReview.answerUnlocked, false, 'Variant-only chat must keep answerUnlocked === false')
+  // (3) Negative fallback text rejection
+  const gNegFallback = gateFn(
+    [
+      { role: 'user', text: '🩺 请带我慢放复盘第 3 题' },
+      { role: 'assistant', text: '第 3 题讲解完成' },
+      { role: 'user', text: '🧪 请针对第 3 题考点出 1 道变式题考我' },
+      { role: 'assistant', text: '【变式题】求结果' },
+      { role: 'user', text: '选 B' },
+      { role: 'assistant', text: '不对，这道变式题选错了，暂时不能解锁原题答题入口，再算一遍' },
+    ],
+    3,
+  )
+  assert.equal(gNegFallback.variantPassed, false, 'Negative reply must NOT trigger variantPassed fallback')
+  assert.equal(gNegFallback.answerUnlocked, false, 'Negative reply must keep answerUnlocked === false')
+  // (4) Cross-question isolation (#3 reviewed + variant issued, then switch to #7 & pass #7 -> #3 stays locked)
+  const crossMsgs = [
+    { role: 'user', text: '🩺 请带我慢放复盘第 3 题' },
+    { role: 'assistant', text: '第 3 题思路分析' },
+    { role: 'user', text: '🧪 请针对第 3 题考点出 1 道变式题考我' },
+    { role: 'assistant', text: '【变式题】这是第 3 题变式' },
+    { role: 'user', text: '🩺 请带我慢放复盘第 7 题' },
+    { role: 'assistant', text: '第 7 题思路分析' },
+    { role: 'user', text: '🧪 请针对第 7 题考点出 1 道变式题考我' },
+    { role: 'assistant', text: '【变式题】这是第 7 题变式' },
+    { role: 'user', text: '选 C' },
+    { role: 'assistant', text: '变式题过关！解锁原题答题入口 [[OBJ_VARIANT_PASS:7]]' },
+  ]
+  assert.equal(gateFn(crossMsgs, 3).answerUnlocked, false, 'Passing #7 variant must NOT unlock #3')
+  assert.equal(gateFn(crossMsgs, 7).answerUnlocked, true, 'Passing #7 variant must unlock #7')
+  // (5) Streaming assistant message must NOT unlock early
+  const gStream = gateFn(
+    [
+      { role: 'user', text: '🩺 请带我慢放复盘第 15 题' },
+      { role: 'assistant', text: '第 15 题讲解' },
+      { role: 'user', text: '🧪 请针对第 15 题考点出 1 道变式题考我' },
+      { role: 'assistant', text: '【变式题】...' },
+      { role: 'user', text: 'B' },
+      { role: 'assistant', text: '过关 [[OBJ_VARIANT_PASS:15]]', streaming: true },
+    ],
+    15,
+  )
+  assert.equal(gStream.variantPassed, false, 'Streaming assistant message must not mark variantPassed')
+  // (6) stripCoachControlTags removes hidden markers cleanly
+  assert.equal(
+    stripTagsFn('讲得对！\n[[OBJ_VARIANT_PASS:15]]\n\n\n继续加油 [[OBJ_CLEARED:15]]'),
+    '讲得对！\n\n继续加油',
   )
   const backToObjListBtn = findButtons(tree).find((b) => flattenText(b).includes('返回八级客观真题卷'))
   assert.ok(backToObjListBtn, 'Missing ↩ 返回八级客观真题卷 button')
@@ -3061,9 +3198,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.0.1, stale wording cleanup & focus-shell clearance / Markdown UI assertions
+      // 5. Version 1.0.2, stale wording cleanup & focus-shell topbar clearance / 3-stage objective gate assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.0.1', 'package.json version must be 1.0.1')
+      assert.equal(pkgJson.version, '1.0.2', 'package.json version must be 1.0.2')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3071,14 +3208,18 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.0.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.0.1 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.0.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.0.2 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.0.1'",
+        "APP_VERSION = '1.0.2'",
         'oi-shell-focus',
         'oi-shell-win',
-        'padding-right: 168px',
+        'padding-top: 38px',
+        '-webkit-app-region: no-drag',
+        'computeObjQuestionGate',
+        'stripCoachControlTags',
+        'syncObjClearedFromMessages',
         '独立专注模式',
         '返回经典 Agent 模式',
         '预览 Markdown',
@@ -3089,7 +3230,7 @@ if (process.platform !== 'win32') {
         'renderInlineRich',
         'ojCredForm',
       ]) {
-        assert.ok(clientSrc.includes(token), `client.js missing v1.0.1 token: ${token}`)
+        assert.ok(clientSrc.includes(token), `client.js missing v1.0.2 token: ${token}`)
       }
 
       if (disposeTmp) disposeTmp()
