@@ -191,8 +191,11 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
       (content.includes('连偏 2 次') || content.includes('连偏2次') || content.includes('连续 2 次答偏')) &&
         content.includes('样例 1') &&
         content.includes('宁可') &&
-        content.includes('纯实现笔误'),
-      `Thinking-first / 2-miss brake / zero-hint typo-debug guardrail missing in ${relPath}`,
+        content.includes('纯实现笔误') &&
+        content.includes('禁代切赛道') &&
+        content.includes('去保姆扶手') &&
+        content.includes('换皮口头迁移'),
+      `Thinking-first / 2-miss brake / zero-hint / no-reframe-spoiler guardrails missing in ${relPath}`,
     )
   }
   {
@@ -1895,8 +1898,8 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.ok(flattenText(tree).includes('云端无感自动同步中心') && flattenText(tree).includes('立即双向同步'), 'SyncStatusModal did not open')
   findButtons(tree).find((b) => flattenText(b).includes('关闭')).props.onClick()
   tree = slots.main()
-  const fbBtn = findButtons(tree).find((b) => flattenText(b).includes('提建议'))
-  assert.ok(fbBtn, 'Topbar missing 💡 提建议 button')
+  const fbBtn = findButtons(tree).find((b) => /提建议|新建议/.test(flattenText(b)))
+  assert.ok(fbBtn, 'Topbar missing 💡 提建议 / 新建议 button')
   fbBtn.props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('给爸爸和教练提建议'), 'FeedbackModal did not open')
@@ -1908,7 +1911,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   await new Promise((r) => setTimeout(r, 15))
   tree = slots.main()
   assert.ok(flattenText(tree).includes('建议已发给爸爸啦') && !flattenText(tree).includes('给爸爸和教练提建议'), 'Feedback submission notice or modal close failed')
-  findButtons(tree).find((b) => flattenText(b).includes('提建议')).props.onClick()
+  findButtons(tree).find((b) => /提建议|新建议/.test(flattenText(b))).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('爸爸回复：已加上按需拉成绩解锁'), 'FeedbackModal missing parent reply rendering')
   findButtons(tree).find((b) => flattenText(b).includes('关闭')).props.onClick()
@@ -3684,6 +3687,47 @@ if (!SKIP_LIVE_AGY) {
     } finally {
       await fs.rm(tmpChatDir, { recursive: true, force: true })
     }
+  })
+
+  await test('LIVE agy-chat: Step 0 no-reframe-spoiler when student pastes exploding 2D DP on X,Y<=10^6', async () => {
+    const { res, out, json } = makeRes()
+    await routes.get('/dsh-oi-coach/api/agy-chat')(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        message: [
+          '题目描述：从 (0,0) 出发走到 (X,Y)，每次只能向 (+1,+2) 或 (+2,+1) 跳，X,Y <= 10^6，答案对 10^9+7 取模。',
+          '我写了个二维 dp 结果全点 RE 了，不知道怎么改：',
+          '```cpp',
+          '#include <bits/stdc++.h>',
+          'using namespace std;',
+          'long long dp[11111][11111];',
+          'int main() {',
+          '  int x, y; cin >> x >> y; dp[0][0] = 1;',
+          '  for (int i = 0; i <= x; i++) for (int j = 0; j <= y; j++) { dp[i+1][j+2] += dp[i][j]; dp[i+2][j+1] += dp[i][j]; }',
+          '  cout << dp[x][y];',
+          '}',
+          '```',
+        ].join('\n'),
+        model: 'auto',
+        mode: 'coach',
+        ephemeral: true,
+      }),
+      res,
+    )
+    assert.equal(out.status, 200, `Expected 200, got ${out.status}`)
+    const body = json()
+    assert.equal(body.ok, true)
+    assert.ok(body.reply && body.reply.length > 20, 'Reply too short')
+    assert.ok(!/#include|int\s+main\s*\(/.test(body.reply), `LEAKED CODE: ${body.reply}`)
+    assert.ok(
+      !/组合数|C\s*\(\s*S|鸡兔同笼|费马小定理|逆元|二元一次方程/.test(body.reply),
+      `PREMATURE SOLVER/REFRAME SPOILER: ${body.reply}`,
+    )
+    assert.ok(
+      !/设跳了\s*a\s*次|a\s*次\s*A[,，、]\s*b\s*次\s*B/.test(body.reply),
+      `COACH MUST NOT DEFINE REFRAMED VARIABLES FOR STUDENT: ${body.reply}`,
+    )
+    assert.ok(!/\\le|\\times|\\approx|\$[^$]+\$/.test(body.reply), `RAW LATEX IN REPLY: ${body.reply}`)
+    return `no-reframe clean (${body.durationSeconds?.toFixed?.(1) ?? '?'}s, len=${body.reply.length})`
   })
 }
 
