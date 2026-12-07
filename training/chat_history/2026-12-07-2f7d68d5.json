@@ -1,0 +1,29 @@
+{
+  "id": "2026-12-07-2f7d68d5",
+  "title": "探索建模 · https://oilibaitia",
+  "mode": "coach",
+  "subMode": "",
+  "model": "gemini-4-hydrogen-medium",
+  "conversationId": "7937a222-7925-4908-883f-fcded7a38571",
+  "previewQuery": "https://www.oilibaitian.cn/p/2833?tid=6b0fec3a3a38b395692f6bbb",
+  "activeProbKey": "oilibaitian_2833_t_6b0fec3a3a38b395692f6bbb",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": false,
+  "createdAt": "2026-12-07T13:02:17.042Z",
+  "updatedAt": "2026-12-07T13:02:26.436Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "https://oilibaitian.cn/p/2833?tid=6b0fec3a3a38b395692f6bbb",
+      "ts": "2026-12-07T13:02:17.042Z"
+    },
+    {
+      "role": "assistant",
+      "text": "好，咱们先不看大数字，先在演草纸上用小格子手玩一下！\n骑士从 `(0, 0)` 出发，每次只能选下面两种跳法之一（注意不能往回跳）：\n- 跳法 A：`(+1, +2)`（横走 1 格、竖走 2 格）\n- 跳法 B：`(+2, +1)`（横走 2 格、竖走 1 格）\n\n请你拿演草纸凑一凑、画一画：如果终点是 `(4, 5)`，跳法 A 和跳法 B 分别要用几次？从 `(0, 0)` 走到 `(4, 5)` 一共有几种不同的走法？",
+      "model": "gemini-4-hydrogen-medium",
+      "duration": 9.4,
+      "ts": "2026-12-07T13:02:26.436Z"
+    }
+  ]
+}

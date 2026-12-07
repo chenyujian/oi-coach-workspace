@@ -1,0 +1,29 @@
+{
+  "id": "2026-12-07-c4274e66",
+  "title": "探索建模 · https://oilibaitia",
+  "mode": "coach",
+  "subMode": "",
+  "model": "gemini-4-hydrogen-medium",
+  "conversationId": "794d90ed-7b2c-4df8-bdae-d5951d350209",
+  "previewQuery": "https://www.oilibaitian.cn/p/2833?tid=6b0fec3a3a38b395692f6bbb",
+  "activeProbKey": "oilibaitian_2833_t_6b0fec3a3a38b395692f6bbb",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": false,
+  "createdAt": "2026-12-07T13:02:32.492Z",
+  "updatedAt": "2026-12-07T13:02:45.405Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "https://oilibaitian.cn/p/2833?tid=6b0fec3a3a38b395692f6bbb",
+      "ts": "2026-12-07T13:02:32.492Z"
+    },
+    {
+      "role": "assistant",
+      "text": "咱们先不急着想公式，拿小数字在演草纸上走两步看看规律。\n从 `(0, 0)` 出发，每次只能选「向右1、向上2」的 A 跳，或者「向右2、向上1」的 B 跳：\n1. 如果想去 `(4, 5)`，你试试看一共得跳几步？其中 A 跳、B 跳各用了几次？\n2. 如果换成想去 `(4, 6)`，能走到吗？为什么？",
+      "model": "gemini-4-hydrogen-medium",
+      "duration": 12.9,
+      "ts": "2026-12-07T13:02:45.405Z"
+    }
+  ]
+}
