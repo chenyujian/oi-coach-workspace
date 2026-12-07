@@ -3,15 +3,15 @@
   "title": "探索建模 · https://oilibaitia",
   "mode": "coach",
   "subMode": "",
-  "model": "gemini-4-hydrogen-medium",
+  "model": "gemini-4-neon-high",
   "conversationId": "794d90ed-7b2c-4df8-bdae-d5951d350209",
   "previewQuery": "https://www.oilibaitian.cn/p/2833?tid=6b0fec3a3a38b395692f6bbb",
   "activeProbKey": "oilibaitian_2833_t_6b0fec3a3a38b395692f6bbb",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-07T13:02:32.492Z",
-  "updatedAt": "2026-12-07T13:42:53.665Z",
+  "updatedAt": "2026-12-07T13:44:18.040Z",
   "messages": [
     {
       "role": "user",
@@ -168,6 +168,11 @@
       "model": "gemini-4-hydrogen-medium",
       "duration": 4.4,
       "ts": "2026-12-07T13:42:53.665Z"
+    },
+    {
+      "role": "user",
+      "text": "#include<bits/stdc++.h>\n#define int long long\nusing namespace std;\nstruct node{\n\tint x,y;\n};\nint fib[1111111];\nint mod=1e9+7;\nint f(int a,int b){\n    if (b==0){\n        return 1;\n    }\n    a%=mod; \n    int h=f(a,b/2);\n    int x=h*h;\n    x%=mod;\n    if (b%2==1) {\n        x*=a;\n        x%=mod;\n\t}\n    return x; \n}\nint kr(int a){\n\treturn a*f(a,mod-2)%mod;\n}\nsigned main(){\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\n\tint n,m;\n\tcin>>n>>m;\n\tif((n+m)%3!=0){\n\t\tcout<<0;\n\t\treturn 0;\n\t}\n\tint s=(n+m)/3;\n\tint a=s*2-n;\n\tint b=s-a;\n\tif(a<0||b<0){\n\t\tcout<<0;\n\t\treturn 0;\n\t}\n\tfib[0]=1;\n\tfor(int i=1;i<=s;i++){\n\t\tfib[i]=fib[i-1]*i;\n\t}\n\tcout<<(fib[s]*kr((fib[a]*fib[b])%mod))%mod;\n\treturn 0;\n}",
+      "ts": "2026-12-07T13:44:18.040Z"
     }
   ]
 }
