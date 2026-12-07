@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.0.2'
+    const APP_VERSION = '1.0.3'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -6591,6 +6591,7 @@ window.__ModuleLoader__.load({
                         'A',
                         'B',
                         'C',
+                        'D',
                         '✏️ 没听懂，撤掉字母退回小数字/画图',
                         '🏷️ 帮我核对符号标牌（编号/位置/时间）',
                         '给我一组 N≤4 的小反例',

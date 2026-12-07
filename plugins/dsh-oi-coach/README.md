@@ -1,4 +1,4 @@
-# `dsh-oi-coach` — 麒麒 OI 学习台 `v1.0.2`（DeepSeek Harness 原生工作台插件）
+# `dsh-oi-coach` — 麒麒 OI 学习台 `v1.0.3`（DeepSeek Harness 原生工作台插件）
 
 零构建 ESM 原生 DeepSeek Harness 桌面插件（跨平台兼容 macOS 家长端与 Windows 孩子端），提供三大清晰主分区、独立专注全屏模式、物理只读权限隔离与官方 Antigravity CLI（`agy`）专家外脑直连。
 

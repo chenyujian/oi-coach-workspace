@@ -2181,6 +2181,10 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   await findButtons(tree).find((b) => flattenText(b).includes('出 1 道变式题考我')).props.onClick()
   await new Promise((r) => setTimeout(r, 15))
   tree = slots.main()
+  const quickBarBtns = findButtons(tree).map((b) => flattenText(b).trim())
+  for (const ch of ['A', 'B', 'C', 'D']) {
+    assert.ok(quickBarBtns.includes(ch), `Bottom quick-input bar missing option button '${ch}'`)
+  }
   findByType(tree, 'textarea').forEach((ta) => ta.props.onChange({ target: { value: '变式过关测试：选 B' } }))
   tree = slots.main()
   await findButtons(tree).find((b) => flattenText(b).trim() === '发送').props.onClick()
@@ -3198,9 +3202,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.0.2, stale wording cleanup & focus-shell topbar clearance / 3-stage objective gate assertions
+      // 5. Version 1.0.3, stale wording cleanup & focus-shell topbar clearance / 3-stage objective gate assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.0.2', 'package.json version must be 1.0.2')
+      assert.equal(pkgJson.version, '1.0.3', 'package.json version must be 1.0.3')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3208,11 +3212,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.0.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.0.2 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.0.3') && !readmeText.includes('四空间'), 'README.md must reflect v1.0.3 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.0.2'",
+        "APP_VERSION = '1.0.3'",
         'oi-shell-focus',
         'oi-shell-win',
         'padding-top: 38px',
