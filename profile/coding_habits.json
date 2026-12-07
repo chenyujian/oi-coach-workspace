@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-07",
+  "categories": [
+    { "id": "mod_math", "label": "🔢 数论与取模" },
+    { "id": "stl_tpl", "label": "🧩 模板与数据结构" },
+    { "id": "boundary_impl", "label": "🧱 边界与实现细节" },
+    { "id": "debug_habit", "label": "🧠 做题与排错习惯" }
+  ],
+  "items": [
+    {
+      "id": "qpow-mod-base",
+      "code": "S-01",
+      "category": "mod_math",
+      "severity": "red",
+      "title": "快速幂入口第一行先写 a %= mod（防止底数先溢出）",
+      "badCode": "int f(int a, int b) {\n  if (b == 0) return 1;\n  int h = f(a, b / 2);\n  int x = h * h % mod;\n  if (b % 2) x = x * a % mod;\n  return x;\n}",
+      "goodCode": "int f(int a, int b) {\n  a %= mod;\n  if (b == 0) return 1;\n  int h = f(a, b / 2);\n  int x = h * h % mod;\n  if (b % 2) x = x * a % mod;\n  return x;\n}",
+      "why": "当题目给的 m ≥ 10⁹ 且 mod = 10⁹ + 7 时，若不先执行 a %= mod，递归或循环里做 x * a 或 a * a 会先突破 long long 上限（9×10¹⁸）变成负数。",
+      "evidence": "2026-12-07 #2832 越狱 AC 代码中快速幂与 m * f(m-1, n-1) 均未先对底数取模",
+      "checkQuestion": "如果题目输入底数 m = 10¹²、模数 mod = 10⁹ + 7，没写 a %= mod 时在算 a * a 那一步会发生什么？"
+    },
+    {
+      "id": "sub-mod-norm",
+      "code": "S-02",
+      "category": "mod_math",
+      "severity": "red",
+      "title": "模运算减法必须写 ((x - y) % mod + mod) % mod",
+      "badCode": "ans = f(m, n) % mod - (m * f(m - 1, n - 1)) % mod;\n// 或只加了 + mod 却漏了最外层 % mod：\nans = f(m, n) % mod - (m * f(m - 1, n - 1)) % mod + mod;",
+      "goodCode": "ans = (f(m, n) % mod - (m % mod * f(m - 1, n - 1)) % mod + mod) % mod;",
+      "why": "C++ 的 % 会保留负号（如 -4 % 5 = -4）。减法可能把左侧较小的余数减成负数；加上 mod 翻正后，若右侧原本就是正数又会超过 mod，必须再包一层 % mod。",
+      "evidence": "2026-12-07 #2832 越狱第 2~4 次提交（分别因漏 + mod 输出负数、漏外层 % mod 输出 100004）",
+      "checkQuestion": "假设 x % mod = 1、y % mod = 4、mod = 5，分别计算 (1 - 4) + 5 和 ((1 - 4) + 5) % 5 看看区别！"
+    },
+    {
+      "id": "combo-order-role",
+      "code": "S-03",
+      "category": "mod_math",
+      "severity": "red",
+      "title": "组合计数分清「无序除 k!」与「有职位区别乘 k!」",
+      "badCode": "// 错：无序挑 3 个却直接连乘 12 × 11 × 10 = 1320（忘除 3!）\n// 错：选 1 男 1 女分别当正、副班长只算 5 × 4 = 20（忘乘 2）",
+      "goodCode": "// 无序选 k 个：分步乘法 ÷ k! = C(n, k)\n// 选出后再排正副职位：搭档数 × 2!",
+      "why": "分步把名额逐个挑出来自带“先后顺序”。题目说不计顺序时必须除以 k! 去重；反过来题目说“分别任正/副职位”时，同一对人互换职位算两种方案。",
+      "evidence": "2026-12-06 #1717 客观题复盘第 2 题与第 25 题变式",
+      "checkQuestion": "从 4 个不同礼物里选 2 个装袋（不管先后）和选 2 个分别送给甲、乙，这两个算式差了谁？"
+    },
+    {
+      "id": "binomial-coeff-pow",
+      "code": "S-04",
+      "category": "mod_math",
+      "severity": "red",
+      "title": "二项式 (ax + by)ⁿ 找项系数别漏括号里数字的次方 (by)ᵏ",
+      "badCode": "// 求 (x + 2y)⁵ 中 x³y² 的系数：\n// 错：只算 C(5, 2) = 10，或只乘一次 2 写成 10 × 2 = 20",
+      "goodCode": "// 3 个括号出 x，2 个括号出 (2y)：\n// 总系数 = C(5, 2) × 1³ × 2² = 10 × 4 = 40",
+      "why": "展开时每个被挑中的括号都带着常数因子（如 2y）一起相乘，有 k 个括号选 y 就会乘出 k 个 b，即 b^k，不是只乘 1 个 b。",
+      "evidence": "2026-12-06 #1717 第 6 题变式 (x + 2y)⁵（连错两次才补齐 2²）",
+      "checkQuestion": "在 (x + 3y)⁴ 的展开式里，x²y² 这一项除了 C(4, 2)，常数因子一共带来了多少倍？"
+    },
+    {
+      "id": "euler-sieve-break",
+      "code": "S-05",
+      "category": "stl_tpl",
+      "severity": "red",
+      "title": "欧拉筛看到 break 才是 O(n)，合数由「大因数 × 最小质因数」筛出",
+      "badCode": "// 常见错觉：\n// 1. 看到两层循环加 break 误当 O(n log log n)\n// 2. 以为 18 是在 n = 2 时被标记（2 % 2 == 0 早就 break 了）",
+      "goodCode": "isPrime[n * primes[i]] = true;\nif (n % primes[i] == 0) break;\n// 18 = 9 × 2，是在外层 n = 9、primes[i] = 2 时唯一标记！",
+      "why": "能手写模板不代表吃透客观题考法。break 保证了每个合数只被它的最大真因数 n 与最小质因数 primes[i] 乘出一次，因此总标记次数 ≤ n，复杂度为 O(n)。",
+      "evidence": "2026-12-06 #1717 第 10 题（复杂度与 18 筛出时机均首答出错）、2026-11-29 #790",
+      "checkQuestion": "如果筛到 MAXN = 30，合数 12 和合数 25 分别是在外层 n 等于多少时被标记掉的？"
+    },
+    {
+      "id": "bfs-no-memo-mix",
+      "code": "S-06",
+      "category": "boundary_impl",
+      "severity": "red",
+      "title": "无权最短路用单层 BFS，绝不把回溯 vis 混进记忆化数组",
+      "badCode": "vis[x][y] = 1;\nint d = dfs(nx, ny, step + 1);\nvis[x][y] = 0;\nmemo[x][y] = min(memo[x][y], d); // 错！vis 堵路会把死路缓存进 memo",
+      "goodCode": "// 无权网格最短路：按步数分层队列 BFS，首次入队即最短距离\nqueue<pair<int, int>> q;\ndist[sx][sy] = 1;",
+      "why": "记忆化要求状态结果只与状态参数本身有关。一旦混用路径依赖的回溯 vis，绕路提前占格子会让后面更优的分支走不通，还把虚假的无解或偏大值写死进缓存。",
+      "evidence": "2026-12-05 abc487_c Melonpan（赛中 10 连交未过，次日改单层 BFS 1 发 AC）",
+      "checkQuestion": "为什么在有向无权网格求最少步数时，直接把回溯 vis 和 memo[x][y] 一起用会算出错结果或 TLE？"
+    },
+    {
+      "id": "dsu-root-merge",
+      "code": "S-07",
+      "category": "stl_tpl",
+      "severity": "yellow",
+      "title": "并查集合并必写 fa[fu] = fv，严禁把子节点直接接走 fa[u] = v",
+      "badCode": "void merge(int u, int v) {\n  fa[u] = v; // 错！把 u 单独挂走，原来的老大和兄弟全被甩丢\n}",
+      "goodCode": "int fu = find(u), fv = find(v);\nif (fu != fv) fa[fu] = fv;",
+      "why": "并查集必须让两个连通块的老大对接；只改 fa[u] = v 会拆散原本的树结构，导致同一集合查出两个不同代表。",
+      "evidence": "2026-11-24 #2667 CF25D",
+      "checkQuestion": "如果集合 A = {1, 2}（老大 1）和集合 B = {3, 4}（老大 3）要合并，写了 fa[2] = 4 后 find(1) 和 find(2) 还会相同吗？"
+    },
+    {
+      "id": "multiset-erase-one",
+      "code": "S-08",
+      "category": "stl_tpl",
+      "severity": "yellow",
+      "title": "multiset 删单个元素必用 s.erase(s.find(x))",
+      "badCode": "multiset<int> s = {5, 5, 8};\ns.erase(5); // 错！直接传值会把集合里所有 5 全部清空",
+      "goodCode": "auto it = s.find(5);\nif (it != s.end()) s.erase(it); // 只删 1 个 5，并先判空防崩",
+      "why": "multiset::erase(val) 删除等于 val 的全部副本，multiset::erase(iterator) 才只删迭代器指向的那 1 个；且删前先判 it != s.end() 防 RE。",
+      "evidence": "C++ 对顶双 multiset 与高频 STL 暗雷（ABC 滑动中位数常用）",
+      "checkQuestion": "集合里有 {3, 3, 7}，执行 s.erase(3) 后集合还剩几个元素？想只删一个该怎么写？"
+    },
+    {
+      "id": "shift-1ll-prefix",
+      "code": "S-09",
+      "category": "stl_tpl",
+      "severity": "yellow",
+      "title": "位运算左移超 30 位或凑 long long 掩码必写 1LL << k",
+      "badCode": "long long mask = 1 << k; // k = 31 或 40 时，右边默认 32 位 int 先溢出/UB！",
+      "goodCode": "long long mask = 1LL << k;\nif ((mask >> i) & 1) { ... } // 查第 i 盏灯用 (mask >> i) & 1",
+      "why": "C++ 中字面量 1 默认是 32 位有符号 int，1 << k 先按 int 算溢出再赋值给 long long 已经晚了。",
+      "evidence": "2026-12-05 位运算与状压 DP 专项梳理（T-06 重点巩固项）",
+      "checkQuestion": "想把 64 位整数 mask 的第 35 位置 1（从 0 开始数），为什么写成 mask |= (1 << 35) 会出错？"
+    },
+    {
+      "id": "graph-sentinel-dir",
+      "code": "S-10",
+      "category": "stl_tpl",
+      "severity": "yellow",
+      "title": "读图代码先盯「无边哨兵值」与 addEdge 写了几行",
+      "badCode": "// 错觉 1：题目用 0 表示无边时误写 graph[u][v] == 0\n// 错觉 2：题目允许 0 权边且用 -1 表示无边时误写 graph[u][v] > 0\n// 错觉 3：addEdge 写了 2 行却只按单向图算路径",
+      "goodCode": "// 1. 用题面无边标记判真边：graph[u][v] != -1（或 != 0）\n// 2. addEdge(s, d, w) 两行 push/emplace = 双向无向图；1 行 = 有向图",
+      "why": "客观读程题最常在边权松弛条件和有向/无向图方向上挖坑，先把哨兵标记和 addEdge 行数圈出来能直接保住送分题。",
+      "evidence": "2026-12-06 #1717 第 14、15 题变式要点",
+      "checkQuestion": "如果邻接矩阵规定 -1 表示没边、边权可以是 0~100，写成 if (g[u][v] > 0) 会漏掉什么边？"
+    },
+    {
+      "id": "neg-inf-clear-empty",
+      "code": "S-11",
+      "category": "boundary_impl",
+      "severity": "yellow",
+      "title": "全负答案初值禁 0、循环内禁用全表 memset、容器判空再取值",
+      "badCode": "int ans = 0; // 若所有点权都为负，ans 永远输出错误的 0\nwhile (T--) { memset(a, 0, sizeof(a)); ... } // 小 N 大 T 直接 TLE\nif (st.top() == x) ... // 空栈直接 RE",
+      "goodCode": "long long ans = -(1LL << 60); // 或 LLONG_MIN / 4 防加法溢出\nwhile (T--) { for (int i = 0; i <= n; i++) a[i] = 0; }\nif (!st.empty() && st.top() == x) ...",
+      "why": "0 会在全负答案中伪装成“最大”；多测每次 memset(MAXN) 会把 O(Σn) 拖成 O(T·MAXN)；空栈/空队列直接 .top()/.front() 会立刻 RE。",
+      "evidence": "2026-11-18 #791 RE、2026-11-05 #5236、历史全负/多测 WA",
+      "checkQuestion": "如果 T = 10⁵ 组测试，每组 n = 2，但数组开了 int a[200005]，循环里写 memset(a, 0, sizeof(a)) 总操作量大约是多少？"
+    },
+    {
+      "id": "binary-merge-bounds",
+      "code": "S-12",
+      "category": "boundary_impl",
+      "severity": "yellow",
+      "title": "归并切分与二分边界：先核对 < right 还是 <= right，再拿 N=2 验死循环",
+      "badCode": "// 闭区间 [left, right] 传 (0, 1)，mid = (0 + 1) / 2 = 0：\nmerge_sort(arr, left, mid);\nmerge_sort(arr, mid, right); // 又调回 (0, 1) 无限递归！",
+      "goodCode": "// 合并循环写 i < right（左闭右开）→ [left, mid) 与 [mid, right)\n// 合并循环写 i <= right（双闭区间）→ [left, mid] 与 [mid + 1, right]",
+      "why": "不先盯死开闭区间约定，就容易在只剩 2 个元素 (left = 0, right = 1) 时漏掉元素或自己调自己无限递归爆栈。",
+      "evidence": "2026-12-06 #1717 第 13 题原题与变式",
+      "checkQuestion": "如果闭区间二分 mid = (l + r) / 2 下取整，写 l = mid 时在 l = 3, r = 4 会发生什么？怎么改 mid 才不死循环？"
+    },
+    {
+      "id": "symbol-unit-placard",
+      "code": "S-13",
+      "category": "debug_habit",
+      "severity": "red",
+      "title": "变量 ≥ 3 个时，先在演草纸写中文单位标牌再写转移式",
+      "badCode": "// 脑算混用角色：把位置坐标 l[j] 填成最短耗时 f[j][0]，\n// 或把板子编号 i 当高度 h[i] 比较 max(g, i)",
+      "goodCode": "// 先在纸边列出标牌：\n// i: 编号[个] | l[i], r[i]: 坐标[格] | h[i]: 高度[格] | f[i]: 最短耗时[秒]\n// 只有单位同为 [秒] 的量才能直接比较或相加！",
+      "why": "不同物理单位（编号 / 坐标格数 / 高度 / 耗时秒数）直接加减或比较必错。贴好单位标牌，一眼就能发现谁和谁不能混写。",
+      "evidence": "2026-11-29 #793 空间跳跃、2026-11-28 #5135 设计历法（T-02 核心防呆法）",
+      "checkQuestion": "如果题目同时有数组 pos[i]（位置/格）、val[i]（得分/分）和 t[i]（时间/秒），为什么 max(dp[i], pos[i]) 一看就不对？"
+    },
+    {
+      "id": "two-wa-brake-mini",
+      "code": "S-14",
+      "category": "debug_habit",
+      "severity": "yellow",
+      "title": "同一题连错 2 次急刹车：先本地编译 + 造 N = 2~3 极小数据抓虫",
+      "badCode": "// 把评测机当调试器：30 秒内连改小地方瞎交 6~10 次（越交越乱）",
+      "goodCode": "// 连错 2 次立即停手：\n// 1. 造一组 N = 2~3 的手算样例跑本地程序\n// 2. 用 cout 打印关键状态，看清哪一步开始偏离预期",
+      "why": "90% 的连续 WA 都不是差在语法小运气，而是边界、起点或公式正负号错了；拿 N = 2 走一遍往往 20 秒就能把虫揪出来。",
+      "evidence": "2026-12-05 abc487_c（10 连交）与历史高频 H-01 复发点",
+      "checkQuestion": "连续 2 次 WA 之后，直接改一行再交和花 1 分钟造一组 N = 2 小样例跑本地输出，哪一个总时间更短？"
+    }
+  ]
+}

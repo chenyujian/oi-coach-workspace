@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.0.3'
+    const APP_VERSION = '1.1.0'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -827,6 +827,15 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function loadSavedHabitChecks() {
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('oi_habit_checks_v1') : null
+        return raw ? JSON.parse(raw) || {} : {}
+      } catch {
+        return {}
+      }
+    }
+
     function loadSavedSymbolPlacards() {
       try {
         const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('oi_symbol_placards_v1') : null
@@ -931,6 +940,9 @@ window.__ModuleLoader__.load({
       gesp8QuizAnswers: loadSavedGesp8Quiz(),
       gesp8ObjCleared: loadSavedObjCleared(),
       retestRecords: loadSavedRetestRecords(),
+      habitChecks: loadSavedHabitChecks(),
+      habitCatFilter: 'all',
+      habitSevFilter: 'all',
       symbolPlacards: loadSavedSymbolPlacards(),
       fallbackSolvedPids: ['787', '788', '789', '791', '794', '795', '799', '800', '1505', '1344', '2322'],
       problemSubTab: 'unsolved',
@@ -1279,6 +1291,20 @@ window.__ModuleLoader__.load({
             // ignore storage quota
           }
         }
+        const serverHabitRaw = ovRes.data?.quizProgress?.habitChecks
+        const serverHasHabits = Boolean(
+          serverHabitRaw && typeof serverHabitRaw === 'object' && !Array.isArray(serverHabitRaw),
+        )
+        const mergedHabitChecks = serverHasHabits ? serverHabitRaw : loadSavedHabitChecks()
+        if (serverHasHabits) {
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('oi_habit_checks_v1', JSON.stringify(mergedHabitChecks))
+            }
+          } catch {
+            // ignore storage quota
+          }
+        }
         setState({
           loading: false,
           data: ovRes.data,
@@ -1288,6 +1314,7 @@ window.__ModuleLoader__.load({
           gesp8QuizAnswers: mergedQuiz,
           gesp8ObjCleared: mergedObjCleared,
           retestRecords: mergedRetestRecords,
+          habitChecks: mergedHabitChecks,
           studyFoldersInfo: studyRes?.ok ? studyRes : state.studyFoldersInfo,
         })
       } catch (err) {
@@ -2452,6 +2479,52 @@ window.__ModuleLoader__.load({
       }).catch(() => {})
     }
 
+    function recordHabitCheck(habitId, action = 'check') {
+      const id = String(habitId || '').trim()
+      if (!id) return
+      const act = action === 'reset' ? 'reset' : 'check'
+      const nowIso = new Date().toISOString()
+      const nextChecks = { ...(state.habitChecks || {}) }
+      if (act === 'reset') {
+        delete nextChecks[id]
+      } else {
+        const prevCnt = Number(nextChecks[id]?.count || state.data?.codingHabits?.items?.find((x) => x.id === id)?.checkCount || 0) || 0
+        nextChecks[id] = { count: Math.min(999, prevCnt + 1), lastCheckedAt: nowIso }
+      }
+      let nextData = state.data
+      if (nextData?.codingHabits && Array.isArray(nextData.codingHabits.items)) {
+        let checkedTotal = 0
+        const nextItems = nextData.codingHabits.items.map((it) => {
+          const chk = nextChecks[it.id]
+          const checkCount = act === 'reset' && it.id === id ? 0 : Number(chk?.count ?? it.checkCount ?? 0) || 0
+          const lastCheckedAt = act === 'reset' && it.id === id ? '' : chk?.lastCheckedAt || it.lastCheckedAt || ''
+          if (checkCount > 0) checkedTotal++
+          return { ...it, checkCount, lastCheckedAt }
+        })
+        nextData = {
+          ...nextData,
+          codingHabits: {
+            ...nextData.codingHabits,
+            items: nextItems,
+            checkedTotal,
+          },
+        }
+      }
+      setState({ habitChecks: nextChecks, ...(nextData !== state.data ? { data: nextData } : {}) })
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('oi_habit_checks_v1', JSON.stringify(nextChecks))
+        }
+      } catch {
+        // ignore storage quota
+      }
+      fetchJson(`${API}/quiz-progress`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ habitCheck: { id, action: act } }),
+      }).catch(() => {})
+    }
+
     function persistSymbolPlacards(nextMap) {
       setState({ symbolPlacards: nextMap })
       try {
@@ -3205,6 +3278,15 @@ window.__ModuleLoader__.load({
                 'button',
                 {
                   type: 'button',
+                  className: `oi-nav-btn ${st.archiveSubTab === 'habits' ? 'oi-nav-btn-active' : ''}`,
+                  onClick: () => setState({ archiveSubTab: 'habits' }),
+                },
+                `🛡️ 防坑小习惯（${data.codingHabits?.total ?? 0}）`,
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
                   className: `oi-nav-btn ${st.archiveSubTab === 'notes' ? 'oi-nav-btn-active' : ''}`,
                   onClick: () => setState({ archiveSubTab: 'notes' }),
                 },
@@ -3274,6 +3356,234 @@ window.__ModuleLoader__.load({
                     ),
                   ),
                 )
+            : st.archiveSubTab === 'habits'
+              ? (() => {
+                  const habitsData = data.codingHabits || {}
+                  const allHabits = Array.isArray(habitsData.items) ? habitsData.items : []
+                  const habitCats = Array.isArray(habitsData.categories) ? habitsData.categories : []
+                  const catLabelMap = Object.fromEntries(habitCats.map((c) => [c.id, c.label]))
+                  const checksMap = st.habitChecks || {}
+                  const mergedHabits = allHabits.map((it) => {
+                    const chk = checksMap[it.id]
+                    const checkCount = Math.max(Number(it.checkCount || 0), Number(chk?.count || 0))
+                    return { ...it, checkCount }
+                  })
+                  const redHabits = mergedHabits.filter((it) => it.severity === 'red')
+                  const filteredHabits = mergedHabits.filter((it) => {
+                    if (st.habitCatFilter && st.habitCatFilter !== 'all' && it.category !== st.habitCatFilter) return false
+                    if (st.habitSevFilter && st.habitSevFilter !== 'all' && it.severity !== st.habitSevFilter) return false
+                    return true
+                  })
+                  const sevMeta = (sev) =>
+                    sev === 'red'
+                      ? { label: '🔴 近期高危', color: C.err }
+                      : sev === 'green'
+                        ? { label: '🟢 已养成', color: C.ok }
+                        : { label: '🟡 留意巩固', color: C.warn }
+
+                  return h(
+                    'div',
+                    { style: { display: 'grid', gap: 14 } },
+                    h(
+                      'div',
+                      {
+                        className: 'oi-card-flat',
+                        style: {
+                          padding: '14px 16px',
+                          borderColor: redHabits.length > 0 ? C.warn : C.border,
+                          display: 'grid',
+                          gap: 10,
+                        },
+                      },
+                      h(
+                        'div',
+                        { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
+                        h(
+                          'div',
+                          null,
+                          h('div', { style: { fontWeight: 800, fontSize: 15, color: C.text } }, `🎯 考前/交前 1 分钟重点盯防（🔴 ${redHabits.length} 条近期高危 · 共 ${mergedHabits.length} 条真实踩坑沉淀）`),
+                          h('div', { style: { fontSize: 12.5, color: C.sub, marginTop: 3 } }, '每条都来自你自己的真实提交与复盘记录。写完代码先扫一遍，或点「10 秒找茬小测」当裁判抓虫！'),
+                        ),
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn oi-btn-primary',
+                            onClick: () => void runStaticCheck(''),
+                          },
+                          '🧪 贴代码做 13 项静态体检',
+                        ),
+                      ),
+                      redHabits.length > 0
+                        ? h(
+                            'div',
+                            { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                            ...redHabits.map((rh) =>
+                              h(
+                                'button',
+                                {
+                                  key: `red-pill-${rh.id}`,
+                                  type: 'button',
+                                  className: 'oi-chip',
+                                  style: { borderColor: C.err, color: C.text, fontSize: 12 },
+                                  onClick: () => setState({ habitCatFilter: rh.category, habitSevFilter: 'red' }),
+                                },
+                                `🔴 ${rh.code} ${rh.title.slice(0, 18)}${rh.title.length > 18 ? '…' : ''}`,
+                              ),
+                            ),
+                          )
+                        : null,
+                    ),
+                    h(
+                      'div',
+                      { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
+                      h(
+                        'div',
+                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: `oi-chip ${st.habitCatFilter === 'all' ? 'oi-chip-active' : ''}`,
+                            onClick: () => setState({ habitCatFilter: 'all' }),
+                          },
+                          `全部场景（${mergedHabits.length}）`,
+                        ),
+                        ...habitCats.map((cat) => {
+                          const cnt = mergedHabits.filter((x) => x.category === cat.id).length
+                          return h(
+                            'button',
+                            {
+                              key: cat.id,
+                              type: 'button',
+                              className: `oi-chip ${st.habitCatFilter === cat.id ? 'oi-chip-active' : ''}`,
+                              onClick: () => setState({ habitCatFilter: cat.id }),
+                            },
+                            `${cat.label}（${cnt}）`,
+                          )
+                        }),
+                      ),
+                      h(
+                        'div',
+                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                        ...[
+                          { id: 'all', label: '全部状态' },
+                          { id: 'red', label: `🔴 高危（${mergedHabits.filter((x) => x.severity === 'red').length}）` },
+                          { id: 'yellow', label: `🟡 留意（${mergedHabits.filter((x) => x.severity === 'yellow').length}）` },
+                          { id: 'green', label: `🟢 已养成（${mergedHabits.filter((x) => x.severity === 'green').length}）` },
+                        ].map((opt) =>
+                          h(
+                            'button',
+                            {
+                              key: opt.id,
+                              type: 'button',
+                              className: `oi-chip ${st.habitSevFilter === opt.id ? 'oi-chip-active' : ''}`,
+                              onClick: () => setState({ habitSevFilter: opt.id }),
+                            },
+                            opt.label,
+                          ),
+                        ),
+                      ),
+                    ),
+                    filteredHabits.length === 0
+                      ? h(
+                          'div',
+                          { className: 'oi-card-flat', style: { textAlign: 'center', padding: '36px 20px', color: C.sub, fontSize: 13.5 } },
+                          '当前筛选条件下暂无防坑小习惯条目，点击「全部状态」查看全部记录。',
+                        )
+                      : h(
+                          'div',
+                          { style: { display: 'grid', gap: 12 } },
+                          ...filteredHabits.map((hb) => {
+                            const sm = sevMeta(hb.severity)
+                            return h(
+                              'div',
+                              {
+                                key: hb.id,
+                                className: 'oi-card',
+                                style: {
+                                  display: 'grid',
+                                  gap: 10,
+                                  borderLeft: `4px solid ${sm.color}`,
+                                },
+                              },
+                              h(
+                                'div',
+                                { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 } },
+                                h(
+                                  'div',
+                                  { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                                  h('span', { className: 'oi-pill', style: { color: sm.color, borderColor: sm.color, fontWeight: 700 } }, `${hb.code} · ${sm.label}`),
+                                  catLabelMap[hb.category]
+                                    ? h('span', { className: 'oi-pill', style: { color: C.sub } }, catLabelMap[hb.category])
+                                    : null,
+                                  h('span', { style: { fontWeight: 800, fontSize: 14.5, color: C.text } }, hb.title),
+                                ),
+                                hb.checkCount > 0
+                                  ? h('span', { className: 'oi-pill', style: { color: C.ok, borderColor: C.ok, fontWeight: 700 } }, `✅ 已自查 ${hb.checkCount} 次`)
+                                  : null,
+                              ),
+                              hb.badCode || hb.goodCode
+                                ? h(
+                                    'div',
+                                    { className: 'oi-grid-2', style: { gap: 10 } },
+                                    h(
+                                      'div',
+                                      { style: { padding: '8px 10px', borderRadius: 8, background: C.base, border: `1px solid ${C.err}` } },
+                                      h('div', { style: { fontSize: 11.5, fontWeight: 700, color: C.err, marginBottom: 4 } }, '❌ 易错写法'),
+                                      h('pre', { style: { margin: 0, fontSize: 12, lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: C.text } }, hb.badCode),
+                                    ),
+                                    h(
+                                      'div',
+                                      { style: { padding: '8px 10px', borderRadius: 8, background: C.base, border: `1px solid ${C.ok}` } },
+                                      h('div', { style: { fontSize: 11.5, fontWeight: 700, color: C.ok, marginBottom: 4 } }, '✅ 安全写法'),
+                                      h('pre', { style: { margin: 0, fontSize: 12, lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: C.text } }, hb.goodCode),
+                                    ),
+                                  )
+                                : null,
+                              hb.why ? h('div', { style: { fontSize: 13, color: C.text, lineHeight: 1.55 } }, `💡 原因：${hb.why}`) : null,
+                              hb.evidence ? h('div', { style: { fontSize: 12, color: C.sub } }, `📌 你的真实踩坑出处：${hb.evidence}`) : null,
+                              h(
+                                'div',
+                                { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', paddingTop: 2 } },
+                                h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: 'oi-btn oi-btn-primary',
+                                    style: { padding: '5px 11px', fontSize: 12.5 },
+                                    onClick: () => launchHabitSpotBugDrill(hb),
+                                  },
+                                  '🧪 10 秒找茬小测',
+                                ),
+                                h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: 'oi-btn',
+                                    style: { padding: '5px 11px', fontSize: 12.5, borderColor: C.ok, color: C.ok },
+                                    onClick: () => recordHabitCheck(hb.id, 'check'),
+                                  },
+                                  hb.checkCount > 0 ? `✅ 再记 1 次自查（当前 ${hb.checkCount} 次）` : '✅ 交前已自查',
+                                ),
+                                hb.checkCount > 0
+                                  ? h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'oi-btn oi-btn-ghost',
+                                        style: { padding: '5px 9px', fontSize: 12, color: C.sub },
+                                        onClick: () => recordHabitCheck(hb.id, 'reset'),
+                                      },
+                                      '↺ 归零',
+                                    )
+                                  : null,
+                              ),
+                            )
+                          }),
+                        ),
+                  )
+                })()
             : st.archiveSubTab === 'notes'
               ? notes.length === 0
                 ? h(
@@ -4331,7 +4641,7 @@ window.__ModuleLoader__.load({
             h('textarea', {
               className: 'oi-textarea',
               style: { minHeight: 150, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12.5 },
-              placeholder: '把你的 C++ 代码贴到这里，立刻排查 multiset.erase(val)、1<<k 溢出、连写不等式、传值拷贝等 10 大工程暗雷…',
+              placeholder: '把你的 C++ 代码贴到这里，立刻排查 multiset.erase(val)、快速幂漏取模、减法取模漏加模、并查集连错父节点等 13 大工程暗雷…',
               value: modal.code || '',
               onChange: (e) => setState({ staticCheckModal: { ...modal, code: e.target.value } }),
             }),
@@ -4340,14 +4650,30 @@ window.__ModuleLoader__.load({
               { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
               h('span', { style: { fontSize: 12, color: C.sub } }, '注：只排查高频工程暗雷，业务下标与逻辑仍需自己拿 N≤4 样例验证'),
               h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'oi-btn oi-btn-primary',
-                  disabled: Boolean(modal.loading) || !String(modal.code || '').trim(),
-                  onClick: () => void runStaticCheck(modal.code),
-                },
-                modal.loading ? '扫描中…' : '🔍 立即体检',
+                'div',
+                { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn',
+                    onClick: () => {
+                      staticCheckSeq++
+                      setState({ staticCheckModal: null, tab: 'archive', archiveSubTab: 'habits' })
+                    },
+                  },
+                  '🛡️ 查看防坑小习惯库',
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn oi-btn-primary',
+                    disabled: Boolean(modal.loading) || !String(modal.code || '').trim(),
+                    onClick: () => void runStaticCheck(modal.code),
+                  },
+                  modal.loading ? '扫描中…' : '🔍 立即体检',
+                ),
               ),
             ),
             modal.error
@@ -4367,7 +4693,7 @@ window.__ModuleLoader__.load({
                           fontWeight: 700,
                         },
                       },
-                      '✅ 未检出常见 10 大 C++ 工程暗雷！记得在本地编译并自造一组极小数据跑通再提交。',
+                      '✅ 未检出常见 13 大 C++ 工程暗雷！记得在本地编译并自造一组极小数据跑通再提交。',
                     )
                   : h(
                       'div',
@@ -4548,6 +4874,28 @@ window.__ModuleLoader__.load({
           `- 原选项：${q.options.join(' ｜ ')}`,
           `我已经把这道母题选对了，为了防止我是靠排除法蒙对的，请不要重复原题、也不要给任何公式提示，立刻在内部手算确认 4 个选项互斥且唯一正确后，出 **1 道换小数字或微调 1 个条件的同考点客观变式题** 闭卷考我！`,
         ].join('\n'),
+      })
+    }
+
+    function launchHabitSpotBugDrill(habit) {
+      if (!habit || !habit.title) return
+      const focusLine = habit.checkQuestion ? `- 建议先考我的小检验问题：${habit.checkQuestion}` : ''
+      void launchCoachSession({
+        presetId: 'oi-coach',
+        subMode: 'concept-learn',
+        title: `防坑找茬 · ${habit.code} ${habit.title}`,
+        displayText: `请针对【${habit.code} ${habit.title}】出一段 3~5 行含暗雷的极小示例，让我当裁判 10 秒找虫！`,
+        previewQuery: '',
+        skipProblemContext: true,
+        returnNav: { tab: 'archive', archiveSubTab: 'habits', label: '↩ 返回防坑小习惯' },
+        prompt: [
+          `教练，我要针对自己历史踩过的小习惯【${habit.code}：${habit.title}】做一次 10 秒“找茬小测”（严禁涉及任何具体竞赛题解或剧透原题）：`,
+          `- 易错模式参考：${habit.badCode || habit.why || habit.title}`,
+          focusLine,
+          '请你先写出一段 **3~5 行的独立极小玩具 C++ 代码或 4 个小数字算式**，里面故意埋进这 1 个同类暗雷（不要先点破哪里错），只问我 1 个具体问题“第几行或哪一步会在什么极小输入下出问题”，让我自己把虫找出来！',
+        ]
+          .filter(Boolean)
+          .join('\n'),
       })
     }
 

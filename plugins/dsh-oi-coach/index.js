@@ -3125,6 +3125,7 @@ export function apply(ctx, config) {
     data.quizProgress = quizProg || null
     data.studentFeedback = Array.isArray(feedbackDoc?.items) ? feedbackDoc.items : []
     data.retestAlarm = await buildRetestAlarmData(workspace, quizProg?.retestRecords || {})
+    data.codingHabits = await buildCodingHabitsData(workspace, quizProg?.habitChecks || {})
     data.localCppCatalog = localCatalog || null
     if (includeAgy) {
       data.agy = agyStatus
@@ -4630,8 +4631,9 @@ export function apply(ctx, config) {
       )
     }
 
-    // 10. Subtraction modulo without + MOD
-    if (/\(\s*[a-zA-Z0-9_\[\]]+\s*-\s*[a-zA-Z0-9_\[\]]+\s*\)[ \t]*%[ \t]*[a-zA-Z0-9_]+\b(?![ \t]*\+)/.test(stripped)) {
+    // 10. Subtraction modulo without + MOD (skip positive factorial factors like `n * (n - 1) % mod`)
+    const subModCheckSrc = stripped.replace(/\*[ \t]*\(\s*[a-zA-Z_]\w*\s*-\s*\d+\s*\)/g, '* FACTOR')
+    if (/\(\s*[a-zA-Z0-9_\[\]]+\s*-\s*[a-zA-Z0-9_\[\]]+\s*\)[ \t]*%[ \t]*[a-zA-Z0-9_]+\b(?![ \t]*\+)/.test(subModCheckSrc)) {
       pushTrap(
         'mod_sub_neg',
         '出现直接 `(a - b) % MOD` 减法取模（未加回模数）',
@@ -4639,7 +4641,186 @@ export function apply(ctx, config) {
       )
     }
 
+    // 11. Split modulo subtraction like `a % mod - b % mod` or `a - b % mod` missing `+ mod` or outer `% mod`
+    const modStmts = stripped.split(';')
+    for (let sIdx = 0; sIdx < modStmts.length; sIdx++) {
+      const stmt = modStmts[sIdx].trim().replace(/\s+/g, ' ')
+      if (!stmt || /^#\s*include\b/.test(stmt)) continue
+      const modMatch = /%[ \t]*(mod|MOD|Mod|P|M|\d{5,})\b/.exec(stmt)
+      if (!modMatch) continue
+      const modName = modMatch[1]
+      // Check if an immediate follow-up `if (v < 0) { v += mod; }` guards the result variable
+      const assignVarMatch = /(?:^|[\s{])(?:(?:int|long\s+long|ll)\s+)?([a-zA-Z_]\w*)\s*=/.exec(stmt)
+      const nextStmt = modStmts[sIdx + 1] ? modStmts[sIdx + 1].trim().replace(/\s+/g, ' ') : ''
+      if (assignVarMatch && nextStmt) {
+        const av = assignVarMatch[1]
+        if (new RegExp(`^if\\s*\\(\\s*${av}\\s*<\\s*0\\s*\\)[\\s\\S]{0,40}\\b${av}\\s*\\+=\\s*${modName}\\b`).test(nextStmt)) {
+          continue
+        }
+      }
+      // Mask `[...]`, non-keyword `fn(...)`, and balanced `(...)` that contain NO `%` (so `n * (n - 1) % mod` won't false-positive)
+      let maskedStmt = stmt.replace(/\[[^\]\n]*\]/g, '[]')
+      let prevMasked = ''
+      while (maskedStmt !== prevMasked) {
+        prevMasked = maskedStmt
+        maskedStmt = maskedStmt.replace(/\b(?!(?:if|for|while|switch|return)\b)[a-zA-Z_]\w*\s*\([^()]*\)/g, 'CALL')
+        maskedStmt = maskedStmt.replace(/\(([^()%]*)\)/g, 'PAREN')
+      }
+      if (!/(?:%[ \t]*(?:mod|MOD|Mod|P|M|\d{5,})[ \t]*-|\b(?:[a-zA-Z0-9_]+|CALL|PAREN)[ \t]*-[ \t]*[^;]*%[ \t]*(?:mod|MOD|Mod|P|M|\d{5,}))/.test(maskedStmt)) {
+        continue
+      }
+      const safeOuterModRe = new RegExp(`(?:\\+[ \\t]*${modName}[^;{}]*\\)[ \\t]*%[ \\t]*${modName}\\b|\\+[ \\t]*${modName}[ \\t]*-[^;{}]*\\)[ \\t]*%[ \\t]*${modName}\\b)`)
+      if (!safeOuterModRe.test(stmt)) {
+        pushTrap(
+          'mod_sub_split_neg',
+          '拆分式模运算减法疑似漏写 `+ mod` 或最外层 `) % mod`',
+          '写成 `a % mod - b % mod` 仍会出负数，只写 `+ mod` 不包外层 `% mod` 则会在正数时多出 `mod`！请写全 `((a % mod - b % mod) + mod) % mod`。',
+        )
+        break
+      }
+    }
+
+    // 12. Fast power helper function missing entry `base %= mod`
+    const fnHeaderRe = /\b(?:int|long\s+long|ll|uint64_t)\s+([a-zA-Z_]\w*)\s*\(\s*([^)]*)\)\s*\{/g
+    for (const fh of stripped.matchAll(fnHeaderRe)) {
+      const fnName = fh[1]
+      if (fnName === 'main') continue
+      const paramsRaw = String(fh[2] || '').split(',').map((s) => s.trim()).filter(Boolean)
+      if (paramsRaw.length < 2 || paramsRaw.length > 3) continue
+      const firstParamMatch = /([a-zA-Z_]\w*)\s*$/.exec(paramsRaw[0])
+      const secondParamMatch = /([a-zA-Z_]\w*)\s*$/.exec(paramsRaw[1])
+      if (!firstParamMatch || !secondParamMatch) continue
+      const baseParam = firstParamMatch[1]
+      const expParam = secondParamMatch[1]
+      const openIdx = (fh.index ?? 0) + fh[0].length - 1
+      let depth = 0
+      let closeIdx = -1
+      for (let i = openIdx; i < stripped.length; i++) {
+        if (stripped[i] === '{') depth++
+        else if (stripped[i] === '}') {
+          depth--
+          if (depth === 0) { closeIdx = i; break }
+        }
+      }
+      if (closeIdx <= openIdx) continue
+      const fnBody = stripped.slice(openIdx + 1, closeIdx)
+      const expHalvingRe = new RegExp(`\\b${expParam}[ \\t]*(?:\\/[ \\t]*2|\\/= [ \\t]*2|>>[ \\t]*1|>>=[ \\t]*1)|\\b${expParam}\\/=2`)
+      const expParityRe = new RegExp(`\\b${expParam}[ \\t]*(?:%[ \\t]*2|&[ \\t]*1)|\\b${fnName}[ \\t]*\\([^,)]+,[ \\t]*${expParam}[ \\t]*(?:\\/[ \\t]*2|>>[ \\t]*1)`)
+      const hasModOp = /%/.test(fnBody)
+      const baseMulRe = new RegExp(`(?:\\*=?[ \\t]*${baseParam}\\b|\\b${baseParam}[ \\t]*\\*)`)
+      const baseMulMatch = baseMulRe.exec(fnBody)
+      const recCallMatch = new RegExp(`\\b${fnName}[ \\t]*\\(`).exec(fnBody)
+      if (!expHalvingRe.test(fnBody) || !expParityRe.test(fnBody) || !hasModOp || !baseMulMatch) continue
+      const firstUseIdx = Math.min(
+        baseMulMatch.index ?? fnBody.length,
+        recCallMatch ? recCallMatch.index : fnBody.length,
+      )
+      const beforeUse = fnBody.slice(0, firstUseIdx)
+      const baseReducedRe = new RegExp(`\\b${baseParam}[ \\t]*%=|\\b${baseParam}[ \\t]*=[ \\t]*\\(?[ \\t]*${baseParam}[ \\t]*%`)
+      if (!baseReducedRe.test(beforeUse)) {
+        pushTrap(
+          'qpow_no_mod_base',
+          `快速幂函数 \`${fnName}\` 入口疑似未先对底数 \`${baseParam}\` 取模`,
+          `当底数很大或接近模数时，先在 \`${fnName}\` 开头加上 \`${baseParam} %= mod;\`，避免后续 \`${baseParam} * ${baseParam}\` 先溢出 \`long long\`！`,
+        )
+        break
+      }
+    }
+
+    // 13. DSU parent assignment without find() roots (`fa[u] = v` or half-rooted `fa[u] = fv`)
+    const findFnRe = /\b(?:int|long\s+long|ll)\s+(find[a-zA-Z0-9_]*)\s*\(\s*([^)]*)\)\s*\{([^}]{1,400})\}/g
+    const dsuArrays = new Set()
+    const findFnNames = []
+    for (const fm of stripped.matchAll(findFnRe)) {
+      const fBody = String(fm[3] || '')
+      if (!/(?:==|!=|\breturn\b[^;]*\bfind)/.test(fBody)) continue
+      findFnNames.push(fm[1])
+      for (const am of fBody.matchAll(/\b(fa|f|p|par|parent|dsu)\s*\[/g)) {
+        dsuArrays.add(am[1])
+      }
+    }
+    if (dsuArrays.size > 0 && findFnNames.length > 0) {
+      const rootVarRe = /^(?:f[a-z0-9_]*|r[a-z0-9_]*|root[a-z0-9_]*|pa|pb|px|py|pu|pv|anc[a-z0-9_]*)$/i
+      const findAlt = findFnNames.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+      const arrAlt = [...dsuArrays].join('|')
+      const assignRe = new RegExp(`\\b(?:${arrAlt})\\s*\\[\\s*([a-zA-Z_]\\w*)\\s*\\]\\s*=\\s*([a-zA-Z_]\\w*)\\s*;`, 'g')
+      for (const am of stripped.matchAll(assignRe)) {
+        const lhsVar = am[1]
+        const rhsVar = am[2]
+        if (lhsVar === rhsVar) continue
+        if (/^[ijk]$/.test(lhsVar)) continue
+        const beforeAssign = stripped.slice(Math.max(0, (am.index ?? 0) - 600), am.index ?? 0)
+        const lhsFromFind = new RegExp(`\\b${lhsVar}\\s*=\\s*(?:${findAlt})\\s*\\(`).test(beforeAssign)
+        const rhsFromFind = new RegExp(`\\b${rhsVar}\\s*=\\s*(?:${findAlt})\\s*\\(`).test(beforeAssign)
+        const lhsIsRoot = rootVarRe.test(lhsVar) || lhsFromFind
+        const rhsIsRoot = rootVarRe.test(rhsVar) || rhsFromFind
+        if (!(lhsIsRoot && rhsIsRoot)) {
+          pushTrap(
+            'dsu_direct_parent_assign',
+            '并查集合并疑似未先找根节点（直接写了节点互连）',
+            '合并集合必须先 `int fu = find(u), fv = find(v);` 再连根 `if (fu != fv) fa[fu] = fv;`，直接写 `fa[u] = v` 会把原集合子树甩丢！',
+          )
+          break
+        }
+      }
+    }
+
     return traps
+  }
+
+  async function buildCodingHabitsData(wsDir, habitChecks = {}) {
+    const fallback = { categories: [], items: [], total: 0, redCount: 0, yellowCount: 0, greenCount: 0, checkedTotal: 0 }
+    try {
+      const doc = await readJsonFile(path.join(wsDir, 'profile', 'coding_habits.json'))
+      if (!doc || !Array.isArray(doc.items)) return fallback
+      const categories = Array.isArray(doc.categories)
+        ? doc.categories
+            .filter((c) => c && c.id && c.label)
+            .map((c) => ({ id: String(c.id), label: String(c.label) }))
+        : []
+      const checksMap = habitChecks && typeof habitChecks === 'object' && !Array.isArray(habitChecks) ? habitChecks : {}
+      let redCount = 0
+      let yellowCount = 0
+      let greenCount = 0
+      let checkedTotal = 0
+      const items = doc.items
+        .filter((it) => it && it.id && it.title)
+        .map((it) => {
+          const sev = it.severity === 'red' || it.severity === 'yellow' || it.severity === 'green' ? it.severity : 'yellow'
+          if (sev === 'red') redCount++
+          else if (sev === 'yellow') yellowCount++
+          else greenCount++
+          const chk = checksMap[it.id] && typeof checksMap[it.id] === 'object' ? checksMap[it.id] : null
+          const checkCount = Math.max(0, Math.min(999, Number(chk?.count || 0) || 0))
+          if (checkCount > 0) checkedTotal++
+          return {
+            id: String(it.id),
+            code: String(it.code || ''),
+            category: String(it.category || 'debug_habit'),
+            severity: sev,
+            title: String(it.title),
+            badCode: String(it.badCode || ''),
+            goodCode: String(it.goodCode || ''),
+            why: String(it.why || ''),
+            evidence: String(it.evidence || ''),
+            checkQuestion: String(it.checkQuestion || ''),
+            checkCount,
+            lastCheckedAt: chk?.lastCheckedAt ? String(chk.lastCheckedAt) : '',
+          }
+        })
+      return {
+        updatedAt: String(doc.updatedAt || ''),
+        categories,
+        items,
+        total: items.length,
+        redCount,
+        yellowCount,
+        greenCount,
+        checkedTotal,
+      }
+    } catch {
+      return fallback
+    }
   }
 
   function addLocalDays(dateStr, deltaDays) {
@@ -4789,8 +4970,26 @@ export function apply(ctx, config) {
       if (retestItems.length > 0) {
         parts.push(`待闭卷复测题（遇到请严防“伪懂”，务必独立重推）：${retestItems.slice(0, 4).join('；')}`)
       }
-      const joined = parts.join('\n')
-      return joined.length > 1050 ? joined.slice(0, 1047) + '…' : joined
+      let habitPart = ''
+      try {
+        const habitsDoc = await readJsonFile(path.join(workspace, 'profile', 'coding_habits.json'))
+        const redHabits = (Array.isArray(habitsDoc?.items) ? habitsDoc.items : [])
+          .filter((it) => it && it.severity === 'red' && it.title)
+          .slice(0, 5)
+        if (redHabits.length > 0) {
+          const habitStr = redHabits.map((it) => `${it.code || it.id} ${String(it.title).slice(0, 32)}`).join('；')
+          habitPart = `当前高频编码小习惯隐患（来自 profile/coding_habits.json，仅在排错或复盘收尾时自然提醒，严禁借此剧透解题思路）：${habitStr}`
+        }
+      } catch {
+        // ignore missing coding_habits.json
+      }
+      const profileCore = parts.join('\n')
+      const maxProfileLen = habitPart ? 980 : 1350
+      const trimmedCore = profileCore.length > maxProfileLen ? profileCore.slice(0, maxProfileLen - 1) + '…' : profileCore
+      const outParts = []
+      if (trimmedCore) outParts.push(trimmedCore)
+      if (habitPart) outParts.push(habitPart.length > 380 ? habitPart.slice(0, 379) + '…' : habitPart)
+      return outParts.join('\n')
     } catch {
       return ''
     }
@@ -5825,6 +6024,18 @@ export function apply(ctx, config) {
         }
       }
 
+      const habitChk = body?.habitCheck
+      if (habitChk !== undefined) {
+        if (!isPlainObj(habitChk)) {
+          return sendJson(res, { ok: false, error: '非法 habitCheck 参数' }, 400)
+        }
+        const hId = String(habitChk.id || '').trim()
+        const hAct = habitChk.action === undefined ? 'check' : String(habitChk.action).trim()
+        if (PROTO_KEYS.has(hId) || !/^[a-z0-9_-]{2,48}$/i.test(hId) || !['check', 'reset'].includes(hAct)) {
+          return sendJson(res, { ok: false, error: '非法 habitCheck id 或 action（仅支持 check / reset）' }, 400)
+        }
+      }
+
       const runUpdate = async () => {
         const progPath = path.join(workspace, 'training', 'quiz_progress.json')
         await fs.mkdir(path.dirname(progPath), { recursive: true })
@@ -5834,6 +6045,7 @@ export function apply(ctx, config) {
           history: [],
           objCleared: {},
           retestRecords: {},
+          habitChecks: {},
         }
         const incoming = isPlainObj(body?.answers) ? body.answers : {}
         const cleanAnswers = { ...(existing.gesp8Answers || {}) }
@@ -5912,6 +6124,32 @@ export function apply(ctx, config) {
           }
         }
 
+        const cleanHabitChecks = {}
+        const seedHabits = isPlainObj(existing.habitChecks) ? existing.habitChecks : {}
+        for (const [hid, hVal] of Object.entries(seedHabits).slice(0, 200)) {
+          if (PROTO_KEYS.has(hid) || !/^[a-z0-9_-]{2,48}$/i.test(hid) || !isPlainObj(hVal)) continue
+          const cnt = Math.max(0, Math.min(999, Number(hVal.count || 0) || 0))
+          if (cnt > 0) {
+            cleanHabitChecks[hid] = {
+              count: cnt,
+              lastCheckedAt: String(hVal.lastCheckedAt || nowIso).slice(0, 40),
+            }
+          }
+        }
+        if (habitChk !== undefined) {
+          const hId = String(habitChk.id || '').trim()
+          const hAct = String(habitChk.action || 'check').trim()
+          if (hAct === 'reset') {
+            delete cleanHabitChecks[hId]
+          } else {
+            const prevCnt = Number(cleanHabitChecks[hId]?.count || 0) || 0
+            cleanHabitChecks[hId] = {
+              count: Math.min(999, prevCnt + 1),
+              lastCheckedAt: nowIso,
+            }
+          }
+        }
+
         const ev = body?.event
         const evQid = isPlainObj(ev) ? String(ev.qid || '') : ''
         if (isPlainObj(ev) && !PROTO_KEYS.has(evQid) && /^[a-z0-9_-]{1,32}$/i.test(evQid) && Number.isInteger(ev.picked)) {
@@ -5929,6 +6167,7 @@ export function apply(ctx, config) {
           history,
           objCleared: cleanObjCleared,
           retestRecords: cleanRetestRecords,
+          habitChecks: cleanHabitChecks,
         }
         await fs.writeFile(progPath, JSON.stringify(nextDoc, null, 2) + '\n', 'utf8')
         scheduleAutoSync('quiz-progress', 60_000)
@@ -5937,6 +6176,7 @@ export function apply(ctx, config) {
           count: Object.keys(cleanAnswers).length,
           objCleared: cleanObjCleared,
           retestRecords: cleanRetestRecords,
+          habitChecks: cleanHabitChecks,
         }
       }
 

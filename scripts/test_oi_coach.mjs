@@ -163,6 +163,15 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
   assert.ok(Array.isArray(d.unsolvedRecent) && d.unsolvedRecent.length > 0, 'unsolvedRecent empty')
   assert.ok(Array.isArray(d.retentionQueue), 'retentionQueue missing')
   assert.ok(Array.isArray(d.mistakeCards), 'mistakeCards missing')
+  assert.ok(
+    d.codingHabits &&
+      Array.isArray(d.codingHabits.categories) &&
+      d.codingHabits.categories.length === 4 &&
+      Array.isArray(d.codingHabits.items) &&
+      d.codingHabits.total >= 14 &&
+      d.codingHabits.redCount >= 5,
+    `Expected >=14 codingHabits across 4 categories with >=5 red items, got ${JSON.stringify(d.codingHabits)}`,
+  )
   assert.ok(Array.isArray(d.courseNotes) && d.courseNotes.length >= 24, `Expected >=24 courseNotes (playbook + 23 lectures incl. ABC486 & PJ13), got ${d.courseNotes?.length}`)
   assert.ok(d.courseNotes.some((n) => n.file === 'courses/notes/2026-11-26-abc485-modeling.md'), 'Missing 2026-11-26-abc485-modeling.md')
   assert.ok(d.courseNotes.some((n) => n.file === 'courses/notes/2026-12-03-abc486-modeling.md'), 'Missing newly ingested 2026-12-03-abc486-modeling.md')
@@ -513,7 +522,18 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
     const buggyCpp = [
       '#include <bits/stdc++.h>',
       'using namespace std;',
+      'const long long mod = 100003;',
+      'int fa[105];',
+      'int find(int x) { return fa[x] == x ? x : fa[x] = find(fa[x]); }',
+      'long long f(long long a, long long b) {',
+      '  if (b == 0) return 1;',
+      '  long long h = f(a, b / 2);',
+      '  long long x = h * h % mod;',
+      '  if (b % 2) x = x * a % mod;',
+      '  return x;',
+      '}',
       'void dfs(vector<int> a) {}',
+      'void unite(int u, int v) { fa[u] = v; }',
       'int main() {',
       '  ios::sync_with_stdio(false);',
       '  long long x = 1 << 40;',
@@ -522,6 +542,7 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
       '  priority_queue<long long, vector<long long>, greater<int>> pq;',
       '  for (int i = 0; i < strlen("abc"); i++) memset(dp, 0, sizeof(dp));',
       '  long long r = (a - b) % 998244353;',
+      '  long long ans = f(m, n) % mod - (m * f(m - 1, n - 1)) % mod + mod;',
       '}',
     ].join('\n')
     const { res: rBug, out: oBug, json: jBug } = makeRes()
@@ -531,9 +552,39 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
     )
     assert.equal(oBug.status, 200)
     const trapIds = new Set((jBug().traps || []).map((t) => t.id))
-    for (const reqTrap of ['multiset_erase_val', 'shift_no_1ll', 'chained_cmp', 'strlen_in_for', 'greater_int_on_ll', 'memset_in_loop', 'val_pass_container', 'mixed_io_sync', 'mod_sub_neg']) {
+    for (const reqTrap of [
+      'multiset_erase_val',
+      'shift_no_1ll',
+      'chained_cmp',
+      'strlen_in_for',
+      'greater_int_on_ll',
+      'memset_in_loop',
+      'val_pass_container',
+      'mixed_io_sync',
+      'mod_sub_neg',
+      'mod_sub_split_neg',
+      'qpow_no_mod_base',
+      'dsu_direct_parent_assign',
+    ]) {
       assert.ok(trapIds.has(reqTrap), `Expected static-check to catch ${reqTrap}, got ${[...trapIds].join(',')}`)
     }
+
+    // Verify split modulo subtraction without outer `% mod` also catches `#2832` submission #3 (`% mod - % mod`) and half-rooted DSU
+    const { res: rSplit, json: jSplit } = makeRes()
+    await routes.get('/dsh-oi-coach/api/static-check')(
+      makeReq('POST', '/dsh-oi-coach/api/static-check', {
+        code: [
+          'int fa[105];',
+          'int find(int x) { return fa[x] == x ? x : fa[x] = find(fa[x]); }',
+          'void unite(int u, int v) { int fv = find(v); fa[u] = fv; }',
+          'int main() { long long z = f(m, n) % mod - (m * f(m - 1, n - 1)) % mod; }',
+        ].join('\n'),
+      }),
+      rSplit,
+    )
+    const splitTrapIds = new Set((jSplit().traps || []).map((t) => t.id))
+    assert.ok(splitTrapIds.has('mod_sub_split_neg'), 'Expected mod_sub_split_neg to catch `f(m, n) % mod - ... % mod`')
+    assert.ok(splitTrapIds.has('dsu_direct_parent_assign'), 'Expected dsu_direct_parent_assign to catch half-rooted `fa[u] = fv`')
 
     const { res: rBadType, out: oBadType } = makeRes()
     await routes.get('/dsh-oi-coach/api/static-check')(makeReq('POST', '/dsh-oi-coach/api/static-check', { code: { bad: 1 } }), rBadType)
@@ -545,6 +596,25 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
       '#include <set>',
       '#include <map>',
       'using namespace std;',
+      'const long long mod = 100003;',
+      'int fa[105], dp[105];',
+      'int find(int x) { return fa[x] == x ? x : fa[x] = find(fa[x]); }',
+      'long long f(long long a, long long b) {',
+      '  a %= mod;',
+      '  if (b == 0) return 1;',
+      '  long long h = f(a, b / 2);',
+      '  long long x = h * h % mod;',
+      '  if (b % 2) x = x * a % mod;',
+      '  return x;',
+      '}',
+      'long long query(int p, int l, int r, int ql, int qr) {',
+      '  if (ql <= l && r <= qr) return p % mod;',
+      '  int mid = (l + r) >> 1;',
+      '  return (query(p * 2, l, mid, ql, qr) + query(p * 2 + 1, mid + 1, r, ql, qr)) % mod;',
+      '}',
+      'long long calcPairsMod(long long n, long long k) {',
+      '  return n * (n - 1) / 2 % mod;',
+      '}',
       'void dfs(const vector<int>& a) {}',
       'int main() {',
       '  ios::sync_with_stdio(false); cin.tie(nullptr);',
@@ -553,12 +623,18 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
       '  vector<pair<int, int>> pts;',
       '  long long x = (1LL << 40);',
       '  int jump = dep[1] - (1 << k);',
+      '  for (int i = 1; i <= 10; i++) fa[i] = i;',
+      '  int fu = find(1), fv = find(2); if (fu != fv) fa[fu] = fv;',
       '  multiset<int> s; auto it = s.find(3); if (it != s.end()) s.erase(it);',
       '  if (s.lower_bound(2) != s.end()) s.erase(s.lower_bound(2));',
       '  map<int, int> mp; mp[3] = 5; mp.erase(3);',
       '  for (auto c : u) { int a = 1; int n = strlen("ok"); }',
       '  long long r = ((a - b) % 998244353 + 998244353) % 998244353;',
-      '  if (0 <= x && x <= 10) cout << 1 << r << "\\n";',
+      '  long long safeSub = (f(10, 5) % mod\n - (10 * f(9, 4)) % mod + mod) % mod;',
+      '  long long safeAddMod = (a + mod - b % mod) % mod;',
+      '  long long safePosMul = n * (n - 1) % mod;',
+      '  long long safeIdxMod = (dp[3 - 1] + f(5 - 1, 2)) % mod;',
+      '  if (0 <= x && x <= 10) cout << 1 << r << safeSub << safeAddMod << safePosMul << safeIdxMod << "\\n";',
       '}',
     ].join('\n')
     const { res: rClean, json: jClean } = makeRes()
@@ -1032,6 +1108,44 @@ await test('Chat history APIs (list, get, delete, path traversal rejection) & PO
     const qzAfterRet = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'quiz_progress.json'), 'utf8'))
     assert.equal(qzAfterRet.gesp8Answers['conc-a'], 2)
     assert.ok(qzAfterRet.objCleared?.['2718']?.['6'])
+
+    // Verify habitCheck CRUD & validation while preserving gesp8Answers, objCleared & retestRecords
+    for (const badHabit of [
+      { habitCheck: 'str' },
+      { habitCheck: { id: '../bad', action: 'check' } },
+      { habitCheck: { id: '__proto__', action: 'check' } },
+      { habitCheck: { id: 'qpow-mod-base', action: '' } },
+      { habitCheck: { id: 'qpow-mod-base', action: null } },
+      { habitCheck: { id: 'qpow-mod-base', action: 'destroy' } },
+    ]) {
+      const { res: rHbBad, out: oHbBad } = makeRes()
+      await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(makeReq('POST', '/dsh-oi-coach/api/quiz-progress', badHabit), rHbBad)
+      assert.equal(oHbBad.status, 400, `Expected 400 for bad habitCheck: ${JSON.stringify(badHabit)}`)
+    }
+    const { res: rHb1, out: oHb1, json: jHb1 } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { habitCheck: { id: 'qpow-mod-base', action: 'check' } }),
+      rHb1,
+    )
+    assert.equal(oHb1.status, 200)
+    assert.equal(jHb1().habitChecks?.['qpow-mod-base']?.count, 1)
+    const { res: rHb2, out: oHb2, json: jHb2 } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { habitCheck: { id: 'qpow-mod-base', action: 'check' } }),
+      rHb2,
+    )
+    assert.equal(oHb2.status, 200)
+    assert.equal(jHb2().habitChecks?.['qpow-mod-base']?.count, 2)
+    const { res: rHbReset, out: oHbReset, json: jHbReset } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { habitCheck: { id: 'qpow-mod-base', action: 'reset' } }),
+      rHbReset,
+    )
+    assert.equal(oHbReset.status, 200)
+    assert.equal(jHbReset().habitChecks?.['qpow-mod-base'], undefined)
+    const qzAfterHb = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'quiz_progress.json'), 'utf8'))
+    assert.equal(qzAfterHb.gesp8Answers['conc-a'], 2)
+    assert.equal(qzAfterHb.retestRecords?.['oilibaitian-793']?.status, 'passed')
 
     // Verify /api/feedback GET/POST validation, concurrency & persistence (student_feedback.json), plus zero Windows cmd.exe flash spawns in index.js
     const { res: rFbDel, out: oFbDel } = makeRes()
@@ -2333,7 +2447,13 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
               solvedCount: hwProbs.filter((p) => p.solved).length,
               allDone: hwPend.length === 0,
             },
-            quizProgress: { ...(liveOverviewData.quizProgress || {}), gesp8Answers: { 'oop-2': 1, 'oop-1': 1 }, objCleared: {}, retestRecords: {} },
+            quizProgress: {
+              ...(liveOverviewData.quizProgress || {}),
+              gesp8Answers: { 'oop-2': 1, 'oop-1': 1 },
+              objCleared: {},
+              retestRecords: {},
+              habitChecks: { 'sub-mod-norm': { count: 4, lastCheckedAt: '2026-12-07T12:00:00Z' } },
+            },
           },
         }),
       }
@@ -2430,10 +2550,70 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   assert.ok(flattenText(tree).includes('答对了'), 'Primer answer feedback not rendered')
 
-  // 5. Switch to 错题与档案 subtab inside unified room -> mistakes, course notes & stats + DocModal
+  // 5. Switch to 错题与档案 subtab inside unified room -> mistakes, coding habits, course notes & stats + DocModal
   findButtons(tree).find((b) => flattenText(b).includes('错题与档案')).props.onClick()
   tree = slots.main()
-  assert.ok(flattenText(tree).includes('我的通关秘籍'))
+  assert.ok(flattenText(tree).includes('我的通关秘籍') && flattenText(tree).includes('防坑小习惯'))
+  findButtons(tree).find((b) => flattenText(b).includes('防坑小习惯')).props.onClick()
+  tree = slots.main()
+  const habitsTabText = flattenText(tree)
+  assert.ok(
+    habitsTabText.includes('考前/交前 1 分钟重点盯防') &&
+      habitsTabText.includes('S-01') &&
+      habitsTabText.includes('快速幂入口') &&
+      habitsTabText.includes('已自查 4 次') &&
+      habitsTabText.includes('13 项静态体检'),
+    `Coding habits subtab missing expected cards, merged habitChecks, or focus banner; got: ${habitsTabText.slice(0, 400)}`,
+  )
+  // Self-check button increments habit check count & reset clears it back cleanly
+  const checkHabitBtn = findButtons(tree).find((b) => flattenText(b).trim() === '✅ 交前已自查')
+  assert.ok(checkHabitBtn, 'Expected ✅ 交前已自查 button on habit cards')
+  checkHabitBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('已自查 1 次'), 'Clicking ✅ 交前已自查 must show 已自查 1 次 immediately')
+  const resetHabitBtn = findButtons(tree).find((b) => flattenText(b).includes('归零'))
+  assert.ok(resetHabitBtn, 'Expected ↺ 归零 button after checking habit')
+  resetHabitBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(!flattenText(tree).includes('已自查 1 次'), 'Clicking ↺ 归零 must clear habit check count')
+  // Re-check once, test category/severity filter chips, and test clicking 🧪 贴代码做 13 项静态体检 -> StaticCheckModal -> 🛡️ 查看防坑小习惯库
+  findButtons(tree).find((b) => flattenText(b).trim() === '✅ 交前已自查').props.onClick()
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('数论与取模')).props.onClick()
+  tree = slots.main()
+  assert.ok(
+    flattenText(tree).includes('快速幂入口第一行') && !flattenText(tree).includes('绝不把回溯 vis 混进记忆化数组'),
+    'Category filter must isolate mod_math habit cards',
+  )
+  findButtons(tree).find((b) => flattenText(b).includes('全部场景')).props.onClick()
+  tree = slots.main()
+  findButtons(tree).find((b) => flattenText(b).includes('🔴 高危')).props.onClick()
+  tree = slots.main()
+  assert.ok(
+    flattenText(tree).includes('快速幂入口第一行') && !flattenText(tree).includes('并查集合并必写'),
+    'Severity filter must isolate red habit cards',
+  )
+  findButtons(tree).find((b) => flattenText(b).includes('全部状态')).props.onClick()
+  tree = slots.main()
+  await findButtons(tree).find((b) => flattenText(b).includes('13 项静态体检')).props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('查看防坑小习惯库'), 'Clicking 13 项静态体检 in habits tab must open StaticCheckModal without ReferenceError')
+  findButtons(tree).find((b) => flattenText(b).includes('查看防坑小习惯库')).props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('考前/交前 1 分钟重点盯防'), 'Clicking 查看防坑小习惯库 must return to habits subtab')
+  // 10-second spot-the-bug drill launches concept-learn session with returnNav back to habits tab
+  const spotBugBtn = findButtons(tree).find((b) => flattenText(b).includes('10 秒找茬小测'))
+  assert.ok(spotBugBtn, 'Expected 🧪 10 秒找茬小测 button on habit card')
+  await spotBugBtn.props.onClick()
+  const lastHabitDrill = mockAgyPayloads.at(-1)
+  assert.equal(lastHabitDrill.subMode, 'concept-learn', 'Spot-bug drill must dispatch subMode=concept-learn')
+  assert.equal(lastHabitDrill.skipProblemContext, true, 'Spot-bug drill must isolate via skipProblemContext=true')
+  tree = slots.main()
+  const retHabitsBtn = findButtons(tree).find((b) => flattenText(b).includes('返回防坑小习惯'))
+  assert.ok(retHabitsBtn, 'Missing ↩ 返回防坑小习惯 returnNav button')
+  retHabitsBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('考前/交前 1 分钟重点盯防'), 'Clicking ↩ 返回防坑小习惯 must restore habits subtab')
   findButtons(tree).find((b) => flattenText(b).includes('课程讲义')).props.onClick()
   tree = slots.main()
   assert.ok(
@@ -2607,6 +2787,17 @@ if (process.platform !== 'win32') {
         'utf8',
       )
       await fs.writeFile(
+        path.join(tmpDir, 'profile', 'coding_habits.json'),
+        JSON.stringify({
+          version: 1,
+          categories: [{ id: 'mod_math', label: '🔢 数论与取模' }],
+          items: [
+            { id: 'test-red-habit', code: 'S-99', category: 'mod_math', severity: 'red', title: '测试高危小习惯注入' },
+          ],
+        }),
+        'utf8',
+      )
+      await fs.writeFile(
         fakeBin,
         [
           `#!${process.execPath}`,
@@ -2674,6 +2865,7 @@ if (process.platform !== 'win32') {
       assert.ok(capturedPrompt.includes('T-99') && capturedPrompt.includes('测试活跃思维弱点注入'), 'Active 🔴 thinking_profile item must be dynamically injected into Turn-1 coach prompt')
       assert.ok(!capturedPrompt.includes('T-98') && !capturedPrompt.includes('已掌握旧弱点不应再注入'), 'Closed 🟢 thinking_profile item must NOT bloat coach prompt')
       assert.ok(capturedPrompt.includes('793 空间跳跃'), 'Pending closed-book retest item must be injected into coach prompt')
+      assert.ok(capturedPrompt.includes('S-99') && capturedPrompt.includes('测试高危小习惯注入'), 'Red coding_habits item must be injected into Turn-1 coach prompt')
 
       // Turn 2: real problem statement + stream=true -> verify NDJSON meta + delta + done & title upgrade!
       const { res: r2, out: o2, text: t2 } = makeRes()
@@ -3202,9 +3394,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.0.3, stale wording cleanup & focus-shell topbar clearance / 3-stage objective gate assertions
+      // 5. Version 1.1.0, stale wording cleanup & v1.1.0 coding habits / 13 static traps assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.0.3', 'package.json version must be 1.0.3')
+      assert.equal(pkgJson.version, '1.1.0', 'package.json version must be 1.1.0')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3212,11 +3404,15 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.0.3') && !readmeText.includes('四空间'), 'README.md must reflect v1.0.3 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.1.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.1.0 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.0.3'",
+        "APP_VERSION = '1.1.0'",
+        'codingHabits',
+        'habitCheck',
+        '防坑小习惯',
+        '10 秒找茬小测',
         'oi-shell-focus',
         'oi-shell-win',
         'padding-top: 38px',
