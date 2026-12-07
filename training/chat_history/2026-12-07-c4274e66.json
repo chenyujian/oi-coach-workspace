@@ -11,7 +11,7 @@
   "skipProblemContext": false,
   "pending": false,
   "createdAt": "2026-12-07T13:02:32.492Z",
-  "updatedAt": "2026-12-07T13:07:09.641Z",
+  "updatedAt": "2026-12-07T13:22:41.792Z",
   "messages": [
     {
       "role": "user",
@@ -84,6 +84,18 @@
       "model": "gemini-4-hydrogen-medium",
       "duration": 4.9,
       "ts": "2026-12-07T13:07:09.641Z"
+    },
+    {
+      "role": "user",
+      "text": "CSA加CSB。",
+      "ts": "2026-12-07T13:22:32.279Z"
+    },
+    {
+      "role": "assistant",
+      "text": "快拿刚才 `(4, 5)` 的数字代进去验一下：`S = 3, a = 2, b = 1`，`C(3, 2)` 是 `3`，`C(3, 1)` 也是 `3`，加起来就变成 `6` 种了，可咱们刚刚明明只数出 `3` 种呀！\n想一想：一旦你从 `3` 步里挑好了哪 `2` 步走 `A`，剩下那 `1` 步还要不要再重新挑一次？所以总方案数到底是 `C(S, a)` 还是 `C(S, a) + C(S, b)`？",
+      "model": "gemini-4-hydrogen-medium",
+      "duration": 4.4,
+      "ts": "2026-12-07T13:22:41.792Z"
     }
   ]
 }
