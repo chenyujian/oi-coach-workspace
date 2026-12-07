@@ -9,9 +9,9 @@
   "activeProbKey": "oilibaitian_2833",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
-  "pending": true,
+  "pending": false,
   "createdAt": "2026-12-07T12:49:44.000Z",
-  "updatedAt": "2026-12-07T12:51:32.825Z",
+  "updatedAt": "2026-12-07T12:52:08.771Z",
   "messages": [
     {
       "role": "user",
@@ -29,6 +29,13 @@
       "role": "user",
       "text": "#include<bits/stdc++.h>\n#define int long long\nusing namespace std;\nstruct node{\n\tint x,y;\n};\nint dp[11111][11111];\nsigned main(){\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\n\tint n,m;\n\tcin>>n>>m;\n\tdp[0][0]=1;\n\tfor(int i=0;i<=n;i++){\n\t\tfor(int j=0;j<=m;j++){\n\t\t\tdp[i+1][j+2]+=dp[i][j];\n\t\t\tdp[i+2][j+1]+=dp[i][j];\n\t\t}\n\t}\n\tcout<<dp[n][m];\n\treturn 0;\n}",
       "ts": "2026-12-07T12:51:32.825Z"
+    },
+    {
+      "role": "assistant",
+      "text": "你这份二维 `dp` 在小数据上是对的（只是最后忘了对 `10⁹ + 7` 取模），但题目 `X, Y` 最大到 100 万（`10⁶`），`dp[11111][11111]` 根本装不下这么大的坐标，得换个不建二维表的思路。\n\n我们先把两种跳法叫作 **A 跳 `(+1, +2)`** 和 **B 跳 `(+2, +1)`**。\n拿个小终点 `(4, 5)` 试一下：不管先后顺序怎么排，要从 `(0, 0)` 恰好落到 `(4, 5)`，你口算一下——**必须跳几次 A、几次 B**？",
+      "model": "gemini-4-neon-high",
+      "duration": 35.9,
+      "ts": "2026-12-07T12:52:08.771Z"
     }
   ]
 }
