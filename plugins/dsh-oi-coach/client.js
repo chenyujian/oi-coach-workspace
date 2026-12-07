@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.1.0'
+    const APP_VERSION = '1.2.0'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -836,6 +836,15 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function loadSavedDailyModeling() {
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('oi_daily_modeling_v1') : null
+        return raw ? JSON.parse(raw) || {} : {}
+      } catch {
+        return {}
+      }
+    }
+
     function loadSavedSymbolPlacards() {
       try {
         const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('oi_symbol_placards_v1') : null
@@ -941,8 +950,10 @@ window.__ModuleLoader__.load({
       gesp8ObjCleared: loadSavedObjCleared(),
       retestRecords: loadSavedRetestRecords(),
       habitChecks: loadSavedHabitChecks(),
+      dailyModelingRecords: loadSavedDailyModeling(),
       habitCatFilter: 'all',
       habitSevFilter: 'all',
+      dailyModelingModal: false,
       symbolPlacards: loadSavedSymbolPlacards(),
       fallbackSolvedPids: ['787', '788', '789', '791', '794', '795', '799', '800', '1505', '1344', '2322'],
       problemSubTab: 'unsolved',
@@ -974,6 +985,7 @@ window.__ModuleLoader__.load({
         title: '',
         mode: 'coach',
         subMode: '',
+        dailyModelingId: '',
         conversationId: null,
         previewQuery: '',
         messages: [],
@@ -1305,6 +1317,27 @@ window.__ModuleLoader__.load({
             // ignore storage quota
           }
         }
+        const serverDailyRaw = ovRes.data?.quizProgress?.dailyModeling
+        const serverHasDaily = Boolean(
+          serverDailyRaw && typeof serverDailyRaw === 'object' && !Array.isArray(serverDailyRaw),
+        )
+        const mergedDailyModeling = serverHasDaily ? serverDailyRaw : loadSavedDailyModeling()
+        if (serverHasDaily) {
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('oi_daily_modeling_v1', JSON.stringify(mergedDailyModeling))
+            }
+          } catch {
+            // ignore storage quota
+          }
+        }
+        const resumedDmCard =
+          state.agyChat?.open &&
+          state.agyChat?.subMode === 'daily-modeling' &&
+          state.agyChat?.dailyModelingId &&
+          !state.problemPreview
+            ? (ovRes.data?.dailyModeling?.items || []).find((x) => x.id === state.agyChat.dailyModelingId) || null
+            : null
         setState({
           loading: false,
           data: ovRes.data,
@@ -1315,7 +1348,14 @@ window.__ModuleLoader__.load({
           gesp8ObjCleared: mergedObjCleared,
           retestRecords: mergedRetestRecords,
           habitChecks: mergedHabitChecks,
+          dailyModelingRecords: mergedDailyModeling,
           studyFoldersInfo: studyRes?.ok ? studyRes : state.studyFoldersInfo,
+          ...(resumedDmCard
+            ? {
+                problemPreview: buildDailyModelingPreviewDoc(resumedDmCard),
+                showProblemPreview: true,
+              }
+            : {}),
         })
       } catch (err) {
         setState({ loading: false, error: err?.message || String(err) })
@@ -1434,6 +1474,11 @@ window.__ModuleLoader__.load({
               if (lastCompletedAssistant) {
                 syncObjClearedFromMessages([lastCompletedAssistant], state.problemPreview, { allowReapply: true })
               }
+            } else if ((rec.subMode || state.agyChat.subMode) === 'daily-modeling') {
+              const lastCompletedAssistant = [...finalMsgs].reverse().find((m) => m && m.role === 'assistant' && !m.streaming)
+              if (lastCompletedAssistant) {
+                syncDailyModelingPassFromMessages([lastCompletedAssistant])
+              }
             }
             void loadChatHistory()
           }
@@ -1473,18 +1518,24 @@ window.__ModuleLoader__.load({
           ? [...baseMsgs, { role: 'assistant', text: inf.streamedText, model: inf.model || rec.model, streaming: true }]
           : baseMsgs
         const quizCtx = rec.subMode === 'gesp8-quiz-drill' ? findGesp8QuizContextByTitle(rec.title) : null
+        const dmCard =
+          rec.subMode === 'daily-modeling' && rec.dailyModelingId
+            ? (state.data?.dailyModeling?.items || []).find((x) => x.id === rec.dailyModelingId) || null
+            : null
         const restoredReturnNav =
           quizCtx?.returnNav ||
-          (rec.subMode === 'gesp8-obj-review'
-            ? { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' }
-            : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
-              ? { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' }
-              : null)
+          (rec.subMode === 'daily-modeling'
+            ? { tab: 'coach', closeChat: true, label: '↩ 返回今日首页' }
+            : rec.subMode === 'gesp8-obj-review'
+              ? { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' }
+              : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
+                ? { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' }
+                : null)
         setState({
           tab: 'coach',
           returnNav: restoredReturnNav,
-          problemPreview: quizCtx?.preview || null,
-          showProblemPreview: Boolean(quizCtx?.preview),
+          problemPreview: quizCtx?.preview || (dmCard ? buildDailyModelingPreviewDoc(dmCard) : null),
+          showProblemPreview: Boolean(quizCtx?.preview || dmCard),
           showCoachToolbox: false,
           confirmObjClearQid: null,
           replyPreviewMd: false,
@@ -1494,6 +1545,7 @@ window.__ModuleLoader__.load({
             title: rec.title || rec.id,
             mode: rec.mode || 'coach',
             subMode: rec.subMode || '',
+            dailyModelingId: rec.dailyModelingId || '',
             conversationId: rec.conversationId || null,
             previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || ''),
             skipProblemContext: Boolean(rec.skipProblemContext),
@@ -1800,7 +1852,7 @@ window.__ModuleLoader__.load({
           ...state.agyChat,
           sending: false,
           elapsed: 0,
-          ...(clearMessages ? { open: false, chatId: null, conversationId: null, subMode: '', previewQuery: '', messages: [], title: '', draft: '' } : {}),
+          ...(clearMessages ? { open: false, chatId: null, conversationId: null, subMode: '', dailyModelingId: '', previewQuery: '', messages: [], title: '', draft: '' } : {}),
         },
       })
     }
@@ -1825,6 +1877,7 @@ window.__ModuleLoader__.load({
       const mode = opts.mode || (isNew ? 'coach' : prev.mode) || 'coach'
       const reqSubMode = opts.subMode !== undefined ? String(opts.subMode || '') : isNew ? '' : String(prev.subMode || '')
       const subMode = reqSubMode === 'stress-gen' ? (isNew ? '' : String(prev.subMode || '')) : reqSubMode
+      const dailyModelingId = opts.dailyModelingId !== undefined ? String(opts.dailyModelingId || '') : isNew ? '' : String(prev.dailyModelingId || '')
       let parentPin = opts.parentPin || (mode === 'parent' ? activeParentPin : '')
       if (mode === 'parent' && !parentPin && !state.data?.isWindows) {
         parentPin = ensureParentPin('继续家长教研对话，请输入家长口令：')
@@ -1888,6 +1941,7 @@ window.__ModuleLoader__.load({
           title,
           mode,
           subMode,
+          dailyModelingId,
           conversationId: convId,
           previewQuery,
           skipProblemContext,
@@ -1921,6 +1975,7 @@ window.__ModuleLoader__.load({
             conversationId: convId || undefined,
             mode,
             subMode: reqSubMode || undefined,
+            dailyModelingId: dailyModelingId || undefined,
             parentPin: parentPin || undefined,
             ...(attachedImgs.length > 0
               ? { images: attachedImgs.map((im) => ({ dataUrl: im.dataUrl, label: im.label })) }
@@ -2069,6 +2124,8 @@ window.__ModuleLoader__.load({
         })
         if ((subMode || state.agyChat?.subMode) === 'gesp8-obj-review') {
           syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, { allowReapply: true })
+        } else if ((subMode || state.agyChat?.subMode) === 'daily-modeling') {
+          syncDailyModelingPassFromMessages([nextChatMsgs[nextChatMsgs.length - 1]])
         }
         void loadChatHistory()
       } catch (err) {
@@ -2103,6 +2160,7 @@ window.__ModuleLoader__.load({
       previewQuery,
       skipProblemContext = false,
       subMode = '',
+      dailyModelingId = '',
       intakeMode = '',
       images = [],
       returnNav = null,
@@ -2121,6 +2179,7 @@ window.__ModuleLoader__.load({
           skipProblemContext,
           mode: wantsParent ? 'parent' : 'coach',
           subMode: wantsParent ? '' : subMode,
+          dailyModelingId: wantsParent ? '' : dailyModelingId,
           intakeMode: wantsParent ? '' : intakeMode,
           images,
           parentPin: wantsParent ? pin : undefined,
@@ -2285,7 +2344,7 @@ window.__ModuleLoader__.load({
 
     function stripCoachControlTags(text) {
       return String(text || '')
-        .replace(/\[\[OBJ_(?:VARIANT_PASS|CLEARED):\d+\]\]/g, '')
+        .replace(/\[\[(?:OBJ_(?:VARIANT_PASS|CLEARED):\d+|MODEL_PASS:[a-z0-9_-]+)\]\]/gi, '')
         .replace(/\n{3,}/g, '\n\n')
         .trim()
     }
@@ -2523,6 +2582,105 @@ window.__ModuleLoader__.load({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ habitCheck: { id, action: act } }),
       }).catch(() => {})
+    }
+
+    function updateDailyModelingRecord(cardId, nextStatus) {
+      const id = String(cardId || '').trim()
+      if (!id) return
+      const stVal = nextStatus === 'passed' || nextStatus === 'paused' ? nextStatus : 'reset'
+      const localDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+      const nowIso = new Date().toISOString()
+      const nextMap = { ...(state.dailyModelingRecords || {}) }
+      if (stVal === 'reset') {
+        delete nextMap[id]
+      } else {
+        nextMap[id] = { status: stVal, date: localDate, ts: nowIso }
+      }
+      let nextData = state.data
+      if (nextData?.dailyModeling && Array.isArray(nextData.dailyModeling.items)) {
+        let passedCount = 0
+        let pausedCount = 0
+        const passedDates = new Set()
+        const nextItems = nextData.dailyModeling.items.map((it) => {
+          const rec = nextMap[it.id]
+          const status = rec?.status === 'passed' || rec?.status === 'paused' ? rec.status : 'pending'
+          const date = rec?.date || it.date || ''
+          if (status === 'passed') {
+            passedCount++
+            if (date) passedDates.add(date)
+          } else if (status === 'paused') {
+            pausedCount++
+          }
+          return { ...it, status, date, ts: rec?.ts || it.ts || '' }
+        })
+        const todayPassed = passedDates.has(localDate)
+        const shiftDateStr = (baseStr, delta) => {
+          const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseStr)
+          if (!m) return localDate
+          const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + delta)
+          return new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+        }
+        const yestDate = shiftDateStr(localDate, -1)
+        let streakDays = 0
+        let curDate = todayPassed ? localDate : passedDates.has(yestDate) ? yestDate : ''
+        while (curDate && passedDates.has(curDate) && streakDays < 3650) {
+          streakDays++
+          curDate = shiftDateStr(curDate, -1)
+        }
+        const nextRec = nextItems.find((it) => it.status !== 'passed') || nextItems[0] || null
+        nextData = {
+          ...nextData,
+          dailyModeling: {
+            ...nextData.dailyModeling,
+            items: nextItems,
+            passedCount,
+            pausedCount,
+            todayPassed,
+            streakDays,
+            recommendedId: nextRec ? nextRec.id : null,
+          },
+        }
+      }
+      setState({
+        dailyModelingRecords: nextMap,
+        ...(nextData !== state.data ? { data: nextData } : {}),
+        ...(stVal === 'passed'
+          ? { notice: { text: '⭐ 每日 5 分钟建模打卡过关！防蒙验真通过，今日星星已点亮！' } }
+          : stVal === 'paused'
+            ? { notice: { text: '⏸️ 已记录先留白，明天花 2 分钟回看小表再接着推！' } }
+            : {}),
+      })
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('oi_daily_modeling_v1', JSON.stringify(nextMap))
+        }
+      } catch {
+        // ignore storage quota
+      }
+      fetchJson(`${API}/quiz-progress`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dailyModelingUpdate: { id, status: stVal } }),
+      }).catch(() => {})
+    }
+
+    function syncDailyModelingPassFromMessages(messages) {
+      if (state.agyChat?.subMode !== 'daily-modeling') return
+      const activeCardId = String(state.agyChat?.dailyModelingId || '').trim()
+      if (!activeCardId) return
+      const localDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+      const msgs = Array.isArray(messages) ? messages : []
+      for (const m of msgs) {
+        if (!m || m.role !== 'assistant' || m.streaming) continue
+        const matches = String(m.text || '').matchAll(/\[\[MODEL_PASS:([a-z0-9_-]+)\]\]/gi)
+        for (const match of matches) {
+          const cid = String(match[1] || '').trim()
+          if (!cid || cid.toLowerCase() !== activeCardId.toLowerCase()) continue
+          const existingRec = state.dailyModelingRecords?.[activeCardId]
+          if (existingRec?.status === 'passed' && existingRec?.date === localDate) continue
+          updateDailyModelingRecord(activeCardId, 'passed')
+        }
+      }
     }
 
     function persistSymbolPlacards(nextMap) {
@@ -4899,6 +5057,49 @@ window.__ModuleLoader__.load({
       })
     }
 
+    function buildDailyModelingPreviewDoc(card) {
+      if (!card || !card.id) return null
+      return {
+        pid: card.id,
+        platform: '5分钟建模打卡',
+        title: `Day ${card.day} · ${card.title}`,
+        statement: [
+          `### ⏱️ 每日 5 分钟无代码建模打卡 · Day ${card.day}（只用纸笔，不写代码）`,
+          '',
+          card.prompt,
+          '',
+          '---',
+          '**打卡规则（双关验真，防蒙过关）**：',
+          '1. 在演草纸上算 2~3 分钟，直接报出你的**具体数值/算式 + 1 句理由**（光说“能/不能”不算过关）；',
+          '2. 答对第 1 关后，教练会追问 **1 个防蒙陷阱数**，两关全过自动亮星打卡 ⭐；',
+          '3. **满 5 分钟还卡住**：先点上方「⏸️ 满 5 分钟先留白」，明天花 2 分钟回看！',
+        ].join('\n'),
+      }
+    }
+
+    function launchDailyModelingCard(card) {
+      if (!card || !card.id) return
+      setState({ dailyModelingModal: false })
+      const previewDoc = buildDailyModelingPreviewDoc(card)
+      void launchCoachSession({
+        presetId: 'oi-coach',
+        subMode: 'daily-modeling',
+        dailyModelingId: card.id,
+        title: `5 分钟建模 · Day ${card.day} ${card.title}`,
+        displayText: `开始 5 分钟无代码建模打卡【Day ${card.day} · ${card.title}】：请直接把这道纸笔题摊开，我用演草纸算完报出算式和理由（不写代码）！`,
+        previewQuery: '',
+        skipProblemContext: true,
+        inlinePreview: previewDoc,
+        autoOpenPreview: true,
+        returnNav: { tab: 'coach', closeChat: true, label: '↩ 返回今日首页' },
+        prompt: [
+          `教练，我来挑战每日 5 分钟无代码建模打卡【${card.id} · Day ${card.day} ${card.title}】：`,
+          `- 题目：${card.prompt}`,
+          '请不要直接给参考答案，也不要替我设新变量（严禁写 C++ 代码）。请先简短邀请我拿出演草纸直接作答第 1 关（要求报出具体数值/算式 + 1 句理由），不要提前放出第 2 关防蒙陷阱题！',
+        ].join('\n'),
+      })
+    }
+
     function launchAcCodeAudit(
       p,
       returnNav = { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' },
@@ -5662,6 +5863,84 @@ window.__ModuleLoader__.load({
                 ),
               ),
 
+              // ⏱️ 每日 5 分钟无代码建模打卡（12 关四阶 · 纸笔推算式）
+              data.dailyModeling && data.dailyModeling.total > 0
+                ? (() => {
+                    const dm = data.dailyModeling
+                    const dmList = Array.isArray(dm.items) ? dm.items : []
+                    const dmRecMap = st.dailyModelingRecords || {}
+                    const mergedDm = dmList.map((it) => {
+                      const rec = dmRecMap[it.id]
+                      return rec?.status ? { ...it, status: rec.status, date: rec.date || it.date } : it
+                    })
+                    const passedCnt = mergedDm.filter((x) => x.status === 'passed').length
+                    const nextCard = mergedDm.find((x) => x.id === dm.recommendedId && x.status !== 'passed') || mergedDm.find((x) => x.status !== 'passed') || mergedDm[0]
+                    return h(
+                      'div',
+                      {
+                        className: 'oi-card-flat',
+                        style: {
+                          width: '100%',
+                          padding: '12px 16px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 10,
+                          borderColor: dm.todayPassed ? C.ok : C.accent,
+                        },
+                      },
+                      h(
+                        'div',
+                        { style: { display: 'grid', gap: 3, minWidth: 0, flex: '1 1 280px' } },
+                        h(
+                          'div',
+                          { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                          h('span', { style: { fontWeight: 800, fontSize: 13.5, color: C.text } }, '⏱️ 每日 5 分钟无代码建模打卡'),
+                          h('span', { className: 'oi-pill', style: { color: dm.todayPassed ? C.ok : C.accent, borderColor: dm.todayPassed ? C.ok : C.accent, fontWeight: 700, fontSize: 11.5 } }, dm.todayPassed ? '⭐ 今日已打卡' : `已过 ${passedCnt}/${dm.total} 关`),
+                          dm.streakDays > 0
+                            ? h('span', { className: 'oi-pill', style: { color: C.warn, borderColor: C.warn, fontWeight: 700, fontSize: 11.5 } }, `🔥 连胜 ${dm.streakDays} 天`)
+                            : null,
+                        ),
+                        nextCard
+                          ? h(
+                              'div',
+                              { style: { fontSize: 12.5, color: C.sub } },
+                              `今日推荐：Day ${nextCard.day} · ${nextCard.title}${nextCard.status === 'paused' ? '（⏸️ 上次先留白，今天回看！）' : ''}`,
+                            )
+                          : null,
+                      ),
+                      h(
+                        'div',
+                        { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+                        nextCard
+                          ? h(
+                              'button',
+                              {
+                                type: 'button',
+                                className: 'oi-btn oi-btn-primary',
+                                style: { padding: '6px 12px', fontSize: 12.5 },
+                                disabled: chat.sending,
+                                onClick: () => launchDailyModelingCard(nextCard),
+                              },
+                              passedCnt >= dm.total ? '🔄 重温建模打卡' : '✏️ 5 分钟闯关（不写代码）',
+                            )
+                          : null,
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn',
+                            style: { padding: '6px 12px', fontSize: 12.5 },
+                            onClick: () => setState({ dailyModelingModal: true }),
+                          },
+                          `📋 全部 ${dm.total} 关阶梯`,
+                        ),
+                      ),
+                    )
+                  })()
+                : null,
+
               // Step 1 · 📝 八级客观题攻坚（当前主线 · 目标 ≥ 44/50）
               h(
                 'div',
@@ -6190,9 +6469,10 @@ window.__ModuleLoader__.load({
                         style: { borderColor: C.accent, color: C.accent, fontWeight: 700, padding: '4px 10px', fontSize: 12.5 },
                         onClick: () => {
                           const nav = st.returnNav
-                          if (nav.closeChat) cancelAgyRequest(true)
+                          if (nav.closeChat || nav.tab === 'coach') cancelAgyRequest(true)
                           setState({
                             tab: nav.tab || 'gesp8',
+                            ...(nav.tab === 'coach' ? { returnNav: null } : {}),
                             ...(nav.gesp8SubTab ? { gesp8SubTab: nav.gesp8SubTab } : {}),
                             ...(nav.gesp8PackId ? { gesp8PackId: nav.gesp8PackId } : {}),
                             ...(nav.gesp8TplId ? { gesp8TplId: nav.gesp8TplId } : {}),
@@ -6208,7 +6488,9 @@ window.__ModuleLoader__.load({
                   { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
                   chat.subMode === 'concept-learn'
                     ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent, flexShrink: 0 } }, '📖 听课讲透')
-                    : null,
+                    : chat.subMode === 'daily-modeling'
+                      ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.ok, borderColor: C.ok, flexShrink: 0, fontWeight: 700 } }, '⏱️ 5分钟建模打卡')
+                      : null,
                   h(
                     'div',
                     { style: { fontWeight: 700, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
@@ -6250,6 +6532,18 @@ window.__ModuleLoader__.load({
                         onClick: () => openSaveCardModal(),
                       },
                       '💾 存秘籍卡',
+                    )
+                  : null,
+                chat.subMode === 'daily-modeling' && chat.dailyModelingId && st.dailyModelingRecords?.[chat.dailyModelingId]?.status !== 'passed'
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-chip',
+                        style: { borderColor: C.warn, color: C.warn, fontWeight: 700 },
+                        onClick: () => updateDailyModelingRecord(chat.dailyModelingId, 'paused'),
+                      },
+                      '⏸️ 满 5 分钟先留白',
                     )
                   : null,
                 !isRetestMode && chat.mode !== 'parent'
@@ -7551,6 +7845,98 @@ window.__ModuleLoader__.load({
                   }),
                 )
               : null,
+          ),
+        ),
+      )
+    }
+
+    function DailyModelingModal({ open, dmData, recMap }) {
+      if (!open || !dmData) return null
+      const stages = Array.isArray(dmData.stages) ? dmData.stages : []
+      const items = (Array.isArray(dmData.items) ? dmData.items : []).map((it) => {
+        const rec = recMap?.[it.id]
+        return rec?.status ? { ...it, status: rec.status, date: rec.date || it.date } : it
+      })
+      const passedCnt = items.filter((x) => x.status === 'passed').length
+      return h(
+        'div',
+        { className: 'oi-modal-bg', onClick: () => setState({ dailyModelingModal: false }) },
+        h(
+          'div',
+          { className: 'oi-modal', style: { width: 'min(740px, 95vw)' }, onClick: (e) => e.stopPropagation() },
+          h(
+            'div',
+            {
+              style: {
+                padding: '14px 20px',
+                borderBottom: `1px solid ${C.border}`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+              },
+            },
+            h('div', { style: { fontWeight: 800, fontSize: 15 } }, `⏱️ 每日 5 分钟无代码建模阶梯（已过 ${passedCnt} / ${items.length} 关）`),
+            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => setState({ dailyModelingModal: false }) }, '关闭'),
+          ),
+          h(
+            'div',
+            { style: { padding: 18, display: 'grid', gap: 14, overflowY: 'auto' } },
+            h(
+              'div',
+              { style: { fontSize: 12.5, color: C.sub, lineHeight: 1.55 } },
+              '只用演草纸推算式，不写代码！每关必须先报出「具体数值/算式 + 1 句理由」，再答对教练追问的「防蒙陷阱题」才自动点亮星星 ⭐；满 5 分钟卡住随时点留白，绝不硬塞答案。',
+            ),
+            ...stages.map((sg) => {
+              const sgItems = items.filter((it) => it.stage === sg.id)
+              return h(
+                'div',
+                { key: sg.id, style: { display: 'grid', gap: 8 } },
+                h('div', { style: { fontWeight: 800, fontSize: 13.5, color: C.accent } }, sg.label),
+                ...sgItems.map((it) => {
+                  const isPass = it.status === 'passed'
+                  const isPause = it.status === 'paused'
+                  return h(
+                    'div',
+                    {
+                      key: it.id,
+                      style: {
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        border: `1px solid ${isPass ? C.ok : isPause ? C.warn : C.border}`,
+                        background: C.base,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                      },
+                    },
+                    h(
+                      'div',
+                      { style: { display: 'grid', gap: 3, flex: '1 1 320px' } },
+                      h(
+                        'div',
+                        { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                        h('span', { className: 'oi-pill', style: { color: isPass ? C.ok : isPause ? C.warn : C.sub, borderColor: isPass ? C.ok : isPause ? C.warn : C.border, fontWeight: 700 } }, isPass ? '⭐ 已过关' : isPause ? '⏸️ 先留白' : `Day ${it.day}`),
+                        h('span', { style: { fontWeight: 700, fontSize: 13.5, color: C.text } }, it.title),
+                      ),
+                      h('div', { style: { fontSize: 12, color: C.sub, lineHeight: 1.45 } }, it.prompt.slice(0, 72) + (it.prompt.length > 72 ? '…' : '')),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: isPass ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                        style: { padding: '5px 11px', fontSize: 12 },
+                        onClick: () => launchDailyModelingCard(it),
+                      },
+                      isPass ? '🔄 再练一次' : isPause ? '▶ 继续挑战' : '✏️ 开始 5 分钟打卡',
+                    ),
+                  )
+                }),
+              )
+            }),
           ),
         ),
       )
@@ -9364,6 +9750,11 @@ window.__ModuleLoader__.load({
         h(FeedbackModal, {
           modal: st.feedbackModal,
           items: st.data?.studentFeedback,
+        }),
+        h(DailyModelingModal, {
+          open: st.dailyModelingModal,
+          dmData: st.data?.dailyModeling,
+          recMap: st.dailyModelingRecords,
         }),
       )
     }

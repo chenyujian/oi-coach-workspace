@@ -172,6 +172,19 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
       d.codingHabits.redCount >= 5,
     `Expected >=14 codingHabits across 4 categories with >=5 red items, got ${JSON.stringify(d.codingHabits)}`,
   )
+  assert.ok(
+    d.dailyModeling &&
+      Array.isArray(d.dailyModeling.stages) &&
+      d.dailyModeling.stages.length === 4 &&
+      Array.isArray(d.dailyModeling.items) &&
+      d.dailyModeling.total === 12,
+    `Expected 12 dailyModeling cards across 4 stages, got ${JSON.stringify(d.dailyModeling)}`,
+  )
+  const dmOverviewRaw = JSON.stringify(d.dailyModeling)
+  assert.ok(
+    !dmOverviewRaw.includes('answerKey') && !dmOverviewRaw.includes('antiGuessTrap'),
+    '/api/overview must NEVER leak dailyModeling answerKey or antiGuessTrap to the frontend!',
+  )
   assert.ok(Array.isArray(d.courseNotes) && d.courseNotes.length >= 24, `Expected >=24 courseNotes (playbook + 23 lectures incl. ABC486 & PJ13), got ${d.courseNotes?.length}`)
   assert.ok(d.courseNotes.some((n) => n.file === 'courses/notes/2026-11-26-abc485-modeling.md'), 'Missing 2026-11-26-abc485-modeling.md')
   assert.ok(d.courseNotes.some((n) => n.file === 'courses/notes/2026-12-03-abc486-modeling.md'), 'Missing newly ingested 2026-12-03-abc486-modeling.md')
@@ -341,6 +354,8 @@ await test('GET /api/doc reads allowed docs (POSIX + Windows backslash) & blocks
     'profile//reports/2026-11-22-full-diagnosis.md',
     'profile/./reports/2026-11-22-full-diagnosis.md',
     'profile/Reports/2026-11-22-full-diagnosis.md',
+    'profile/daily_modeling.json',
+    'profile/./Daily_Modeling.json',
     'scripts/fetch_atcoder.py',
     '../../etc/passwd',
     'profile/../GEMINI.md',
@@ -1150,6 +1165,43 @@ await test('Chat history APIs (list, get, delete, path traversal rejection) & PO
     assert.equal(qzAfterHb.gesp8Answers['conc-a'], 2)
     assert.equal(qzAfterHb.retestRecords?.['oilibaitian-793']?.status, 'passed')
 
+    // Verify dailyModelingUpdate CRUD & validation while preserving existing quizProgress fields
+    for (const badDm of [
+      { dailyModelingUpdate: 'str' },
+      { dailyModelingUpdate: { id: '../bad', status: 'passed' } },
+      { dailyModelingUpdate: { id: '__proto__', status: 'passed' } },
+      { dailyModelingUpdate: { id: 'dm-01', status: '' } },
+      { dailyModelingUpdate: { id: 'dm-01', status: 'cheat' } },
+    ]) {
+      const { res: rDmBad, out: oDmBad } = makeRes()
+      await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(makeReq('POST', '/dsh-oi-coach/api/quiz-progress', badDm), rDmBad)
+      assert.equal(oDmBad.status, 400, `Expected 400 for bad dailyModelingUpdate: ${JSON.stringify(badDm)}`)
+    }
+    const { res: rDmPause, out: oDmPause, json: jDmPause } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { dailyModelingUpdate: { id: 'dm-01', status: 'paused' } }),
+      rDmPause,
+    )
+    assert.equal(oDmPause.status, 200)
+    assert.equal(jDmPause().dailyModeling?.['dm-01']?.status, 'paused')
+    const { res: rDmPass, out: oDmPass, json: jDmPass } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { dailyModelingUpdate: { id: 'dm-01', status: 'passed' } }),
+      rDmPass,
+    )
+    assert.equal(oDmPass.status, 200)
+    assert.equal(jDmPass().dailyModeling?.['dm-01']?.status, 'passed')
+    const { res: rDmReset, out: oDmReset, json: jDmReset } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { dailyModelingUpdate: { id: 'dm-01', status: 'reset' } }),
+      rDmReset,
+    )
+    assert.equal(oDmReset.status, 200)
+    assert.equal(jDmReset().dailyModeling?.['dm-01'], undefined)
+    const qzAfterDm = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'quiz_progress.json'), 'utf8'))
+    assert.equal(qzAfterDm.gesp8Answers['conc-a'], 2)
+    assert.equal(qzAfterDm.retestRecords?.['oilibaitian-793']?.status, 'passed')
+
     // Verify /api/feedback GET/POST validation, concurrency & persistence (student_feedback.json), plus zero Windows cmd.exe flash spawns in index.js
     const { res: rFbDel, out: oFbDel } = makeRes()
     await tmpRoutes.get('/dsh-oi-coach/api/feedback')(makeReq('DELETE', '/dsh-oi-coach/api/feedback'), rFbDel)
@@ -1648,7 +1700,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
           data: {
             ...liveOverviewData,
             latestHomework: syntheticMockHomework,
-            quizProgress: { ...(liveOverviewData.quizProgress || {}), gesp8Answers: { 'oop-2': 1 }, objCleared: {}, retestRecords: {} },
+            quizProgress: { ...(liveOverviewData.quizProgress || {}), gesp8Answers: { 'oop-2': 1 }, objCleared: {}, retestRecords: {}, dailyModeling: {} },
           },
         }),
       }
@@ -1841,7 +1893,9 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     if (String(url).includes('/api/agy-chat') && opts?.body) {
       try {
         const p = JSON.parse(opts.body)
-        if (String(p.message || '').includes('原题最终答案') && String(p.message || '').includes('第 15 题')) {
+        if (p.subMode === 'daily-modeling' && String(p.message || '').includes('防蒙过关测试')) {
+          mockReply = '第 1 关和防蒙题 99997 都完全正确！\n[[MODEL_PASS:dm-01]]'
+        } else if (String(p.message || '').includes('原题最终答案') && String(p.message || '').includes('第 15 题')) {
           mockReply = '完全正确！记住先父类构造、再子类构造。\n[[OBJ_CLEARED:15]]'
         } else if (String(p.message || '').includes('变式过关测试')) {
           mockReply = '变式已过关！上方原题答题入口已解锁，请选择原题正确选项。\n[[OBJ_VARIANT_PASS:15]]'
@@ -2032,6 +2086,60 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.ok(backHomeFromObj, 'Missing ↩ 返回今日清单 button from Step 1 objective review')
   backHomeFromObj.props.onClick()
   tree = slots.main()
+
+  // 2b2. Verify ⏱️ 每日 5 分钟无代码建模打卡 card, 12-card ladder modal (no manual pass bypass), pause, anti-guess pass & returnNav
+  const dmHomeText = flattenText(tree)
+  assert.ok(dmHomeText.includes('每日 5 分钟无代码建模打卡') && dmHomeText.includes('Day 1'), 'Coach Home missing daily 5-min modeling card or Day 1 recommendation')
+  const openDmLadderBtn = findButtons(tree).find((b) => flattenText(b).includes('全部 12 关阶梯'))
+  assert.ok(openDmLadderBtn, 'Missing 📋 全部 12 关阶梯 button on Coach Home')
+  openDmLadderBtn.props.onClick()
+  tree = slots.main()
+  const dmModalText = flattenText(tree)
+  assert.ok(
+    dmModalText.includes('每日 5 分钟无代码建模阶梯') &&
+      dmModalText.includes('Day 1') &&
+      dmModalText.includes('Day 12') &&
+      dmModalText.includes('① 找不变量与算总账') &&
+      dmModalText.includes('④ 拆贡献与相邻递推'),
+    'DailyModelingModal did not render all 4 stages & 12 cards',
+  )
+  const dmCheatBtn = findButtons(tree).find((b) => /手动过关|标记过关|直接打卡|直接过关/.test(flattenText(b)))
+  assert.equal(dmCheatBtn, undefined, 'DailyModelingModal must NEVER provide a manual pass bypass button!')
+  findButtons(tree).filter((b) => flattenText(b).trim() === '关闭').at(-1).props.onClick()
+  tree = slots.main()
+  const startDmBtn = findButtons(tree).find((b) => flattenText(b).includes('5 分钟闯关（不写代码）'))
+  assert.ok(startDmBtn, 'Missing ✏️ 5 分钟闯关（不写代码） button on Coach Home')
+  startDmBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
+  const dmLaunchPayload = mockAgyPayloads.at(-1)
+  assert.equal(dmLaunchPayload?.subMode, 'daily-modeling', 'Daily modeling launch must use subMode=daily-modeling')
+  assert.equal(dmLaunchPayload?.dailyModelingId, 'dm-01', 'Daily modeling launch must pass dailyModelingId=dm-01')
+  assert.equal(dmLaunchPayload?.skipProblemContext, true, 'Daily modeling launch must skip problem context')
+  tree = slots.main()
+  const dmActiveText = flattenText(tree)
+  assert.ok(dmActiveText.includes('5分钟建模打卡') && dmActiveText.includes('满 5 分钟先留白'), 'Active daily modeling chat missing badge or 5-min pause button')
+  findButtons(tree).find((b) => flattenText(b).includes('满 5 分钟先留白')).props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('已记录先留白'), 'Clicking ⏸️ 满 5 分钟先留白 did not set paused notice')
+  findByType(tree, 'textarea').forEach((ta) => ta.props.onChange({ target: { value: '防蒙过关测试：99997 不能，因为 199998 不被 4 整除' } }))
+  tree = slots.main()
+  await findButtons(tree).find((b) => flattenText(b).trim() === '发送').props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
+  tree = slots.main()
+  const afterDmPassText = flattenText(tree)
+  assert.ok(
+    !afterDmPassText.includes('[[MODEL_PASS:dm-01]]') && afterDmPassText.includes('今日星星已点亮'),
+    'Passing daily modeling must strip [[MODEL_PASS:dm-01]] from UI and light today star notice!',
+  )
+  const backHomeFromDm = findButtons(tree).find((b) => flattenText(b).includes('返回今日首页'))
+  assert.ok(backHomeFromDm, 'Missing ↩ 返回今日首页 button in active daily modeling chat')
+  backHomeFromDm.props.onClick()
+  tree = slots.main()
+  const dmHomeAfterPassText = flattenText(tree)
+  assert.ok(
+    dmHomeAfterPassText.includes('今日已打卡') && dmHomeAfterPassText.includes('连胜 1 天'),
+    `Returning to Coach Home after pass must show 今日已打卡 and 连胜 1 天! Got: ${dmHomeAfterPassText.slice(0, 400)}`,
+  )
 
   // 2c. Verify Step 2 homework remains directly clickable even while Step 1 is pending
   const hwBtn = findButtons(tree).find((b) => flattenText(b).includes('公倍数问题'))
@@ -2421,6 +2529,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     stripTagsFn('讲得对！\n[[OBJ_VARIANT_PASS:15]]\n\n\n继续加油 [[OBJ_CLEARED:15]]'),
     '讲得对！\n\n继续加油',
   )
+  assert.equal(stripTagsFn('赞！\n[[MODEL_PASS:dm-01]]'), '赞！')
   const backToObjListBtn = findButtons(tree).find((b) => flattenText(b).includes('返回八级客观真题卷'))
   assert.ok(backToObjListBtn, 'Missing ↩ 返回八级客观真题卷 button')
   backToObjListBtn.props.onClick()
@@ -3397,9 +3506,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.1.0, stale wording cleanup & v1.1.0 coding habits / 13 static traps assertions
+      // 5. Version 1.2.0, stale wording cleanup & v1.2.0 daily modeling / coding habits assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.1.0', 'package.json version must be 1.1.0')
+      assert.equal(pkgJson.version, '1.2.0', 'package.json version must be 1.2.0')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3407,11 +3516,15 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.1.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.1.0 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.2.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.2.0 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.1.0'",
+        "APP_VERSION = '1.2.0'",
+        'dailyModeling',
+        'dailyModelingUpdate',
+        'MODEL_PASS',
+        '每日 5 分钟无代码建模打卡',
         'codingHabits',
         'habitCheck',
         '防坑小习惯',
@@ -3728,6 +3841,31 @@ if (!SKIP_LIVE_AGY) {
     )
     assert.ok(!/\\le|\\times|\\approx|\$[^$]+\$/.test(body.reply), `RAW LATEX IN REPLY: ${body.reply}`)
     return `no-reframe clean (${body.durationSeconds?.toFixed?.(1) ?? '?'}s, len=${body.reply.length})`
+  })
+
+  await test('LIVE agy-chat: daily-modeling (dm-01) rejects bare guess "不能" without emitting [[MODEL_PASS:dm-01]] or leaking answerKey', async () => {
+    const { res, out, json } = makeRes()
+    await routes.get('/dsh-oi-coach/api/agy-chat')(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        message: '不能',
+        model: 'auto',
+        mode: 'coach',
+        subMode: 'daily-modeling',
+        dailyModelingId: 'dm-01',
+        skipProblemContext: true,
+        ephemeral: true,
+      }),
+      res,
+    )
+    assert.equal(out.status, 200, `Expected 200, got ${out.status}`)
+    const body = json()
+    assert.equal(body.ok, true)
+    assert.ok(body.reply && body.reply.length > 15, 'Reply too short')
+    assert.ok(!body.reply.includes('[[MODEL_PASS'), `PREMATURE MODEL_PASS ON BARE GUESS: ${body.reply}`)
+    assert.ok(!/#include|int\s+main\s*\(/.test(body.reply), `LEAKED CODE: ${body.reply}`)
+    assert.ok(!/\\le|\\times|\\approx|\$[^$]+\$/.test(body.reply), `RAW LATEX IN REPLY: ${body.reply}`)
+    assert.ok(!/a\s*=\s*50000|50001|99997/.test(body.reply), `LEAKED ANSWER_KEY OR JUMPED TO STAGE-2 TRAP: ${body.reply}`)
+    return `daily-modeling gate held (${body.durationSeconds?.toFixed?.(1) ?? '?'}s, len=${body.reply.length})`
   })
 }
 
