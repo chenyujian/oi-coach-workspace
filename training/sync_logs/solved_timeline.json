@@ -5838,6 +5838,106 @@
     "failsBeforeAc": []
   },
   {
+    "timestamp": "2026-05-03T21:18:42.333000+08:00",
+    "date": "2026-05-03",
+    "time": "21:18",
+    "month": "2026-05",
+    "platform": "好吧(Cpp2023)",
+    "pid": "795",
+    "title": "集市",
+    "source": "2026.5.3",
+    "tags": [],
+    "attempts": 1,
+    "failsBeforeAc": []
+  },
+  {
+    "timestamp": "2026-05-03T20:03:57.553000+08:00",
+    "date": "2026-05-03",
+    "time": "20:03",
+    "month": "2026-05",
+    "platform": "好吧(Cpp2023)",
+    "pid": "791",
+    "title": "最短路计数",
+    "source": "2026.5.3",
+    "tags": [],
+    "attempts": 1,
+    "failsBeforeAc": []
+  },
+  {
+    "timestamp": "2026-05-03T19:26:37.628000+08:00",
+    "date": "2026-05-03",
+    "time": "19:26",
+    "month": "2026-05",
+    "platform": "好吧(Cpp2023)",
+    "pid": "792",
+    "title": "比里迪安森林",
+    "source": "2026.5.3",
+    "tags": [],
+    "attempts": 1,
+    "failsBeforeAc": []
+  },
+  {
+    "timestamp": "2026-05-03T19:00:18.044000+08:00",
+    "date": "2026-05-03",
+    "time": "19:00",
+    "month": "2026-05",
+    "platform": "好吧(Cpp2023)",
+    "pid": "793",
+    "title": "森林再燃",
+    "source": "2026.5.3",
+    "tags": [],
+    "attempts": 4,
+    "failsBeforeAc": [
+      "RE",
+      "WA",
+      "WA"
+    ]
+  },
+  {
+    "timestamp": "2026-05-03T18:49:10.835000+08:00",
+    "date": "2026-05-03",
+    "time": "18:49",
+    "month": "2026-05",
+    "platform": "好吧(Cpp2023)",
+    "pid": "794",
+    "title": "两个按钮",
+    "source": "2026.5.3",
+    "tags": [],
+    "attempts": 5,
+    "failsBeforeAc": [
+      "MLE",
+      "RE",
+      "MLE",
+      "WA"
+    ]
+  },
+  {
+    "timestamp": "2026-05-03T18:18:54.273000+08:00",
+    "date": "2026-05-03",
+    "time": "18:18",
+    "month": "2026-05",
+    "platform": "好吧(Cpp2023)",
+    "pid": "788",
+    "title": "网格重涂",
+    "source": "2026.5.3",
+    "tags": [],
+    "attempts": 1,
+    "failsBeforeAc": []
+  },
+  {
+    "timestamp": "2026-05-03T18:13:39.748000+08:00",
+    "date": "2026-05-03",
+    "time": "18:13",
+    "month": "2026-05",
+    "platform": "好吧(Cpp2023)",
+    "pid": "786",
+    "title": "走迷宫",
+    "source": "2026.5.3",
+    "tags": [],
+    "attempts": 1,
+    "failsBeforeAc": []
+  },
+  {
     "timestamp": "2026-05-03T17:42:44+08:00",
     "date": "2026-05-03",
     "time": "17:42",
