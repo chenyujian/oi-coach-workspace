@@ -15015,5 +15015,35 @@
     "judgeAt": "2026-12-08T13:42:29.353Z",
     "rejudged": false,
     "files": {}
+  },
+  {
+    "_id": "6b180ade3a38b39569306722",
+    "status": 2,
+    "uid": 79,
+    "lang": "_",
+    "pid": 1709,
+    "domainId": "system",
+    "score": 24,
+    "time": 0,
+    "memory": 0,
+    "judger": 1,
+    "judgeAt": "2026-12-08T13:49:18.712Z",
+    "rejudged": false,
+    "files": {}
+  },
+  {
+    "_id": "6b180b1c3a38b3956930672b",
+    "status": 2,
+    "uid": 79,
+    "lang": "_",
+    "pid": 1709,
+    "domainId": "system",
+    "score": 28,
+    "time": 0,
+    "memory": 0,
+    "judger": 1,
+    "judgeAt": "2026-12-08T13:50:20.343Z",
+    "rejudged": false,
+    "files": {}
   }
 ]
