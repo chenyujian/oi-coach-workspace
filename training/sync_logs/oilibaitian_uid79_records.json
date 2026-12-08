@@ -15000,5 +15000,20 @@
     "rejudged": false,
     "contest": "6b0fec3a3a38b395692f6bbb",
     "files": {}
+  },
+  {
+    "_id": "6b1809453a38b395693066da",
+    "status": 2,
+    "uid": 79,
+    "lang": "_",
+    "pid": 1726,
+    "domainId": "system",
+    "score": 28,
+    "time": 0,
+    "memory": 0,
+    "judger": 1,
+    "judgeAt": "2026-12-08T13:42:29.353Z",
+    "rejudged": false,
+    "files": {}
   }
 ]
