@@ -33,7 +33,12 @@
    - 改动涉及 `plugins/dsh-oi-coach/`、`scripts/`、`courses/math_lab/` 或规则文件时，**推送前必须执行 `node scripts/test_oi_coach.mjs --skip-live-agy` 全量通过**（并按需为新功能补充对应断言），未通过严禁 `git push`。
 2. **核心大改（教学方法论/护栏、跨平台安全边界、页面架构重构或新增模块）**：
    - **先对齐方案再动手**（由家长把关产品与教学方向）；
+   - **教学交互新模块先模拟试跑再开发**：涉及全新训练形态（如新打卡机制、防蒙门禁）时，动手改代码前先按孩子真实卡点与偷懒习惯做 1 轮极小场景模拟，验证门禁闭环后再落工程；
    - 开发完成后，**必须运行完整端到端测试 `node scripts/test_oi_coach.mjs`**（含真实 `agy-chat` 防剧透与防越狱校验）；
    - **拉起 1 个物理只读的 `reviewer` 子代理**（`EnableWriteTools: false`）冷读 `git diff` 核查护栏漏洞、跨平台路径与回归风险，修复所有阻塞项后再推送。
 3. **演进预留**：
    - 仅当未来扩展为多学科/多模块 Harness 时，再升级为正式的多 Agent 团队协作（`/teamwork`）或 `run_workflow` 固定流水线。
+4. **插件与护栏高频不变量（开发与冷审必查，细节流程见 `.agents/skills/dsh-oi-coach-release/SKILL.md`）**：
+   - **多入口零泄密**：含参考答案/评分规则的数据文件（如客观题答案、每日建模 `answerKey` / `antiGuessTrap`）必须同时从 `/api/overview` 与 `/api/doc`（含大小写与 `/./` 变体）彻底屏蔽，前端绝不设“跳过验真直接打卡”按钮；
+   - **Windows 零黑窗硬约束**：所有子进程强制 `windowsHide: true`、`stdio[0] = 'ignore'`（或流式管道），禁止使用 `where.exe`、`GIT_ASKPASS: 'echo'` 或明文 `cmd.exe`；解包 `.cmd/.bat` 垫片时必须跳过 `IF/SET/REM` 控制行并正确区分 `%~dp0` 与 `%dp0%`；
+   - **干净测试与干净提交**：测试里触发 React 挂载副作用（含 `45_000ms` 轮询定时器）必须在 `finally` 中回收清理函数以防进程挂起；`git commit` 前必须还原 `node scripts/test_oi_coach.mjs` 运行 `/api/sync` 时改动的 `profile/activity_timeline.md` 与 `profile/solved_timeline.md`。
