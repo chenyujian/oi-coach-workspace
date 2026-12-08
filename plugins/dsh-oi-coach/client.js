@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.2.1'
+    const APP_VERSION = '1.2.2'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 

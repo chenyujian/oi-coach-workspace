@@ -3506,9 +3506,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.2.1, stale wording cleanup & v1.2.1 fixes assertions
+      // 5. Version 1.2.2, stale wording cleanup & v1.2.2 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.2.1', 'package.json version must be 1.2.1')
+      assert.equal(pkgJson.version, '1.2.2', 'package.json version must be 1.2.2')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3516,11 +3516,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.2.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.2.1 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.2.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.2.2 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.2.1'",
+        "APP_VERSION = '1.2.2'",
         'generateClientChatId',
         'hasLiveLocalStream',
         'dailyModeling',
@@ -3830,6 +3830,40 @@ if (process.platform !== 'win32') {
       assert.ok(logs2[1].includes('实时拉取孩子在 信奥李拜天 #2833 的最新提交记录') && logs2[1].includes('return a*f(a,mod-2)%mod'), 'Turn 2 must inject liveSubmissionCtx')
       assert.ok(!logs2[2].includes('return a*f(a,mod-2)%mod'), 'closed-book-retest must NEVER inject live code!')
       assert.ok(!logs2[3].includes('return a*f(a,mod-2)%mod'), 'stress-gen must NEVER inject live code!')
+
+      // 4. Windows client (simulateWindows: true) must allow request-oj-sync (200 + oj_sync_request.json) while still blocking oilibaitian (403)
+      const winRoutes = new Map()
+      let disposeWin = null
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => winRoutes.set(p, handler) } })
+            }
+          },
+          on(ev, cb) { if (ev === 'dispose') disposeWin = cb },
+          logger: { warn: () => {} },
+        },
+        { workspace: tmpDir, simulateWindows: true, enablePrewarm: false },
+      )
+      try {
+        const winSyncH = winRoutes.get('/dsh-oi-coach/api/sync')
+        assert.ok(winSyncH, 'Expected /api/sync route on simulated Windows')
+        const { res: rWinOi, out: oWinOi } = makeRes()
+        await winSyncH(makeReq('POST', '/dsh-oi-coach/api/sync', { action: 'oilibaitian' }), rWinOi)
+        assert.equal(oWinOi.status, 403, 'Direct oilibaitian scrape must still return 403 on Windows')
+
+        const { res: rWinReq, out: oWinReq, json: jWinReq } = makeRes()
+        await winSyncH(makeReq('POST', '/dsh-oi-coach/api/sync', { action: 'request-oj-sync', pid: '1726' }), rWinReq)
+        assert.equal(oWinReq.status, 200, `Windows request-oj-sync must succeed (200), got ${oWinReq.status}`)
+        assert.equal(jWinReq().ok, true)
+        assert.equal(jWinReq().immediate, false)
+        const reqJson = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'oj_sync_request.json'), 'utf8'))
+        assert.equal(reqJson.pid, '1726')
+        assert.equal(reqJson.platform, 'oilibaitian')
+      } finally {
+        if (disposeWin) disposeWin()
+      }
 
       if (disposeTmp) disposeTmp()
       return 'win32 cmd-shim + no-askpass git + remount persistence + live Hydro submission fetch verified'

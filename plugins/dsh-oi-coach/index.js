@@ -3341,7 +3341,7 @@ export function apply(ctx, config) {
       const execEnv = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }
       let py = null
 
-      if (action !== 'git-sync' && process.platform !== 'darwin') {
+      if (action !== 'git-sync' && action !== 'request-oj-sync' && isChildPlatform) {
         return sendJson(res, { ok: false, error: 'OJ 数据抓取与时间线重建仅在家长端 Mac mini 执行' }, 403)
       }
 
