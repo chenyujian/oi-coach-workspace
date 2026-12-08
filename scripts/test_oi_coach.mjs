@@ -3506,9 +3506,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.2.0, stale wording cleanup & v1.2.0 daily modeling / coding habits assertions
+      // 5. Version 1.2.1, stale wording cleanup & v1.2.1 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.2.0', 'package.json version must be 1.2.0')
+      assert.equal(pkgJson.version, '1.2.1', 'package.json version must be 1.2.1')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3516,11 +3516,13 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.2.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.2.0 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.2.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.2.1 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.2.0'",
+        "APP_VERSION = '1.2.1'",
+        'generateClientChatId',
+        'hasLiveLocalStream',
         'dailyModeling',
         'dailyModelingUpdate',
         'MODEL_PASS',
@@ -3556,6 +3558,284 @@ if (process.platform !== 'win32') {
       else process.env.AGY_BIN = prevAgyBin
       if (prevFakeDelay === undefined) delete process.env.FAKE_AGY_DELAY_MS
       else process.env.FAKE_AGY_DELAY_MS = prevFakeDelay
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  await test('v1.2.1 fixes: Windows npm shim unwrap & no-askpass git, new-problem remount persistence, and live Hydro submission/code fetch', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-v121-'))
+    const prevAgyBin = process.env.AGY_BIN
+    let disposeTmp = null
+    try {
+      // 1. Windows npm .cmd shim unwrap (must skip IF EXIST node.exe line and resolve CLI .js directly)
+      const shimDir = path.join(tmpDir, 'npmbin')
+      const cliTarget = path.join(shimDir, 'node_modules', '@agy', 'cli', 'cli.js')
+      await fs.mkdir(path.dirname(cliTarget), { recursive: true })
+      await fs.writeFile(cliTarget, 'console.log("ok")\n', 'utf8')
+      const cmdPath = path.join(shimDir, 'agy.cmd')
+      await fs.writeFile(
+        cmdPath,
+        [
+          '@ECHO off',
+          'GOTO start',
+          ':find_dp0',
+          'SET dp0=%~dp0',
+          'EXIT /b',
+          ':start',
+          'IF EXIST "%dp0%\\node.exe" (',
+          '  SET "_prog=%dp0%\\node.exe"',
+          ') ELSE (',
+          '  SET "_prog=node"',
+          ')',
+          'endLocal & "%_prog%"  "%dp0%\\node_modules\\@agy\\cli\\cli.js" %*',
+        ].join('\r\n'),
+        'utf8',
+      )
+      const unwrapped = await pluginMod.unwrapWindowsCmdShim(cmdPath, { forceWin32: true })
+      assert.ok(unwrapped, 'unwrapWindowsCmdShim must unwrap standard npm %_prog% .cmd shim')
+      assert.ok(/node(?:\.exe)?$/i.test(unwrapped.cmd), `Expected node cmd, got ${unwrapped.cmd}`)
+      assert.equal(path.resolve(unwrapped.prefixArgs[0]), path.resolve(cliTarget))
+
+      const idxSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'index.js'), 'utf8')
+      assert.ok(!idxSrc.includes("GIT_ASKPASS: 'echo'"), 'execGit must NOT set GIT_ASKPASS=echo!')
+      assert.ok(
+        idxSrc.includes("SSH_ASKPASS_REQUIRE: 'never'") &&
+          idxSrc.includes("GCM_GUI_PROMPT: 'false'") &&
+          idxSrc.includes('core.askPass='),
+        'execGit must disable GUI/SSH askpass prompts on Windows',
+      )
+
+      // 2. Frontend: new-problem pre-allocates chatId immediately, preserves live stream on panel unmount/remount
+      const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+      let remountPluginDef = null
+      const sessMap = new Map([['oi_active_chat_id_v1', '2026-12-06-oldchat']])
+      const capturedEffects = []
+      const effectCleanups = []
+      const chatApiCalls = []
+      let resolveSlowAgy = null
+      const savedGlobals = {
+        window: globalThis.window,
+        document: globalThis.document,
+        fetch: globalThis.fetch,
+        sessionStorage: globalThis.sessionStorage,
+      }
+      try {
+        globalThis.sessionStorage = {
+          getItem: (k) => (sessMap.has(k) ? sessMap.get(k) : null),
+          setItem: (k, v) => sessMap.set(k, String(v)),
+          removeItem: (k) => sessMap.delete(k),
+        }
+        globalThis.window = { __ModuleLoader__: { load: (def) => { remountPluginDef = def } } }
+        globalThis.document = { getElementById: () => null, createElement: () => ({ textContent: '' }), head: { appendChild: () => {} } }
+        globalThis.fetch = async (url, opts) => {
+          const u = String(url)
+          if (u.includes('/overview')) return { ok: true, status: 200, json: async () => ({ ok: true, data: liveOverviewData }) }
+          if (u.includes('/sync-status')) return { ok: true, status: 200, json: async () => ({ ok: true, sync: { autoEnabled: true } }) }
+          if (u.includes('/api/chats')) return { ok: true, status: 200, json: async () => ({ ok: true, chats: [{ id: '2026-12-06-oldchat', title: '旧题', mode: 'coach', turns: 2, updatedAt: '2026-12-06T10:00:00Z' }] }) }
+          if (u.includes('/api/chat?id=')) {
+            chatApiCalls.push(u)
+            return { ok: true, status: 200, json: async () => ({ ok: true, chat: { id: '2026-12-06-oldchat', title: '旧题', mode: 'coach', messages: [{ role: 'user', text: '旧消息' }] } }) }
+          }
+          if (u.includes('/study-folders')) return { ok: true, status: 200, json: async () => ({ ok: false }) }
+          if (u.includes('/problem-preview')) return { ok: true, status: 200, json: async () => ({ ok: true, found: false }) }
+          if (u.includes('/api/agy-chat')) {
+            const p = JSON.parse(opts.body)
+            return new Promise((resolve) => {
+              resolveSlowAgy = () =>
+                resolve({
+                  ok: true,
+                  status: 200,
+                  json: async () => ({ ok: true, chatId: p.chatId, title: p.title, previewQuery: '2833', conversationId: 'conv-new-1', model: 'gemini-4-hydrogen-medium', reply: '新题首轮回复完成' }),
+                })
+            })
+          }
+          return { ok: true, status: 200, json: async () => ({ ok: true }) }
+        }
+        new Function(clientCode)()
+        const mockReact2 = {
+          createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+          useSyncExternalStore: (_sub, getSnap) => getSnap(),
+          useEffect: (fn) => { capturedEffects.push(fn) },
+          useRef: (init) => ({ current: init }),
+          useState: (init) => [init, () => {}],
+        }
+        const plg2 = remountPluginDef.factory((id) => (id === 'react' ? mockReact2 : {}))
+        const slots2 = {}
+        plg2.apply({ slots: { inject: (_n, fn) => fn(), register: (m, c) => { slots2[m.name] = c } }, inject: () => {} })
+
+        // Mount initially (loads overview & resumes old chat once) -> clear chatApiCalls, then go "+ 新题" and start a new problem
+        let tr2 = slots2.main()
+        assert.ok(capturedEffects.length > 0)
+        const c1 = capturedEffects.pop()()
+        if (typeof c1 === 'function') effectCleanups.push(c1)
+        await new Promise((r) => setTimeout(r, 20))
+        chatApiCalls.length = 0
+        tr2 = slots2.main()
+        findButtons(tr2).find((b) => flattenText(b).includes('新题')).props.onClick()
+        tr2 = slots2.main()
+        const box = findByType(tr2, 'textarea')[0]
+        box.props.onChange({ target: { value: 'https://www.oilibaitian.cn/p/2833' } })
+        tr2 = slots2.main()
+        const sendPromise = findButtons(tr2).find((b) => flattenText(b).includes('开始辅导')).props.onClick()
+        await new Promise((r) => setTimeout(r, 5))
+
+        const preAllocId = sessMap.get('oi_active_chat_id_v1')
+        assert.ok(preAllocId && preAllocId !== '2026-12-06-oldchat', `Expected immediate pre-allocated chatId in sessionStorage, got ${preAllocId}`)
+        tr2 = slots2.main()
+        assert.ok(flattenText(tr2).includes('https://www.oilibaitian.cn/p/2833') && !flattenText(tr2).includes('旧消息'), 'New problem must stay visible before first server frame')
+
+        // Simulate switching away to another DSH sidebar panel & switching back (OiCoachPage remounts while slow agy request is still in-flight!)
+        tr2 = slots2.main()
+        const remountFn = capturedEffects.pop()
+        assert.ok(typeof remountFn === 'function')
+        const c2 = remountFn()
+        if (typeof c2 === 'function') effectCleanups.push(c2)
+        await new Promise((r) => setTimeout(r, 15))
+        assert.equal(chatApiCalls.length, 0, 'Remounting OiCoachPage during live local stream must NOT fetch/switch back to old chat or abort stream!')
+        assert.ok(typeof resolveSlowAgy === 'function', 'In-flight agy-chat promise should be active')
+        resolveSlowAgy()
+        await sendPromise
+        await new Promise((r) => setTimeout(r, 15))
+        tr2 = slots2.main()
+        assert.ok(flattenText(tr2).includes('新题首轮回复完成'), 'Slow new-problem reply must render in active chat after panel switch!')
+      } finally {
+        for (const cleanupFn of effectCleanups) {
+          try { cleanupFn() } catch { /* ignore */ }
+        }
+        globalThis.window = savedGlobals.window
+        globalThis.document = savedGlobals.document
+        globalThis.fetch = savedGlobals.fetch
+        globalThis.sessionStorage = savedGlobals.sessionStorage
+      }
+
+      // 3. Backend: live Hydro submission/code fetch on Turn 1 & Turn 2+, strictly excluded on closed-book-retest & stress-gen
+      const promptLogPath = path.join(tmpDir, 'prompts_v121.jsonl')
+      const fakeBin = path.join(tmpDir, 'fake_agy_v121.mjs')
+      await fs.mkdir(path.join(tmpDir, 'training', 'problem_cache'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+      await fs.writeFile(
+        path.join(tmpDir, '.env.local'),
+        'OILIBAITIAN_USERNAME=chenyanxu\nOILIBAITIAN_PASSWORD=testpw\n',
+        { encoding: 'utf8', mode: 0o600 },
+      )
+      await fs.writeFile(
+        path.join(tmpDir, 'training', 'problem_cache', 'oilibaitian_2833.json'),
+        JSON.stringify({
+          pid: '2833',
+          platform: '信奥李拜天',
+          title: '2833 [ABC145D] Knight',
+          statement: 'Knight moves (+1,+2) or (+2,+1) to (X,Y).',
+          attempts: 1,
+          trajectory: 'stale-cache',
+        }),
+        'utf8',
+      )
+      await fs.writeFile(
+        fakeBin,
+        [
+          `#!${process.execPath}`,
+          `import fs from 'node:fs'`,
+          `import readline from 'node:readline'`,
+          `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-v121', init: { model: 'gemini-4-hydrogen-medium' } }) + '\\n')`,
+          `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+          `rl.on('line', (line) => {`,
+          `  if (!line.trim()) return`,
+          `  fs.appendFileSync(${JSON.stringify(promptLogPath)}, line + '\\n', 'utf8')`,
+          `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-v121', duration_seconds: 0.05, num_turns: 1, response: '收到！' } }) + '\\n')`,
+          `})`,
+        ].join('\n') + '\n',
+        { encoding: 'utf8', mode: 0o755 },
+      )
+      process.env.AGY_BIN = fakeBin
+      let detailFetchCount = 0
+      const tmpRoutes2 = new Map()
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => tmpRoutes2.set(p, handler) } })
+            }
+          },
+          on(ev, cb) { if (ev === 'dispose') disposeTmp = cb },
+          logger: { warn: () => {} },
+        },
+        {
+          workspace: tmpDir,
+          enablePrewarm: false,
+          _httpFetch: async (url) => {
+            const u = String(url)
+            if (u.endsWith('/login')) {
+              return { status: 200, body: '{}', setCookies: ['sid=mockcookie; Path=/'], redirectedToLogin: false }
+            }
+            if (u.includes('/record?')) {
+              return {
+                status: 200,
+                body: JSON.stringify({
+                  rdocs: [
+                    { _id: 'rec999', status: 2, score: 40, judgeAt: '2026-12-07T13:44:08.474Z' },
+                    { _id: 'rec888', status: 6, score: 0, judgeAt: '2026-12-07T12:45:13.366Z' },
+                  ],
+                }),
+                setCookies: [],
+                redirectedToLogin: false,
+              }
+            }
+            if (u.includes('/record/rec999')) {
+              detailFetchCount++
+              return {
+                status: 200,
+                body: JSON.stringify({
+                  rdoc: {
+                    code: '#include <iostream>\nint kr(int a){ return a*f(a,mod-2)%mod; }',
+                    compilerTexts: ['line 2: warning: mod'],
+                  },
+                }),
+                setCookies: [],
+                redirectedToLogin: false,
+              }
+            }
+            return { status: 404, body: '', setCookies: [], redirectedToLogin: false }
+          },
+        },
+      )
+
+      const chatH2 = tmpRoutes2.get('/dsh-oi-coach/api/agy-chat')
+      // Turn 1: PID 2833 gets live submission + code injected
+      const { res: rT1, out: oT1, json: jT1 } = makeRes()
+      await chatH2(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { message: '2833', mode: 'coach' }), rT1)
+      assert.equal(oT1.status, 200)
+      const chatId2833 = jT1().chatId
+      assert.ok(chatId2833, 'Turn 1 must return chatId')
+      // Turn 2: asking "看我刚交的怎么 WA 了" triggers forceRefresh live fetch + injects liveSubmissionCtx
+      const { res: rT2, out: oT2 } = makeRes()
+      await chatH2(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          chatId: chatId2833,
+          conversationId: 'conv-v121',
+          message: '我刚交了一发怎么还是 WA 了，快帮我看看我刚提交的代码！',
+          mode: 'coach',
+        }),
+        rT2,
+      )
+      assert.equal(oT2.status, 200)
+      assert.ok(detailFetchCount >= 2, `Turn 2 submission check must forceRefresh live Hydro record, got detailFetchCount=${detailFetchCount}`)
+
+      // Strict modes must NEVER receive live code
+      await chatH2(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { message: '2833', mode: 'coach', subMode: 'closed-book-retest', ephemeral: true }), makeRes().res)
+      await chatH2(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { message: '2833', mode: 'coach', subMode: 'stress-gen', ephemeral: true }), makeRes().res)
+
+      const logs2 = (await fs.readFile(promptLogPath, 'utf8')).trim().split('\n').map((l) => JSON.parse(l).message.content)
+      assert.ok(logs2[0].includes('WA(40)') && logs2[0].includes('return a*f(a,mod-2)%mod'), 'Turn 1 must inject live Hydro verdict & code')
+      assert.ok(logs2[0].includes('严禁直接点破行号或变量名'), 'Injected code must carry pure-typo zero-hint guardrail')
+      assert.ok(logs2[1].includes('实时拉取孩子在 信奥李拜天 #2833 的最新提交记录') && logs2[1].includes('return a*f(a,mod-2)%mod'), 'Turn 2 must inject liveSubmissionCtx')
+      assert.ok(!logs2[2].includes('return a*f(a,mod-2)%mod'), 'closed-book-retest must NEVER inject live code!')
+      assert.ok(!logs2[3].includes('return a*f(a,mod-2)%mod'), 'stress-gen must NEVER inject live code!')
+
+      if (disposeTmp) disposeTmp()
+      return 'win32 cmd-shim + no-askpass git + remount persistence + live Hydro submission fetch verified'
+    } finally {
+      if (prevAgyBin === undefined) delete process.env.AGY_BIN
+      else process.env.AGY_BIN = prevAgyBin
       await fs.rm(tmpDir, { recursive: true, force: true })
     }
   })

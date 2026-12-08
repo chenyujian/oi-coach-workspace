@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.2.0'
+    const APP_VERSION = '1.2.1'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -1023,6 +1023,15 @@ window.__ModuleLoader__.load({
     }
     let seenPullAt = undefined
 
+    function generateClientChatId() {
+      const localDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+      const hex =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().replace(/-/g, '').slice(0, 8)
+          : Math.random().toString(16).slice(2, 10).padEnd(8, '0')
+      return `${localDate}-${hex}`
+    }
+
     function saveActiveChatId(id) {
       try {
         if (typeof sessionStorage === 'undefined') return
@@ -1884,7 +1893,8 @@ window.__ModuleLoader__.load({
         if (!parentPin) return
       }
       const convId = isNew ? null : prev.conversationId
-      const chatId = isNew ? null : prev.chatId
+      const chatId = isNew ? generateClientChatId() : prev.chatId
+      if (isNew && chatId) saveActiveChatId(chatId)
       const previewQuery = isNew
         ? opts.previewQuery !== undefined
           ? String(opts.previewQuery || '')
@@ -1905,6 +1915,21 @@ window.__ModuleLoader__.load({
         ...(msgAttachments.length > 0 ? { attachments: msgAttachments } : {}),
       }
       const nextMsgs = [...baseMsgs, userMsgObj]
+      const nowIso = new Date().toISOString()
+      const nextChatHistory = isNew && chatId
+        ? [
+            {
+              id: chatId,
+              title,
+              mode,
+              subMode,
+              turns: 1,
+              updatedAt: nowIso,
+              lastPreview: displayText.slice(0, 80),
+            },
+            ...(Array.isArray(state.chatHistory) ? state.chatHistory.filter((c) => c && c.id !== chatId) : []),
+          ]
+        : state.chatHistory
 
       const controller = new AbortController()
       activeAgyAbort = controller
@@ -1922,7 +1947,7 @@ window.__ModuleLoader__.load({
         intakeText: '',
         intakePreviewMd: false,
         replyPreviewMd: false,
-        ...(isNew ? { intakeImages: [] } : { replyImages: [] }),
+        ...(isNew ? { chatHistory: nextChatHistory, intakeImages: [] } : { replyImages: [] }),
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
         ...(isNew
           ? {
@@ -9451,8 +9476,9 @@ window.__ModuleLoader__.load({
       const st = useStore()
       React.useEffect(() => {
         void loadOverview()
+        const hasLiveLocalStream = Boolean(activeAgyAbort && state.agyChat?.open && state.agyChat?.sending)
         const resumeId = state.agyChat?.open && state.agyChat?.chatId ? state.agyChat.chatId : loadActiveChatId()
-        if (resumeId && (!state.agyChat?.open || state.agyChat?.sending)) {
+        if (!hasLiveLocalStream && resumeId && (!state.agyChat?.open || (state.agyChat?.sending && !inFlightPollTimer))) {
           void openChatFromHistory(resumeId)
         }
         const timer = setInterval(() => {

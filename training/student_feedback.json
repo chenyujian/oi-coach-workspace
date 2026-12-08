@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-07T13:22:47.145Z",
+  "updatedAt": "2026-12-08T00:10:00.000Z",
   "items": [
     {
       "id": "fb-1796649767145-07dc5a",
@@ -9,7 +9,8 @@
       "pageTab": "coach",
       "activeTitle": "探索建模 · https://oilibaitia",
       "platform": "win32",
-      "status": "new"
+      "status": "adopted",
+      "reply": "v1.2.1 已把 Windows 后台 git/agy 的 `.cmd` 垫片和 AskPass 弹窗源再封严实一层（直连 `node.exe` / `mingw64\\bin\\git.exe` 且彻底禁用 askpass 弹框）。如果电脑重启后偶尔还会闪一次黑框，那就是 Windows 计划任务里之前配过的旧定时同步批处理，周末爸爸帮你在任务计划程序里直接清理掉！"
     },
     {
       "id": "fb-1796648574766-d3cec9",
@@ -19,7 +20,8 @@
       "pageTab": "coach",
       "activeTitle": "探索建模 · https://oilibaitia",
       "platform": "win32",
-      "status": "new"
+      "status": "adopted",
+      "reply": "抓到这个隐蔽 Bug 啦！之前新开一题在教练刚开始想、还没收到首帧返回的那 1 秒内切页，回到学习台会误把你切回上一条旧历史。v1.2.1 已改为点发送瞬间就预分配并锁定新对话 ID、先落盘排队、切页回来也绝不丢会话不跳走！"
     },
     {
       "id": "fb-1796647886438-777c17",
@@ -29,7 +31,8 @@
       "pageTab": "coach",
       "activeTitle": "WA 排错 · https://oilibaitia",
       "platform": "win32",
-      "status": "new"
+      "status": "adopted",
+      "reply": "v1.2.1 已接通实时拉取信奥李拜天 / 好吧最近一次评测结果和源码（包括追问“看我刚交的/怎么 WA 了”时也会现抓一遍），不用再等 Mac 后台 15 分钟同步啦！记得去右上角「☁️ 自动同步 → 🔑 绑定 OJ 抓题账号」确认账号密码已绑好；注意为了不帮倒忙，纯手误教练依然会让你自己跑小数据找虫哦。"
     },
     {
       "id": "fb-1796562401230-ebaa74",
