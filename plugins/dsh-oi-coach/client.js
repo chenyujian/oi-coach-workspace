@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.2.3'
+    const APP_VERSION = '1.3.0'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -986,6 +986,11 @@ window.__ModuleLoader__.load({
       gesp8SubTab: 'board',
       gesp8PackId: 'oop',
       gesp8TplId: 'dijkstra',
+      comboStageId: 's1',
+      comboShowSheet: true,
+      comboExamActive: false,
+      comboExamDraft: {},
+      comboBusyQid: '',
       gesp8QuizAnswers: loadSavedGesp8Quiz(),
       gesp8ObjCleared: loadSavedObjCleared(),
       retestRecords: loadSavedRetestRecords(),
@@ -1026,6 +1031,7 @@ window.__ModuleLoader__.load({
         mode: 'coach',
         subMode: '',
         dailyModelingId: '',
+        comboLabId: '',
         conversationId: null,
         previewQuery: '',
         messages: [],
@@ -1400,6 +1406,13 @@ window.__ModuleLoader__.load({
           !state.problemPreview
             ? (ovRes.data?.dailyModeling?.items || []).find((x) => x.id === state.agyChat.dailyModelingId) || null
             : null
+        const resumedComboHit =
+          state.agyChat?.open &&
+          state.agyChat?.subMode === 'combo-lab-drill' &&
+          state.agyChat?.comboLabId &&
+          !state.problemPreview
+            ? findComboQuestionById(ovRes.data?.combinatorics, state.agyChat.comboLabId)
+            : null
         setState({
           loading: false,
           data: ovRes.data,
@@ -1417,7 +1430,12 @@ window.__ModuleLoader__.load({
                 problemPreview: buildDailyModelingPreviewDoc(resumedDmCard),
                 showProblemPreview: true,
               }
-            : {}),
+            : resumedComboHit
+              ? {
+                  problemPreview: buildComboPreviewDoc(resumedComboHit.q, resumedComboHit.stageTitle, resumedComboHit.q.lastPickedIdx),
+                  showProblemPreview: true,
+                }
+              : {}),
         })
       } catch (err) {
         setState({ loading: false, error: err?.message || String(err) })
@@ -1547,6 +1565,11 @@ window.__ModuleLoader__.load({
               if (lastCompletedAssistant) {
                 syncDailyModelingPassFromMessages([lastCompletedAssistant])
               }
+            } else if ((rec.subMode || state.agyChat.subMode) === 'combo-lab-drill') {
+              const lastCompletedAssistant = [...finalMsgs].reverse().find((m) => m && m.role === 'assistant' && !m.streaming)
+              if (lastCompletedAssistant) {
+                syncComboUnlockFromMessages([lastCompletedAssistant])
+              }
             }
             void loadChatHistory()
           }
@@ -1590,20 +1613,28 @@ window.__ModuleLoader__.load({
           rec.subMode === 'daily-modeling' && rec.dailyModelingId
             ? (state.data?.dailyModeling?.items || []).find((x) => x.id === rec.dailyModelingId) || null
             : null
+        const comboHit =
+          rec.subMode === 'combo-lab-drill' && rec.comboLabId
+            ? findComboQuestionById(state.data?.combinatorics, rec.comboLabId)
+            : null
         const restoredReturnNav =
           quizCtx?.returnNav ||
           (rec.subMode === 'daily-modeling'
             ? { tab: 'coach', closeChat: true, label: '↩ 返回今日首页' }
-            : rec.subMode === 'gesp8-obj-review'
-              ? { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' }
-              : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
-                ? { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' }
-                : null)
+            : rec.subMode === 'combo-lab-drill'
+              ? { tab: 'combinatorics', closeChat: true, label: '↩ 返回排列组合' }
+              : rec.subMode === 'gesp8-obj-review'
+                ? { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' }
+                : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
+                  ? { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' }
+                  : null)
         setState({
           tab: 'coach',
           returnNav: restoredReturnNav,
-          problemPreview: quizCtx?.preview || (dmCard ? buildDailyModelingPreviewDoc(dmCard) : null),
-          showProblemPreview: Boolean(quizCtx?.preview || dmCard),
+          problemPreview:
+            quizCtx?.preview ||
+            (dmCard ? buildDailyModelingPreviewDoc(dmCard) : comboHit ? buildComboPreviewDoc(comboHit.q, comboHit.stageTitle, comboHit.q.lastPickedIdx) : null),
+          showProblemPreview: Boolean(quizCtx?.preview || dmCard || comboHit),
           showCoachToolbox: false,
           confirmObjClearQid: null,
           replyPreviewMd: false,
@@ -1615,6 +1646,7 @@ window.__ModuleLoader__.load({
             mode: rec.mode || 'coach',
             subMode: rec.subMode || '',
             dailyModelingId: rec.dailyModelingId || '',
+            comboLabId: rec.comboLabId || '',
             conversationId: rec.conversationId || null,
             previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || ''),
             skipProblemContext: Boolean(rec.skipProblemContext),
@@ -1921,7 +1953,7 @@ window.__ModuleLoader__.load({
           ...state.agyChat,
           sending: false,
           elapsed: 0,
-          ...(clearMessages ? { open: false, chatId: null, conversationId: null, subMode: '', dailyModelingId: '', previewQuery: '', messages: [], title: '', draft: '' } : {}),
+          ...(clearMessages ? { open: false, chatId: null, conversationId: null, subMode: '', dailyModelingId: '', comboLabId: '', previewQuery: '', messages: [], title: '', draft: '' } : {}),
         },
       })
     }
@@ -1947,6 +1979,7 @@ window.__ModuleLoader__.load({
       const reqSubMode = opts.subMode !== undefined ? String(opts.subMode || '') : isNew ? '' : String(prev.subMode || '')
       const subMode = reqSubMode === 'stress-gen' ? (isNew ? '' : String(prev.subMode || '')) : reqSubMode
       const dailyModelingId = opts.dailyModelingId !== undefined ? String(opts.dailyModelingId || '') : isNew ? '' : String(prev.dailyModelingId || '')
+      const comboLabId = opts.comboLabId !== undefined ? String(opts.comboLabId || '') : isNew ? '' : String(prev.comboLabId || '')
       let parentPin = opts.parentPin || (mode === 'parent' ? activeParentPin : '')
       if (mode === 'parent' && !parentPin && !state.data?.isWindows) {
         parentPin = ensureParentPin('继续家长教研对话，请输入家长口令：')
@@ -2028,6 +2061,7 @@ window.__ModuleLoader__.load({
           mode,
           subMode,
           dailyModelingId,
+          comboLabId,
           conversationId: convId,
           previewQuery,
           skipProblemContext,
@@ -2062,6 +2096,7 @@ window.__ModuleLoader__.load({
             mode,
             subMode: reqSubMode || undefined,
             dailyModelingId: dailyModelingId || undefined,
+            comboLabId: comboLabId || undefined,
             parentPin: parentPin || undefined,
             ...(attachedImgs.length > 0
               ? { images: attachedImgs.map((im) => ({ dataUrl: im.dataUrl, label: im.label })) }
@@ -2218,6 +2253,8 @@ window.__ModuleLoader__.load({
           }
         } else if ((subMode || state.agyChat?.subMode) === 'daily-modeling') {
           syncDailyModelingPassFromMessages([nextChatMsgs[nextChatMsgs.length - 1]])
+        } else if ((subMode || state.agyChat?.subMode) === 'combo-lab-drill') {
+          syncComboUnlockFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], res.comboUnlockedId)
         }
         void loadChatHistory()
       } catch (err) {
@@ -2253,6 +2290,7 @@ window.__ModuleLoader__.load({
       skipProblemContext = false,
       subMode = '',
       dailyModelingId = '',
+      comboLabId = '',
       intakeMode = '',
       images = [],
       returnNav = null,
@@ -2272,6 +2310,7 @@ window.__ModuleLoader__.load({
           mode: wantsParent ? 'parent' : 'coach',
           subMode: wantsParent ? '' : subMode,
           dailyModelingId: wantsParent ? '' : dailyModelingId,
+          comboLabId: wantsParent ? '' : comboLabId,
           intakeMode: wantsParent ? '' : intakeMode,
           images,
           parentPin: wantsParent ? pin : undefined,
@@ -2436,7 +2475,7 @@ window.__ModuleLoader__.load({
 
     function stripCoachControlTags(text) {
       return String(text || '')
-        .replace(/\[\[(?:OBJ_(?:VARIANT_PASS|CLEARED):\d+|MODEL_PASS:[a-z0-9_-]+)\]\]/gi, '')
+        .replace(/\[\[(?:OBJ_(?:VARIANT_PASS|CLEARED):\d+|MODEL_PASS:[a-z0-9_-]+|COMBO_UNLOCK:[a-z0-9_-]+)\]\]/gi, '')
         .replace(/\n{3,}/g, '\n\n')
         .trim()
     }
@@ -2843,6 +2882,167 @@ window.__ModuleLoader__.load({
           updateDailyModelingRecord(activeCardId, 'passed')
         }
       }
+    }
+
+    function findComboQuestionById(comboData, qid) {
+      if (!comboData || !qid) return null
+      for (const s of Array.isArray(comboData.stages) ? comboData.stages : []) {
+        for (const q of Array.isArray(s?.questions) ? s.questions : []) {
+          if (q && q.id === qid) return { scope: 'practice', stageId: s.id, stageTitle: s.title, q }
+        }
+      }
+      const eqs = Array.isArray(comboData.exam?.questions) ? comboData.exam.questions : []
+      const stageMap = new Map((Array.isArray(comboData.stages) ? comboData.stages : []).map((s) => [s.id, s.title]))
+      for (const q of eqs) {
+        if (q && q.id === qid) return { scope: 'exam', stageId: q.stageId, stageTitle: stageMap.get(q.stageId) || '综合测', q }
+      }
+      return null
+    }
+
+    function buildComboPreviewDoc(q, stageTitle = '', pickedIdx = undefined) {
+      if (!q || !q.id) return null
+      const wrongLine =
+        Number.isInteger(pickedIdx) && pickedIdx >= 0 && q.options?.[pickedIdx]
+          ? `\n> 你刚才选的选项：**${q.options[pickedIdx]}**\n`
+          : ''
+      return {
+        pid: q.id,
+        platform: '排列组合特训',
+        title: `${stageTitle ? `${stageTitle} · ` : ''}${q.id}`,
+        statement: [
+          q.stem,
+          '',
+          ...(Array.isArray(q.options) ? q.options.map((o) => `- ${o}`) : []),
+          wrongLine,
+        ].join('\n'),
+      }
+    }
+
+    function syncComboUnlockFromMessages(messages, unlockedIdFromRes = '') {
+      if (state.agyChat?.subMode !== 'combo-lab-drill') return
+      const targetId = String(unlockedIdFromRes || state.agyChat?.comboLabId || '').trim()
+      if (!targetId) return
+      let unlockedHit = Boolean(unlockedIdFromRes)
+      if (!unlockedHit) {
+        const msgs = Array.isArray(messages) ? messages : []
+        for (const m of msgs) {
+          if (!m || m.role !== 'assistant' || m.streaming) continue
+          const matches = String(m.text || '').matchAll(/\[\[COMBO_UNLOCK:([a-z0-9_-]+)\]\]/gi)
+          for (const match of matches) {
+            if (String(match[1] || '').trim().toLowerCase() === targetId.toLowerCase()) {
+              unlockedHit = true
+              break
+            }
+          }
+          if (unlockedHit) break
+        }
+      }
+      if (!unlockedHit) return
+      void loadOverview()
+      setState({
+        notice: { text: '🔓 变式已过关！本题已自动解锁，点左上角「↩ 返回排列组合」即可重新选答！' },
+      })
+    }
+
+    async function answerCombinatoricsPractice(qid, pickedIdx) {
+      if (!qid || state.comboBusyQid) return
+      setState({ comboBusyQid: qid, error: null, notice: null })
+      try {
+        const res = await fetchJson(`${API}/combinatorics`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'answer', qid, pickedIdx }),
+        })
+        setState({
+          comboBusyQid: '',
+          ...(res.combinatorics ? { data: { ...(state.data || {}), combinatorics: res.combinatorics } } : {}),
+          notice: res.correct
+            ? { text: '✅ 稳准狠！本题已过关！' }
+            : { text: '🔒 答错已锁定！请点下方「🩺 让教练带我拆透这题」过 1 道小变式自动解锁重选！' },
+        })
+      } catch (err) {
+        setState({
+          comboBusyQid: '',
+          error: err?.message || String(err),
+        })
+      }
+    }
+
+    async function submitCombinatoricsExam() {
+      const exam = state.data?.combinatorics?.exam
+      const questions = Array.isArray(exam?.questions) ? exam.questions : []
+      const draft = state.comboExamDraft || {}
+      if (questions.length === 0) return
+      if (questions.some((q) => !Number.isInteger(draft[q.id]))) {
+        setState({ error: `请先完成全部 ${questions.length} 道闭卷题再统一交卷！` })
+        return
+      }
+      setState({ busy: 'combo-exam', error: null, notice: null })
+      try {
+        const res = await fetchJson(`${API}/combinatorics`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'exam-submit', answers: draft }),
+        })
+        const r = res.result
+        setState({
+          busy: null,
+          comboExamActive: false,
+          comboExamDraft: {},
+          ...(res.combinatorics ? { data: { ...(state.data || {}), combinatorics: res.combinatorics } } : {}),
+          notice: {
+            text: r?.passed
+              ? `🎉 闭卷综合测拿到 ${r.score}/${r.total} 分，正式通关排列组合！`
+              : `本次闭卷综合测得分 ${r?.score ?? 0}/${r?.total ?? questions.length}（目标 ≥ ${r?.passScore ?? 10}），可针对薄弱关与错题逐个拆透再战！`,
+          },
+        })
+      } catch (err) {
+        setState({ busy: null, error: err?.message || String(err) })
+      }
+    }
+
+    function launchCombinatoricsConcept(stage) {
+      if (!stage || !stage.conceptPrompt) return
+      void launchCoachSession({
+        presetId: 'oi-coach',
+        subMode: 'concept-learn',
+        title: `听课讲透 · ${stage.title}`,
+        displayText: `老师，我想先从大白话把【${stage.title}】彻底听懂！`,
+        previewQuery: '',
+        skipProblemContext: true,
+        returnNav: { tab: 'combinatorics', closeChat: true, label: '↩ 返回排列组合' },
+        prompt: stage.conceptPrompt,
+      })
+    }
+
+    function launchCombinatoricsDrill(q, stageTitle = '', pickedIdx = undefined) {
+      if (!q || !q.id) return
+      const hasPicked = Number.isInteger(pickedIdx) && pickedIdx >= 0 && q.options?.[pickedIdx]
+      const pickedText = hasPicked ? q.options[pickedIdx] : ''
+      const previewDoc = buildComboPreviewDoc(q, stageTitle, pickedIdx)
+      void launchCoachSession({
+        presetId: 'oi-coach',
+        subMode: 'combo-lab-drill',
+        comboLabId: q.id,
+        title: `排列组合 · ${stageTitle || q.id}`,
+        displayText: hasPicked
+          ? `这题我错选了「${pickedText}」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！`
+          : `这道排列组合题我有点没把握，请用小数字带我拆透再出一道小变式验真！`,
+        previewQuery: '',
+        skipProblemContext: true,
+        inlinePreview: previewDoc,
+        autoOpenPreview: true,
+        returnNav: { tab: 'combinatorics', closeChat: true, label: '↩ 返回排列组合' },
+        prompt: [
+          `教练，我在做排列组合练习题【${q.id}】：`,
+          `- 题干：${q.stem}`,
+          `- 选项：${q.options.join(' | ')}`,
+          hasPicked ? `- 我刚才错选了：${pickedText}` : '',
+          '请按【两关自动解锁】带我过这题：先在第 1 关用极小数字（如 N = 2~4）帮我看清错因规则（不要直接报答案，也别提前问我原题选哪个字母）；等我懂了就出第 2 关同考点小变式考我，我独立答对变式后附上 [[COMBO_UNLOCK:' + q.id + ']] 帮我解锁重选！',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      })
     }
 
     function persistSymbolPlacards(nextMap) {
@@ -7231,7 +7431,9 @@ window.__ModuleLoader__.load({
                     ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent, flexShrink: 0 } }, '📖 听课讲透')
                     : chat.subMode === 'daily-modeling'
                       ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.ok, borderColor: C.ok, flexShrink: 0, fontWeight: 700 } }, '⏱️ 5分钟建模打卡')
-                      : null,
+                      : chat.subMode === 'combo-lab-drill'
+                        ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent, flexShrink: 0, fontWeight: 700 } }, '🎲 排列组合拆题')
+                        : null,
                   h(
                     'div',
                     { style: { fontWeight: 700, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
@@ -9643,6 +9845,522 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function CombinatoricsTab({ data, st }) {
+      const combo = data?.combinatorics
+      if (!combo || !Array.isArray(combo.stages) || combo.stages.length === 0) {
+        return h('div', { className: 'oi-scroll', style: { color: C.sub, textAlign: 'center', paddingTop: 60 } }, '排列组合题库加载中…')
+      }
+      const stages = combo.stages
+      const exam = combo.exam || { title: '第 7 关 · 闭卷 12 题综合测', passScore: 10, questions: [] }
+      const sum = combo.summary || {}
+      const lastResult = combo.progress?.exam?.lastResult || null
+      const examActive = Boolean(st.comboExamActive)
+      const activeStage = examActive
+        ? null
+        : stages.find((s) => s.id === st.comboStageId) || (st.comboStageId === 'exam' ? null : stages[0])
+      const isExamView = examActive || st.comboStageId === 'exam'
+      const stageMap = new Map(stages.map((s) => [s.id, s.title]))
+
+      return h(
+        'div',
+        { className: 'oi-scroll' },
+        h(
+          'div',
+          { className: 'oi-wrap', style: { display: 'grid', gap: 14 } },
+          // Top hero card
+          h(
+            'div',
+            { className: 'oi-card', style: { display: 'grid', gap: 10 } },
+            h(
+              'div',
+              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
+              h(
+                'div',
+                null,
+                h('div', { style: { fontSize: 16.5, fontWeight: 800 } }, `🎲 ${combo.title || '排列组合专题特训'}`),
+                h('div', { style: { fontSize: 12.5, color: C.sub, marginTop: 2 } }, combo.subtitle || ''),
+              ),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                h(
+                  'span',
+                  { className: 'oi-pill', style: { fontWeight: 700, color: sum.practicePassed >= sum.practiceTotal && sum.practiceTotal > 0 ? C.ok : C.accent } },
+                  `阶梯练习 ${sum.practicePassed || 0}/${sum.practiceTotal || 0}`,
+                ),
+                (sum.practiceLocked || 0) > 0
+                  ? h('span', { className: 'oi-pill', style: { fontWeight: 700, color: C.warn, borderColor: C.warn } }, `🔒 待教练拆题解锁 ${sum.practiceLocked} 题`)
+                  : null,
+                h(
+                  'span',
+                  {
+                    className: 'oi-pill',
+                    style: {
+                      fontWeight: 700,
+                      color: sum.examPassed ? C.ok : C.text,
+                      borderColor: sum.examPassed ? C.ok : C.border,
+                    },
+                  },
+                  sum.examBestScore !== null && sum.examBestScore !== undefined
+                    ? `闭卷最高 ${sum.examBestScore}/${sum.examTotal || 12}${sum.examPassed ? ' · ✓ 已通关' : `（目标 ≥ ${sum.examPassScore || 10}）`}`
+                    : `闭卷综合测（目标 ≥ ${sum.examPassScore || 10}/${sum.examTotal || 12}）`,
+                ),
+              ),
+            ),
+            !examActive
+              ? h(
+                  'div',
+                  { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                  ...stages.map((s) => {
+                    const stPassed = s.questions.filter((q) => q.status === 'passed').length
+                    const stLocked = s.questions.filter((q) => q.status === 'locked').length
+                    const isAct = !isExamView && activeStage?.id === s.id
+                    return h(
+                      'button',
+                      {
+                        key: s.id,
+                        type: 'button',
+                        className: `oi-chip ${isAct ? 'oi-chip-active' : ''}`,
+                        style: {
+                          fontWeight: isAct ? 800 : 600,
+                          borderColor: isAct ? C.accent : stLocked > 0 ? C.warn : stPassed === s.questions.length ? C.ok : C.border,
+                          color: stPassed === s.questions.length && !isAct ? C.ok : undefined,
+                        },
+                        onClick: () => setState({ comboStageId: s.id, comboExamActive: false }),
+                      },
+                      `${s.order}. ${s.title.replace(/^第\s*\d+\s*关\s*·\s*/, '')} (${stPassed}/${s.questions.length}${stLocked > 0 ? ` 🔒${stLocked}` : ''})`,
+                    )
+                  }),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: `oi-chip ${isExamView ? 'oi-chip-active' : ''}`,
+                      style: {
+                        fontWeight: 800,
+                        borderColor: isExamView ? C.accent : sum.examPassed ? C.ok : C.warn,
+                        color: sum.examPassed && !isExamView ? C.ok : undefined,
+                      },
+                      onClick: () => setState({ comboStageId: 'exam', comboExamActive: false }),
+                    },
+                    `🏆 7. 闭卷综合测 (${sum.examBestScore !== null && sum.examBestScore !== undefined ? `${sum.examBestScore}/${sum.examTotal || 12}` : `${sum.examTotal || 12}题`})`,
+                  ),
+                )
+              : h(
+                  'div',
+                  {
+                    style: {
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      background: C.layer,
+                      border: `1px solid ${C.warn}`,
+                      fontSize: 12.5,
+                      color: C.warn,
+                      fontWeight: 700,
+                    },
+                  },
+                  `🔒 闭卷综合测进行中：已自动隐藏第 1~6 关全部口诀卡与练习题，必须答完 ${exam.questions.length} 题一次性交卷！`,
+                ),
+          ),
+
+          // Practice Stage View (Stages 1~6, strictly hidden during closed-book exam)
+          !isExamView && activeStage
+            ? h(
+                'div',
+                { style: { display: 'grid', gap: 12 } },
+                h(
+                  'div',
+                  { className: 'oi-card', style: { display: 'grid', gap: 10 } },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                    h(
+                      'div',
+                      null,
+                      h('div', { style: { fontWeight: 800, fontSize: 15 } }, activeStage.title),
+                      h('div', { style: { fontSize: 12.5, color: C.sub, marginTop: 2 } }, activeStage.tagline),
+                    ),
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-chip',
+                          onClick: () => setState({ comboShowSheet: !st.comboShowSheet }),
+                        },
+                        st.comboShowSheet ? '📖 收起 1 分钟口诀卡' : '📖 展开 1 分钟口诀卡',
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-btn oi-btn-primary',
+                          style: { fontSize: 12, padding: '5px 12px' },
+                          disabled: !!st.busy,
+                          onClick: () => launchCombinatoricsConcept(activeStage),
+                        },
+                        '💬 听不懂？让教练大白话讲透',
+                      ),
+                    ),
+                  ),
+                  st.comboShowSheet && Array.isArray(activeStage.cheatSheet)
+                    ? h(
+                        'div',
+                        { className: 'oi-grid-3', style: { gap: 10 } },
+                        ...activeStage.cheatSheet.map((card, ci) =>
+                          h(
+                            'div',
+                            {
+                              key: ci,
+                              style: {
+                                padding: '10px 12px',
+                                borderRadius: 10,
+                                background: C.base,
+                                border: `1px solid ${C.border}`,
+                                display: 'grid',
+                                gap: 5,
+                              },
+                            },
+                            h('div', { style: { fontWeight: 800, fontSize: 13, color: C.accent } }, `🔑 ${card.title}`),
+                            h('div', { style: { fontSize: 12.5, lineHeight: 1.6, color: C.text } }, card.body),
+                          ),
+                        ),
+                      )
+                    : null,
+                ),
+                ...activeStage.questions.map((q, qi) => {
+                  const isPassed = q.status === 'passed'
+                  const isLocked = q.status === 'locked'
+                  const isUnlocked = q.status === 'unlocked'
+                  const isBusy = st.comboBusyQid === q.id
+                  return h(
+                    'div',
+                    {
+                      key: q.id,
+                      className: 'oi-card',
+                      style: {
+                        display: 'grid',
+                        gap: 10,
+                        borderColor: isPassed ? C.ok : isLocked ? C.warn : isUnlocked ? C.accent : C.border,
+                      },
+                    },
+                    h(
+                      'div',
+                      { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                      h('span', { style: { fontWeight: 800, fontSize: 13.5, color: C.accent } }, `第 ${qi + 1} 题（${q.type === 'judge' ? '判断题' : '单选题'}）`),
+                      h(
+                        'span',
+                        {
+                          className: 'oi-pill',
+                          style: {
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            color: isPassed ? C.ok : isLocked ? C.warn : isUnlocked ? C.accent : C.sub,
+                            borderColor: isPassed ? C.ok : isLocked ? C.warn : isUnlocked ? C.accent : C.border,
+                          },
+                        },
+                        isPassed
+                          ? '✓ 已通关'
+                          : isLocked
+                            ? '🔒 答错已锁定 · 需过变式解锁'
+                            : isUnlocked
+                              ? '🔓 变式已过关 · 请重新选答'
+                              : '🎯 待挑战',
+                      ),
+                    ),
+                    h('div', { style: { fontSize: 14, lineHeight: 1.7 } }, ...renderRichMessage(q.stem, `cb-q-${q.id}`)),
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+                      ...q.options.map((opt, oIdx) => {
+                        const isLast = q.lastPickedIdx === oIdx
+                        const optDisabled = Boolean(isBusy || isLocked || isPassed)
+                        return h(
+                          'button',
+                          {
+                            key: oIdx,
+                            type: 'button',
+                            className: 'oi-btn',
+                            disabled: optDisabled,
+                            style:
+                              isPassed && isLast
+                                ? { borderColor: C.ok, color: C.ok, fontWeight: 700 }
+                                : isLocked && isLast
+                                  ? { borderColor: C.err, color: C.err }
+                                  : isLocked || isPassed
+                                    ? { opacity: 0.65 }
+                                    : {},
+                            onClick: () => answerCombinatoricsPractice(q.id, oIdx),
+                          },
+                          opt,
+                        )
+                      }),
+                    ),
+                    isPassed && q.explanation
+                      ? h(
+                          'div',
+                          {
+                            style: {
+                              padding: '9px 12px',
+                              borderRadius: 10,
+                              background: C.base,
+                              border: `1px solid ${C.ok}`,
+                              fontSize: 13,
+                              lineHeight: 1.65,
+                              color: C.ok,
+                            },
+                          },
+                          `✅ 稳准狠！${q.explanation}`,
+                        )
+                      : null,
+                    isLocked
+                      ? h(
+                          'div',
+                          {
+                            style: {
+                              padding: '9px 12px',
+                              borderRadius: 10,
+                              background: C.base,
+                              border: `1px solid ${C.warn}`,
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                              gap: 8,
+                            },
+                          },
+                          h(
+                            'span',
+                            { style: { fontSize: 12.5, color: C.text } },
+                            '❌ 还没选对！为防盲蒙试错，本题选项已锁定。点右侧让教练用小数字带你拆透并过 1 道小变式后自动解锁！',
+                          ),
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'oi-btn oi-btn-primary',
+                              style: { fontSize: 12.5, padding: '5px 12px' },
+                              disabled: !!st.busy,
+                              onClick: () => launchCombinatoricsDrill(q, activeStage.title, q.lastPickedIdx),
+                            },
+                            '🩺 让教练带我拆透这题（过变式解锁） →',
+                          ),
+                        )
+                      : !isPassed
+                        ? h(
+                            'div',
+                            { style: { display: 'flex', justifyContent: 'flex-end' } },
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                className: 'oi-btn oi-btn-ghost',
+                                style: { fontSize: 12 },
+                                disabled: !!st.busy,
+                                onClick: () => launchCombinatoricsDrill(q, activeStage.title, isUnlocked ? undefined : q.lastPickedIdx),
+                              },
+                              '💬 没把握？先让教练带我用小数字拆一拆',
+                            ),
+                          )
+                        : null,
+                  )
+                }),
+              )
+            : null,
+
+          // Stage 7: Closed-book 12-question exam
+          isExamView
+            ? !examActive
+              ? h(
+                  'div',
+                  { style: { display: 'grid', gap: 12 } },
+                  h(
+                    'div',
+                    { className: 'oi-card', style: { display: 'grid', gap: 10 } },
+                    h('div', { style: { fontWeight: 800, fontSize: 15.5 } }, `🏆 ${exam.title}`),
+                    h('div', { style: { fontSize: 13, lineHeight: 1.65, color: C.text } }, exam.description || ''),
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' } },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-btn oi-btn-primary',
+                          style: { padding: '8px 16px', fontSize: 13.5 },
+                          onClick: () => setState({ comboStageId: 'exam', comboExamActive: true, comboExamDraft: {}, error: null, notice: null }),
+                        },
+                        lastResult ? '🔁 再刷一次闭卷 12 题综合测' : '📝 开始闭卷 12 题综合测（一交定音）',
+                      ),
+                      lastResult
+                        ? h(
+                            'span',
+                            {
+                              className: 'oi-pill',
+                              style: {
+                                fontWeight: 700,
+                                color: lastResult.passed ? C.ok : C.warn,
+                                borderColor: lastResult.passed ? C.ok : C.warn,
+                              },
+                            },
+                            `最近一次：${lastResult.score}/${lastResult.total}${lastResult.passed ? '（已达标通关）' : `（未达 ${lastResult.passScore} 分）`}`,
+                          )
+                        : null,
+                    ),
+                    lastResult && Array.isArray(lastResult.weakStages) && lastResult.weakStages.length > 0
+                      ? h(
+                          'div',
+                          { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', paddingTop: 4 } },
+                          h('span', { style: { fontSize: 12.5, fontWeight: 700, color: C.warn } }, '薄弱关卡一键回炉：'),
+                          ...lastResult.weakStages.map((w) =>
+                            h(
+                              'button',
+                              {
+                                key: w.stageId,
+                                type: 'button',
+                                className: 'oi-chip',
+                                style: { borderColor: C.warn, color: C.warn },
+                                onClick: () => setState({ comboStageId: w.stageId, comboExamActive: false }),
+                              },
+                              `↩ ${w.title.replace(/^第\s*\d+\s*关\s*·\s*/, '')}（错 ${w.wrongCount} 题）`,
+                            ),
+                          ),
+                        )
+                      : null,
+                  ),
+                  lastResult
+                    ? h(
+                        'div',
+                        { style: { display: 'grid', gap: 10 } },
+                        h('div', { style: { fontWeight: 800, fontSize: 14 } }, `最近一次闭卷逐题反馈（答错题不直接亮答案，可让教练带拆）：`),
+                        ...exam.questions.map((eq, idx) => {
+                          const rr = lastResult.results?.[eq.id]
+                          const isCorr = Boolean(rr?.correct)
+                          const pickedLbl = rr && Number.isInteger(rr.pickedIdx) && eq.options?.[rr.pickedIdx] ? eq.options[rr.pickedIdx] : '未作答'
+                          const stTitle = stageMap.get(eq.stageId) || '综合测'
+                          return h(
+                            'div',
+                            {
+                              key: eq.id,
+                              className: 'oi-card',
+                              style: { display: 'grid', gap: 8, borderColor: isCorr ? C.ok : C.warn },
+                            },
+                            h(
+                              'div',
+                              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                              h('span', { style: { fontWeight: 700, fontSize: 13 } }, `第 ${idx + 1} 题 · ${stTitle.replace(/^第\s*\d+\s*关\s*·\s*/, '')}`),
+                              h(
+                                'span',
+                                { className: 'oi-pill', style: { fontSize: 11.5, fontWeight: 700, color: isCorr ? C.ok : C.err, borderColor: isCorr ? C.ok : C.err } },
+                                isCorr ? `✓ 答对（你选 ${pickedLbl}）` : `❌ 答错（你选 ${pickedLbl}）`,
+                              ),
+                            ),
+                            h('div', { style: { fontSize: 13.5, lineHeight: 1.65 } }, ...renderRichMessage(eq.stem, `cb-res-${eq.id}`)),
+                            isCorr && rr?.explanation
+                              ? h('div', { style: { fontSize: 12.5, color: C.ok } }, `✅ ${rr.explanation}`)
+                              : h(
+                                  'div',
+                                  { style: { display: 'flex', justifyContent: 'flex-end' } },
+                                  h(
+                                    'button',
+                                    {
+                                      type: 'button',
+                                      className: 'oi-btn oi-btn-primary',
+                                      style: { fontSize: 12 },
+                                      disabled: !!st.busy,
+                                      onClick: () => launchCombinatoricsDrill(eq, stTitle, rr?.pickedIdx),
+                                    },
+                                    '🩺 让教练带我拆透这题 →',
+                                  ),
+                                ),
+                          )
+                        }),
+                      )
+                    : null,
+                )
+              : h(
+                  'div',
+                  { style: { display: 'grid', gap: 12 } },
+                  ...exam.questions.map((eq, idx) => {
+                    const draftPicked = st.comboExamDraft?.[eq.id]
+                    return h(
+                      'div',
+                      { key: eq.id, className: 'oi-card', style: { display: 'grid', gap: 10 } },
+                      h(
+                        'div',
+                        { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+                        h('span', { style: { fontWeight: 800, fontSize: 13.5, color: C.accent } }, `闭卷第 ${idx + 1}/${exam.questions.length} 题（${eq.type === 'judge' ? '判断题' : '单选题'}）`),
+                        h('span', { style: { fontSize: 12, color: Number.isInteger(draftPicked) ? C.ok : C.sub, fontWeight: 600 } }, Number.isInteger(draftPicked) ? '✓ 已作答' : '未选'),
+                      ),
+                      h('div', { style: { fontSize: 14, lineHeight: 1.7 } }, ...renderRichMessage(eq.stem, `cb-ex-${eq.id}`)),
+                      h(
+                        'div',
+                        { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+                        ...eq.options.map((opt, oIdx) => {
+                          const isSelected = draftPicked === oIdx
+                          return h(
+                            'button',
+                            {
+                              key: oIdx,
+                              type: 'button',
+                              className: `oi-btn ${isSelected ? 'oi-btn-primary' : ''}`,
+                              onClick: () =>
+                                setState({
+                                  comboExamDraft: { ...(state.comboExamDraft || {}), [eq.id]: oIdx },
+                                  error: null,
+                                }),
+                            },
+                            opt,
+                          )
+                        }),
+                      ),
+                    )
+                  }),
+                  (() => {
+                    const answeredCnt = exam.questions.filter((eq) => Number.isInteger(st.comboExamDraft?.[eq.id])).length
+                    const allDone = answeredCnt === exam.questions.length && exam.questions.length > 0
+                    return h(
+                      'div',
+                      {
+                        className: 'oi-card',
+                        style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
+                      },
+                      h('span', { style: { fontWeight: 700, fontSize: 13.5, color: allDone ? C.ok : C.text } }, `作答进度：${answeredCnt} / ${exam.questions.length} 题`),
+                      h(
+                        'div',
+                        { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn oi-btn-ghost',
+                            disabled: st.busy === 'combo-exam',
+                            onClick: () => setState({ comboExamActive: false, comboExamDraft: {}, error: null }),
+                          },
+                          '放弃本次返回',
+                        ),
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn oi-btn-primary',
+                            style: { padding: '8px 18px', fontSize: 14 },
+                            disabled: !allDone || st.busy === 'combo-exam',
+                            onClick: () => submitCombinatoricsExam(),
+                          },
+                          st.busy === 'combo-exam' ? '批改评分中…' : `🎯 统一交卷评分（${answeredCnt}/${exam.questions.length}）`,
+                        ),
+                      ),
+                    )
+                  })(),
+                )
+            : null,
+        ),
+      )
+    }
+
     function OiCoachPage() {
       const st = useStore()
       React.useEffect(() => {
@@ -9719,6 +10437,20 @@ window.__ModuleLoader__.load({
               data?.gesp8?.summary && !data.gesp8.summary.examPassed
                 ? `🎯 八级冲刺 · ${data.gesp8.summary.daysLeft}天`
                 : '🎯 八级冲刺',
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: `oi-nav-btn ${st.tab === 'combinatorics' ? 'oi-nav-btn-active' : ''}`,
+                onClick: () => setState({ tab: 'combinatorics' }),
+              },
+              data?.combinatorics?.summary?.practiceTotal
+                ? data.combinatorics.summary.examPassed &&
+                  data.combinatorics.summary.practicePassed >= data.combinatorics.summary.practiceTotal
+                  ? '✓ 排列组合'
+                  : `🎲 排列组合 · ${data.combinatorics.summary.practicePassed || 0}/${data.combinatorics.summary.practiceTotal}`
+                : '🎲 排列组合',
             ),
             h(
               'button',
@@ -9866,13 +10598,15 @@ window.__ModuleLoader__.load({
           : null,
 
         // Main dedicated room
-        st.loading && !data && st.tab !== 'practice' && st.tab !== 'gesp8'
+        st.loading && !data && st.tab !== 'practice' && st.tab !== 'gesp8' && st.tab !== 'combinatorics'
           ? h('div', { className: 'oi-scroll', style: { color: C.sub, textAlign: 'center', paddingTop: 60 } }, '正在加载学习台…')
           : st.tab === 'coach'
             ? h(CoachRoomTab, { data, st })
             : st.tab === 'gesp8'
               ? h(Gesp8SprintTab, { data, st })
-              : h(
+              : st.tab === 'combinatorics'
+                ? h(CombinatoricsTab, { data, st })
+                : h(
                   'div',
                   { className: 'oi-chat-room' },
                   h(
