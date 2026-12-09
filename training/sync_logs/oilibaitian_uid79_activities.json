@@ -4240,5 +4240,53 @@
         "verdicts": []
       }
     ]
+  },
+  {
+    "tid": "6b19256c3a38b395693070a7",
+    "kind": "homework",
+    "title": "1209_1630_1800_陈彦旭",
+    "rule": "homework",
+    "beginAt": "2026-12-08T16:00:00.000Z",
+    "endAt": "2026-12-18T16:00:00.000Z",
+    "startAt": null,
+    "dateSort": "2026-12-08T16:00:00.000Z",
+    "problems": [
+      {
+        "pid": "2831",
+        "title": "[ABC156D] Bouquet",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "1562",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "1483",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "1800",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
   }
 ]
