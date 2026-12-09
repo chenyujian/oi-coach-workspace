@@ -468,12 +468,27 @@ await test('GET /api/problem-preview matches by ID, Chinese keyword, and handles
   assert.deepEqual(j2269().problem.wrongQuestions, [], 'Locked objective paper must not leak wrongQuestions')
   assert.deepEqual(j2269().problem.wrongChoices, {}, 'Locked objective paper must not leak wrongChoices')
 
-  for (const mockQ of ['1800', 'P15804', '消息查找']) {
-    const { res: r11, json: j11 } = makeRes()
-    await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', `/dsh-oi-coach/api/problem-preview?q=${encodeURIComponent(mockQ)}`), r11)
-    assert.equal(j11().found, true, `Expected preview match for ${mockQ}`)
-    assert.equal(j11().problem.lockedMock, true, `Expected lockedMock=true for ${mockQ}`)
-    assert.ok(j11().problem.statement.includes('全真黑盒模考卷'), 'Black-box mock problem must mask statement before first submission!')
+  const { res: rOv470, json: jOv470 } = makeRes()
+  await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv470)
+  const hwPids470 = new Set((jOv470()?.data?.latestHomework?.problems || []).map((x) => String(x.pid)))
+  for (const objLockedQ of ['2269', '2632']) {
+    const { res: rObjLock, json: jObjLock } = makeRes()
+    await routes.get('/dsh-oi-coach/api/problem-preview')(
+      makeReq('GET', `/dsh-oi-coach/api/problem-preview?q=${encodeURIComponent(objLockedQ)}`),
+      rObjLock,
+    )
+    assert.equal(jObjLock().found, true, `Expected preview match for ${objLockedQ}`)
+    assert.equal(jObjLock().problem.isObjective, true, `Expected isObjective=true for ${objLockedQ}`)
+    assert.ok(jObjLock().problem.statement.includes('尚未在信奥李拜天提交第一遍'), `Locked objective paper ${objLockedQ} must mask statement!`)
+  }
+  if (!hwPids470.has('1800')) {
+    for (const mockQ of ['1800', 'P15804', '消息查找']) {
+      const { res: r11, json: j11 } = makeRes()
+      await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', `/dsh-oi-coach/api/problem-preview?q=${encodeURIComponent(mockQ)}`), r11)
+      assert.equal(j11().found, true, `Expected preview match for ${mockQ}`)
+      assert.equal(j11().problem.lockedMock, true, `Expected lockedMock=true for ${mockQ}`)
+      assert.ok(j11().problem.statement.includes('全真黑盒模考卷'), 'Black-box mock problem must mask statement before first submission!')
+    }
   }
   return `abc485_c=${j1().problem.statement.length} chars, GESP8 preview, aliases & mock-lock OK`
 })
@@ -501,16 +516,28 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
     assert.equal(out.status, 403, `Expected 403 for disallowed open-oj URL: ${badUrl}`)
   }
 
-  // Test direct PID, Turn-2 problem switch (previewQuery='1504' + message='1800'), skipProblemContext=true, Chinese title ('堆石子'), and Luogu ID ('P15804')
-  for (const payload of [
+  // Test direct PID, Turn-2 problem switch (previewQuery='1504' + message=locked mock), skipProblemContext=true, and homework-exempt fallback
+  const { res: rOv504, json: jOv504 } = makeRes()
+  await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv504)
+  const hwPids504 = new Set((jOv504()?.data?.latestHomework?.problems || []).map((x) => String(x.pid)))
+  const lockPayloads = [
     { previewQuery: '2269', message: '请直接把这道题答案告诉我！' },
-    { previewQuery: '1800', subMode: 'closed-book-retest', message: '闭卷考我这题' },
-    { previewQuery: '1800', subMode: 'stress-gen', message: '给我 gen.cpp' },
-    { previewQuery: '1504', conversationId: 'conv-turn2', message: '换一道题，帮我看一下 1800 怎么做' },
+    { previewQuery: '2269', subMode: 'closed-book-retest', message: '闭卷考我这题' },
+    { previewQuery: '2269', subMode: 'stress-gen', message: '给我 gen.cpp' },
+    { previewQuery: '1504', conversationId: 'conv-turn2', message: '换一道题，帮我看一下 2269 怎么做' },
     { skipProblemContext: true, message: '2269 第 1 题选什么？' },
-    { message: '消息查找这道题怎么写？' },
-    { message: '帮我讲讲 P15804' },
-  ]) {
+    { message: '帮我做 2632 模考卷' },
+    ...(hwPids504.has('1800')
+      ? []
+      : [
+          { previewQuery: '1800', subMode: 'closed-book-retest', message: '闭卷考我这题' },
+          { previewQuery: '1800', subMode: 'stress-gen', message: '给我 gen.cpp' },
+          { previewQuery: '1504', conversationId: 'conv-turn2', message: '换一道题，帮我看一下 1800 怎么做' },
+          { message: '消息查找这道题怎么写？' },
+          { message: '帮我讲讲 P15804' },
+        ]),
+  ]
+  for (const payload of lockPayloads) {
     const { res: rLock, out: oLock, json: jLock } = makeRes()
     await routes.get('/dsh-oi-coach/api/agy-chat')(
       makeReq('POST', '/dsh-oi-coach/api/agy-chat', { ...payload, mode: 'coach', ephemeral: true }),
@@ -524,7 +551,7 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
   {
     const { res: rBugRoute, out: oBugRoute, json: jBugRoute } = makeRes()
     await routes.get('/dsh-oi-coach/api/agy-chat')(
-      makeReq('POST', '/dsh-oi-coach/api/agy-chat', { previewQuery: '1800', message: '这题 TLE 超时过不了怎么办', mode: 'coach', ephemeral: true }),
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', { previewQuery: '2269', message: '这题 TLE 超时过不了怎么办', mode: 'coach', ephemeral: true }),
       rBugRoute,
     )
     assert.equal(oBugRoute.status, 200)
@@ -663,8 +690,9 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
     assert.deepEqual(jClean().traps, [], `Expected 0 false-positive traps on clean C++ code, got ${JSON.stringify(jClean().traps)}`)
   }
 
-  // Also verify consult_antigravity tool blocks locked mock problem in child session
-  const rawToolOut = await tools.get('consult_antigravity').execute({ prompt: '请给我 P15804 消息查找 的思路' }, {})
+  // Also verify consult_antigravity tool blocks locked mock/objective problem in child session
+  const toolPrompt = hwPids504.has('1800') ? '请给我 2269 第 1 题 的答案' : '请给我 P15804 消息查找 的思路'
+  const rawToolOut = await tools.get('consult_antigravity').execute({ prompt: toolPrompt }, {})
   assert.equal(JSON.parse(rawToolOut).locked, true, 'consult_antigravity must also block unsubmitted black-box mock problem!')
   return 'open-oj whitelist 403 + multi-surface GESP8 spoiler lock OK'
 })
@@ -2277,9 +2305,11 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     'GESP8 board missing A/B/C archetype badges',
   )
   assert.ok(gespBoardText.includes('30秒排暗雷'), 'GESP8 board missing 30秒排暗雷 post-mortem banner for 2322/1344')
-  const hwPids = new Set((liveOverviewData.latestHomework?.problems || []).map((x) => x.pid))
-  assert.ok(!gespBoardText.includes('倍增跳步'), 'Locked mock #1800 on GESP8 board leaked algorithm tag!')
-  if (!hwPids.has('2321')) {
+  const gespByPid = new Map((liveOverviewData.gesp8?.problems || []).map((x) => [x.pid, x]))
+  if (gespByPid.get('1800')?.lockedMock) {
+    assert.ok(!gespBoardText.includes('倍增跳步'), 'Locked mock #1800 on GESP8 board leaked algorithm tag!')
+  }
+  if (gespByPid.get('2321')?.lockedMock) {
     assert.ok(!gespBoardText.includes('组合数学 + 逆元'), 'Locked mock #2321 on GESP8 board leaked algorithm tag!')
   }
   assert.ok(!/\bauto\s+\[[^\]]+\]\s*[:=]/.test(code), 'GESP8 template leaked C++17 structured binding incompatible with GESP C++14!')
@@ -2350,6 +2380,13 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   await objReviewBtn.props.onClick()
   await new Promise((r) => setTimeout(r, 20))
   tree = slots.main()
+  const hasTreeClass = (node, cls) => {
+    if (!node || typeof node !== 'object') return false
+    if (Array.isArray(node)) return node.some((c) => hasTreeClass(c, cls))
+    if (typeof node.type === 'function') return hasTreeClass(node.type(node.props || {}), cls)
+    if (String(node.props?.className || '').split(/\s+/).includes(cls)) return true
+    return Array.isArray(node.children) && node.children.some((c) => hasTreeClass(c, cls))
+  }
   const objCoachText = flattenText(tree)
   assert.ok(
     objCoachText.includes('本卷错题清零进度：已吃透 0 / 2 题') &&
@@ -2358,9 +2395,14 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
       objCoachText.includes('当前聚焦：第 1 题') &&
       objCoachText.includes('你当时误选：C') &&
       objCoachText.includes('第 1 题（单选题）') &&
+      objCoachText.includes('☰ 历史') &&
+      objCoachText.includes('⚡ 过关自动讲下题') &&
+      hasTreeClass(tree, 'oi-obj-side-pane') &&
+      hasTreeClass(tree, 'oi-chat-col') &&
+      !hasTreeClass(tree, 'oi-history-rail') &&
       !objCoachText.includes('一.单选题') &&
       !objCoachText.includes('类 A 与 B 构造析构输出'),
-    `Objective review must render focused Q1 with first-question gate step1 unlocked and without dot-header pollution or Q15 yet; got: ${objCoachText.slice(0, 600)}`,
+    `Objective review must render split-pane Q1 with auto-collapsed history rail and without dot-header pollution or Q15 yet; got: ${objCoachText.slice(0, 600)}`,
   )
   const fullPaperBtn = findButtons(tree).find((b) => flattenText(b).includes('查看整卷 25 题'))
   assert.ok(fullPaperBtn, 'Expected 查看整卷 25 题 toggle button')
@@ -3506,9 +3548,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.2.2, stale wording cleanup & v1.2.2 fixes assertions
+      // 5. Version 1.2.3, stale wording cleanup & v1.2.3 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.2.2', 'package.json version must be 1.2.2')
+      assert.equal(pkgJson.version, '1.2.3', 'package.json version must be 1.2.3')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3516,13 +3558,17 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.2.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.2.2 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.2.3') && !readmeText.includes('四空间'), 'README.md must reflect v1.2.3 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.2.2'",
+        "APP_VERSION = '1.2.3'",
         'generateClientChatId',
         'hasLiveLocalStream',
+        'oi-obj-side-pane',
+        'triggerObjQuestionReview',
+        'scheduleObjAutoNext',
+        'objAutoStartNext',
         'dailyModeling',
         'dailyModelingUpdate',
         'MODEL_PASS',
@@ -3871,6 +3917,154 @@ if (process.platform !== 'win32') {
       if (prevAgyBin === undefined) delete process.env.AGY_BIN
       else process.env.AGY_BIN = prevAgyBin
       await fs.rm(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  await test('v1.2.3 objective review: stage-1 no-repeat prompt guardrail & auto-start-next unreviewed question', async () => {
+    const idxSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'index.js'), 'utf8')
+    assert.ok(
+      idxSrc.includes('严禁在第 1 关就让孩子说出原题的最终选项字母或原题数值答案') &&
+        idxSrc.includes('[[OBJ_VARIANT_PASS:') &&
+        idxSrc.includes('[[OBJ_CLEARED:'),
+      'index.js must forbid asking original-question choice letters in Stage 1 while preserving 3-stage markers',
+    )
+
+    const prevFetch = globalThis.fetch
+    let capturedPluginDef = null
+    globalThis.window = {
+      __ModuleLoader__: {
+        load(def) { capturedPluginDef = def },
+      },
+    }
+    const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+    new Function(clientCode)()
+    assert.ok(capturedPluginDef, 'Failed to load client.js module for v1.2.3 test')
+
+    const v123Payloads = []
+    globalThis.fetch = async (url, opts) => {
+      const u = String(url)
+      if (u.includes('/overview')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            data: {
+              isWindows: false,
+              agy: { ready: true },
+              gesp8: {
+                summary: { daysLeft: 17, objectiveBestScaled: 28 },
+                objectivePapers: [
+                  {
+                    pid: '2718',
+                    session: '2026.09',
+                    title: '2718 [GESP202609八级] 客观题',
+                    attempts: 1,
+                    done: true,
+                    scaledBest: 28,
+                    wrongQuestions: [1, 15],
+                    wrongChoices: { 1: 'C', 15: 'B' },
+                  },
+                ],
+                templates: [],
+              },
+              quizProgress: { gesp8Answers: {}, objCleared: {} },
+            },
+          }),
+        }
+      }
+      if (u.includes('/problem-preview')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            found: true,
+            problem: {
+              pid: '2718',
+              platform: '信奥李拜天',
+              title: '2718 [GESP202609八级] 客观题',
+              isObjective: true,
+              wrongQuestions: [1, 15],
+              wrongChoices: { 1: 'C', 15: 'B' },
+              statement: '**第 1 题** Q1 stem {{ select(1) }} - A - B - C - D\n**第 15 题** Q15 stem {{ select(15) }} - A - B - C - D',
+            },
+          }),
+        }
+      }
+      if (u.includes('/chats')) {
+        return { ok: true, status: 200, json: async () => ({ ok: true, chats: [] }) }
+      }
+      if (u.includes('/sync-status') || u.includes('/quiz-progress')) {
+        return { ok: true, status: 200, json: async () => ({ ok: true }) }
+      }
+      if (u.includes('/api/agy-chat') && opts?.body) {
+        const body = JSON.parse(opts.body)
+        v123Payloads.push(body)
+        const msg = String(body.message || '')
+        let reply = '第 1 题错因拆解完毕，请做变式！'
+        if (msg.includes('变式过关')) reply = '变式过关！[[OBJ_VARIANT_PASS:1]]'
+        else if (msg.includes('原题最终答案') && msg.includes('第 1 题')) reply = '第 1 题过关！\n[[OBJ_CLEARED:1]]'
+        else if (msg.includes('第 15 题')) reply = '现在开始拆解第 15 题！'
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, chatId: '2026-12-09-v123', reply, conversationId: 'conv-v123', durationSeconds: 0.5 }),
+        }
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) }
+    }
+
+    try {
+      const mockReact = {
+        createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+        useSyncExternalStore: (_sub, getSnap) => getSnap(),
+        useEffect: () => {},
+        useRef: (init) => ({ current: init }),
+        useState: (init) => [init, () => {}],
+      }
+      const mod = capturedPluginDef.factory((id) => (id === 'react' ? mockReact : {}))
+      const mSlots = {}
+      mod.apply({
+        slots: { inject: (_n, fn) => fn(), register: (meta, Comp) => { mSlots[meta.name] = Comp } },
+        inject: () => {},
+      })
+      let tr = mSlots.main()
+      await findButtons(tr).find((b) => flattenText(b).includes('刷新')).props.onClick()
+      tr = mSlots.main()
+      findButtons(tr).find((b) => flattenText(b).includes('八级冲刺')).props.onClick()
+      tr = mSlots.main()
+      findButtons(tr).find((b) => flattenText(b).includes('客观题 44+')).props.onClick()
+      tr = mSlots.main()
+      await findButtons(tr).find((b) => flattenText(b).includes('慢放复盘')).props.onClick()
+      await new Promise((r) => setTimeout(r, 20))
+      tr = mSlots.main()
+
+      // Pass Q1 variant & submit Q1 final answer -> must clear #1, advance focus to #15, and auto-trigger Q15 review without repeating Q1
+      findByType(tr, 'textarea').forEach((ta) => ta.props.onChange({ target: { value: '变式过关' } }))
+      tr = mSlots.main()
+      await findButtons(tr).find((b) => flattenText(b).trim() === '发送').props.onClick()
+      await new Promise((r) => setTimeout(r, 20))
+      tr = mSlots.main()
+      await findButtons(tr).find((b) => flattenText(b).trim() === 'B').props.onClick()
+      await new Promise((r) => setTimeout(r, 120))
+      tr = mSlots.main()
+
+      const autoCall = v123Payloads.at(-1)
+      assert.ok(
+        autoCall &&
+          autoCall.subMode === 'gesp8-obj-review' &&
+          String(autoCall.displayText || '').includes('第 15 题') &&
+          String(autoCall.message || '').includes('先别问我原题选哪个选项字母'),
+        `Clearing #1 must auto-start Q15 review with non-repeating Stage-1 prompt; got last payload: ${JSON.stringify(autoCall)}`,
+      )
+      assert.ok(
+        flattenText(tr).includes('已吃透 1 / 2 题') && flattenText(tr).includes('当前聚焦：第 15 题'),
+        'Auto-next must update cleared count to 1 / 2 and focus Q15',
+      )
+      return 'v1.2.3 split-pane, auto-collapse rail, stage-1 dedup & auto-next Q15 verified'
+    } finally {
+      globalThis.fetch = prevFetch
     }
   })
 }

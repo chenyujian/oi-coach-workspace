@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.2.2'
+    const APP_VERSION = '1.2.3'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -457,6 +457,46 @@ window.__ModuleLoader__.load({
         display: flex;
         flex-direction: column;
         overflow: hidden;
+      }
+      .oi-chat-workspace {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: row;
+        overflow: hidden;
+      }
+      .oi-obj-side-pane {
+        width: 44%;
+        min-width: 340px;
+        max-width: 520px;
+        flex-shrink: 0;
+        border-right: 1px solid var(--dsw-alias-border-l1);
+        background: var(--dsw-alias-bg-layer-1);
+        overflow-y: auto;
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .oi-chat-col {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      @media (max-width: 960px) {
+        .oi-chat-workspace {
+          flex-direction: column;
+        }
+        .oi-obj-side-pane {
+          width: 100%;
+          max-width: none;
+          max-height: 42vh;
+          border-right: none;
+          border-bottom: 1px solid var(--dsw-alias-border-l1);
+        }
       }
       .oi-chat-head {
         flex-shrink: 0;
@@ -997,6 +1037,7 @@ window.__ModuleLoader__.load({
       showProblemPreview: false,
       objFocusQid: null,
       objShowFullPaper: false,
+      objAutoStartNext: typeof localStorage !== 'undefined' ? localStorage.getItem('oi_obj_auto_next_v1') !== '0' : true,
       showSymbolBoard: false,
       placardSymDraft: '',
       placardMeanDraft: '',
@@ -1058,6 +1099,18 @@ window.__ModuleLoader__.load({
         if (typeof localStorage !== 'undefined') {
           if (next) localStorage.setItem('oi_focus_mode_v1', '1')
           else localStorage.removeItem('oi_focus_mode_v1')
+        }
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+
+    function toggleObjAutoStartNext() {
+      const next = !state.objAutoStartNext
+      setState({ objAutoStartNext: next })
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('oi_obj_auto_next_v1', next ? '1' : '0')
         }
       } catch {
         // ignore storage restrictions
@@ -1481,7 +1534,13 @@ window.__ModuleLoader__.load({
             if ((rec.subMode || state.agyChat.subMode) === 'gesp8-obj-review') {
               const lastCompletedAssistant = [...finalMsgs].reverse().find((m) => m && m.role === 'assistant' && !m.streaming)
               if (lastCompletedAssistant) {
-                syncObjClearedFromMessages([lastCompletedAssistant], state.problemPreview, { allowReapply: true })
+                const syncRes = syncObjClearedFromMessages([lastCompletedAssistant], state.problemPreview, {
+                  allowReapply: true,
+                  allowAutoNext: true,
+                })
+                if (syncRes?.nextAutoQ) {
+                  scheduleObjAutoNext(syncRes.nextAutoQ, rec.id || state.agyChat.chatId, state.problemPreview?.pid)
+                }
               }
             } else if ((rec.subMode || state.agyChat.subMode) === 'daily-modeling') {
               const lastCompletedAssistant = [...finalMsgs].reverse().find((m) => m && m.role === 'assistant' && !m.streaming)
@@ -1548,6 +1607,7 @@ window.__ModuleLoader__.load({
           showCoachToolbox: false,
           confirmObjClearQid: null,
           replyPreviewMd: false,
+          ...(rec.subMode === 'gesp8-obj-review' ? { showHistoryRail: false } : {}),
           agyChat: {
             open: true,
             chatId: rec.id,
@@ -1958,6 +2018,7 @@ window.__ModuleLoader__.load({
               showSymbolBoard: false,
               showCoachToolbox: false,
               confirmObjClearQid: null,
+              ...(subMode === 'gesp8-obj-review' ? { showHistoryRail: false } : {}),
             }
           : {}),
         agyChat: {
@@ -2148,7 +2209,13 @@ window.__ModuleLoader__.load({
           },
         })
         if ((subMode || state.agyChat?.subMode) === 'gesp8-obj-review') {
-          syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, { allowReapply: true })
+          const syncRes = syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, {
+            allowReapply: true,
+            allowAutoNext: true,
+          })
+          if (syncRes?.nextAutoQ) {
+            scheduleObjAutoNext(syncRes.nextAutoQ, nextChatId, state.problemPreview?.pid)
+          }
         } else if ((subMode || state.agyChat?.subMode) === 'daily-modeling') {
           syncDailyModelingPassFromMessages([nextChatMsgs[nextChatMsgs.length - 1]])
         }
@@ -2466,7 +2533,9 @@ window.__ModuleLoader__.load({
     function setObjWrongCleared(pid, qid, nextCleared, wrongQuestions = [], opts = {}) {
       const pidStr = String(pid || '').trim()
       const qNum = Number(qid)
-      if (!pidStr || !Number.isInteger(qNum) || qNum <= 0) return
+      if (!pidStr || !Number.isInteger(qNum) || qNum <= 0) {
+        return { changed: false, nextFocus: null, allCleared: false }
+      }
       const manualKey = `${pidStr}#${qNum}`
       const prevAll = state.gesp8ObjCleared || {}
       const prevPaper = { ...(prevAll[pidStr] || {}) }
@@ -2477,7 +2546,9 @@ window.__ModuleLoader__.load({
       } else if (wantCleared) {
         manuallyUnclearedKeys.delete(manualKey)
       }
-      if (currentlyCleared === wantCleared) return
+      if (currentlyCleared === wantCleared) {
+        return { changed: false, nextFocus: null, allCleared: false }
+      }
       if (wantCleared) {
         prevPaper[String(qNum)] = new Date().toISOString()
       } else {
@@ -2488,13 +2559,17 @@ window.__ModuleLoader__.load({
       else delete nextAll[pidStr]
 
       let nextFocus = state.objFocusQid
+      let remainingQ = null
       if (wantCleared && Array.isArray(wrongQuestions) && wrongQuestions.length > 0) {
         const idxNow = wrongQuestions.indexOf(qNum)
         const afterNow = idxNow >= 0 ? wrongQuestions.slice(idxNow + 1) : []
         const remaining =
           afterNow.find((q) => !prevPaper[String(q)]) ??
           wrongQuestions.find((q) => !prevPaper[String(q)])
-        if (remaining !== undefined) nextFocus = remaining
+        if (remaining !== undefined) {
+          nextFocus = remaining
+          remainingQ = remaining
+        }
       }
       setState({
         gesp8ObjCleared: nextAll,
@@ -2512,6 +2587,11 @@ window.__ModuleLoader__.load({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ objClearedToggle: { pid: pidStr, qid: qNum, cleared: wantCleared } }),
       }).catch(() => {})
+      return {
+        changed: true,
+        nextFocus: remainingQ,
+        allCleared: Boolean(wantCleared && Array.isArray(wrongQuestions) && wrongQuestions.length > 0 && remainingQ === null),
+      }
     }
 
     function toggleObjWrongCleared(pid, qid, wrongQuestions = []) {
@@ -2522,11 +2602,51 @@ window.__ModuleLoader__.load({
       setObjWrongCleared(pidStr, qNum, !currentlyCleared, wrongQuestions, { manual: true })
     }
 
+    function triggerObjQuestionReview(pv, qid) {
+      const qNum = Number(qid)
+      if (!pv || !Number.isInteger(qNum) || qNum <= 0) return null
+      const pickedRaw = pv.wrongChoices?.[String(qNum)]
+      const pickedLabel = pickedRaw ? formatObjChoiceLabel(qNum, pickedRaw) : ''
+      const pickedNote = pickedLabel ? `，我当时选了 ${pickedLabel}` : ''
+      return sendAgyMessage(
+        `教练，我现在想专门过【${pv.title}】的第 ${qNum} 题${pickedNote}。请只围绕第 ${qNum} 题带我慢放推演：先用六年级小数字或 3 行小例子让我看清为什么我选的思路不对（第 1 关只拆透错因，先别问我原题选哪个选项字母，避免后面第 3 关重复答一遍！拆透后立刻出 1 道同考点小变式考我，变式过关后再让我去上方一次选定原题答案）！`,
+        {
+          subMode: 'gesp8-obj-review',
+          displayText: `🩺 请带我慢放复盘第 ${qNum} 题${pickedNote}`,
+        },
+      )
+    }
+
+    function scheduleObjAutoNext(nextAutoQ, finishedChatId, finishedPid) {
+      const targetQ = Number(nextAutoQ)
+      if (!Number.isInteger(targetQ) || targetQ <= 0 || !finishedChatId || !finishedPid) return
+      setTimeout(() => {
+        const curChat = state.agyChat
+        const curPv = state.problemPreview
+        if (
+          !curChat?.open ||
+          curChat.sending ||
+          curChat.mode === 'parent' ||
+          curChat.chatId !== finishedChatId ||
+          curChat.subMode !== 'gesp8-obj-review' ||
+          curPv?.pid !== finishedPid ||
+          state.objAutoStartNext === false ||
+          state.gesp8ObjCleared?.[finishedPid]?.[String(targetQ)] ||
+          computeObjQuestionGate(curChat.messages || [], targetQ).reviewDone
+        ) {
+          return
+        }
+        void triggerObjQuestionReview(curPv, targetQ)
+      }, 60)
+    }
+
     function syncObjClearedFromMessages(messages, pv, opts = {}) {
-      if (!pv?.isObjective || !pv?.pid) return
+      if (!pv?.isObjective || !pv?.pid) return { clearedQids: [], nextAutoQ: null }
       const msgs = Array.isArray(messages) ? messages : []
       const allowReapply = Boolean(opts.allowReapply)
       const wrongSet = new Set((Array.isArray(pv.wrongQuestions) ? pv.wrongQuestions : []).map((x) => Number(x)))
+      const clearedQids = []
+      let lastNextFocus = null
       for (const m of msgs) {
         if (!m || m.role !== 'assistant' || m.streaming) continue
         const matches = String(m.text || '').matchAll(/\[\[OBJ_CLEARED:(\d+)\]\]/g)
@@ -2534,9 +2654,26 @@ window.__ModuleLoader__.load({
           const qNum = Number(match[1])
           if (wrongSet.size > 0 && !wrongSet.has(qNum)) continue
           if (!allowReapply && manuallyUnclearedKeys.has(`${pv.pid}#${qNum}`)) continue
-          setObjWrongCleared(pv.pid, qNum, true, pv.wrongQuestions || [])
+          const res = setObjWrongCleared(pv.pid, qNum, true, pv.wrongQuestions || [])
+          if (res?.changed) {
+            clearedQids.push(qNum)
+            lastNextFocus = res.nextFocus
+          }
         }
       }
+      let nextAutoQ = null
+      if (
+        opts.allowAutoNext &&
+        clearedQids.length > 0 &&
+        lastNextFocus !== null &&
+        state.objAutoStartNext !== false &&
+        state.agyChat?.mode !== 'parent' &&
+        state.agyChat?.subMode === 'gesp8-obj-review' &&
+        !computeObjQuestionGate(state.agyChat?.messages || [], lastNextFocus).reviewDone
+      ) {
+        nextAutoQ = lastNextFocus
+      }
+      return { clearedQids, nextAutoQ }
     }
 
     function updateRetestRecord(retestId, nextStatus) {
@@ -6463,6 +6600,585 @@ window.__ModuleLoader__.load({
         const isRetestMode = chat.subMode === 'closed-book-retest'
         const placardScopeKey = String(pv?.pid || chat.previewQuery || chat.chatId || chat.title || '_default').toLowerCase()
         const placardList = Array.isArray(st.symbolPlacards?.[placardScopeKey]) ? st.symbolPlacards[placardScopeKey] : []
+        const hasObjWrong = Boolean(pv && pv.statement && pv.isObjective && Array.isArray(pv.wrongQuestions) && pv.wrongQuestions.length > 0)
+        const isObjSplitLayout = Boolean(hasObjWrong && st.showProblemPreview)
+        const problemPreviewCard =
+          pv && pv.statement && st.showProblemPreview
+            ? (() => {
+                const objWrong = hasObjWrong ? pv.wrongQuestions : []
+                const clearedMap = hasObjWrong ? (st.gesp8ObjCleared?.[pv.pid] || {}) : {}
+                const clearedCount = objWrong.filter((q) => Boolean(clearedMap[String(q)])).length
+                const allCleared = hasObjWrong && clearedCount >= objWrong.length
+                const activeObjQ = hasObjWrong
+                  ? objWrong.includes(Number(st.objFocusQid))
+                    ? Number(st.objFocusQid)
+                    : objWrong.find((q) => !clearedMap[String(q)]) ?? objWrong[0]
+                  : null
+                const parsedObjBlocks = hasObjWrong ? parseObjectiveQuestionBlocks(pv.statement) : null
+                const focusedBlockMd = activeObjQ && parsedObjBlocks?.[activeObjQ] ? parsedObjBlocks[activeObjQ] : ''
+                const activePickedRaw = activeObjQ ? pv.wrongChoices?.[String(activeObjQ)] : ''
+                const activePickedLabel = activePickedRaw ? formatObjChoiceLabel(activeObjQ, activePickedRaw) : ''
+                const isActiveCleared = Boolean(activeObjQ && clearedMap[String(activeObjQ)])
+
+                return h(
+                  'div',
+                  {
+                    style: isObjSplitLayout
+                      ? {
+                          padding: '12px 14px',
+                          borderRadius: 12,
+                          background: C.layer,
+                          border: `1px solid ${C.border}`,
+                          fontSize: 13.5,
+                          lineHeight: 1.7,
+                          display: 'grid',
+                          gap: 8,
+                        }
+                      : {
+                          maxWidth: pv.statementZh ? 960 : 840,
+                          margin: '10px auto 2px',
+                          padding: '12px 16px',
+                          borderRadius: 12,
+                          background: C.layer,
+                          border: `1px solid ${C.border}`,
+                          maxHeight: 290,
+                          overflowY: 'auto',
+                          fontSize: 13.5,
+                          lineHeight: 1.7,
+                          display: 'grid',
+                          gap: 8,
+                        },
+                  },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                    h('div', { style: { fontWeight: 800, fontSize: 13.5 } }, `${pv.title}（${pv.platform}）`),
+                    pv.statementZh
+                      ? h(
+                          'div',
+                          { className: 'oi-nav-seg', style: { padding: 2 } },
+                          ...[
+                            { id: 'bi', label: '🌐 中英对照' },
+                            { id: 'zh', label: '🇨🇳 中文题意' },
+                            { id: 'en', label: '🇬🇧 英文原卷' },
+                          ].map((opt) =>
+                            h(
+                              'button',
+                              {
+                                key: opt.id,
+                                type: 'button',
+                                className: `oi-nav-btn ${st.previewLang === opt.id ? 'oi-nav-btn-active' : ''}`,
+                                style: { padding: '3px 9px', fontSize: 12 },
+                                onClick: () => setState({ previewLang: opt.id }),
+                              },
+                              opt.label,
+                            ),
+                          ),
+                        )
+                      : null,
+                  ),
+                  hasObjWrong
+                    ? h(
+                        'div',
+                        {
+                          style: {
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            background: C.base,
+                            border: `1px solid ${allCleared ? C.ok : C.border}`,
+                            display: 'grid',
+                            gap: 8,
+                          },
+                        },
+                        h(
+                          'div',
+                          { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                          h(
+                            'div',
+                            { style: { fontSize: 12.5, fontWeight: 700, color: allCleared ? C.ok : C.text } },
+                            allCleared
+                              ? `🎉 全部 ${objWrong.length} 道错题已吃透！建议回李拜天闭卷重交冲 44+ 分`
+                              : `🎯 本卷错题清零进度：已吃透 ${clearedCount} / ${objWrong.length} 题`,
+                          ),
+                          h(
+                            'div',
+                            { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                            allCleared
+                              ? h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: 'oi-chip',
+                                    style: { borderColor: C.ok, color: C.ok, fontWeight: 700 },
+                                    onClick: () => openOjUrl(`https://www.oilibaitian.cn/p/${pv.pid}`, pv.title),
+                                  },
+                                  '🔗 回李拜天闭卷重交冲 44+',
+                                )
+                              : null,
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                className: `oi-chip ${st.objAutoStartNext ? 'oi-chip-active' : ''}`,
+                                title: st.objAutoStartNext ? '每题通关打绿勾后自动切下一题并让教练开讲' : '每题通关后只切到下一题，等你手动点开讲',
+                                onClick: () => toggleObjAutoStartNext(),
+                              },
+                              st.objAutoStartNext ? '⚡ 过关自动讲下题' : '⏸️ 过关手动切题',
+                            ),
+                            focusedBlockMd
+                              ? h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: 'oi-chip',
+                                    onClick: () => setState({ objShowFullPaper: !st.objShowFullPaper }),
+                                  },
+                                  st.objShowFullPaper ? `🔍 只看第 ${activeObjQ} 题` : '📄 查看整卷 25 题',
+                                )
+                              : null,
+                          ),
+                        ),
+                        h(
+                          'div',
+                          { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                          ...objWrong.map((qNum) => {
+                            const qCleared = Boolean(clearedMap[String(qNum)])
+                            const isActive = qNum === activeObjQ
+                            const qWrongRaw = pv.wrongChoices?.[String(qNum)]
+                            const qWrongLbl = qWrongRaw ? formatObjChoiceLabel(qNum, qWrongRaw) : ''
+                            return h(
+                              'button',
+                              {
+                                key: `obj-cap-${qNum}`,
+                                type: 'button',
+                                title: qWrongLbl ? `第 ${qNum} 题 · 当时误选 ${qWrongLbl}` : `第 ${qNum} 题`,
+                                className: 'oi-chip',
+                                style: {
+                                  padding: '3px 9px',
+                                  fontSize: 12,
+                                  fontWeight: isActive ? 800 : 600,
+                                  borderColor: isActive ? C.accent : qCleared ? C.ok : C.warn,
+                                  color: qCleared ? C.ok : isActive ? C.accent : C.text,
+                                  background: isActive ? C.layer : 'transparent',
+                                },
+                                onClick: () => setState({ objFocusQid: qNum, objShowFullPaper: false, confirmObjClearQid: null }),
+                              },
+                              `${qCleared ? '✓ ' : ''}#${qNum}`,
+                            )
+                          }),
+                        ),
+                        activeObjQ
+                          ? h(
+                              'div',
+                              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 2 } },
+                              h(
+                                'div',
+                                { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 } },
+                                h('span', { style: { fontWeight: 700, color: C.accent } }, `当前聚焦：第 ${activeObjQ} 题`),
+                                activePickedLabel
+                                  ? h(
+                                      'span',
+                                      { className: 'oi-pill', style: { color: C.warn, borderColor: C.warn, fontSize: 11.5 } },
+                                      `你当时误选：${activePickedLabel}`,
+                                    )
+                                  : null,
+                              ),
+                              h(
+                                'div',
+                                { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                                chat.mode !== 'parent'
+                                  ? h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: isActiveCleared ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                                        style: isActiveCleared
+                                          ? { padding: '4px 10px', fontSize: 12, opacity: 0.65 }
+                                          : { padding: '4px 10px', fontSize: 12 },
+                                        disabled: Boolean(chat.sending || isActiveCleared),
+                                        onClick: () => {
+                                          if (isActiveCleared) return
+                                          void triggerObjQuestionReview(pv, activeObjQ)
+                                        },
+                                      },
+                                      `🩺 让教练带我过第 ${activeObjQ} 题`,
+                                    )
+                                  : null,
+                                chat.mode !== 'parent'
+                                  ? h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'oi-btn',
+                                        style: isActiveCleared
+                                          ? { padding: '4px 10px', fontSize: 12, borderColor: C.border, color: C.sub, opacity: 0.65 }
+                                          : { padding: '4px 10px', fontSize: 12, borderColor: C.accent, color: C.accent },
+                                        disabled: Boolean(chat.sending || isActiveCleared),
+                                        onClick: () => {
+                                          if (isActiveCleared) return
+                                          void sendAgyMessage(
+                                            `教练，请针对【${pv.title}】第 ${activeObjQ} 题的同一个考点，不要给任何提示，直接在内部手算核对 4 个选项互斥且唯一正确后，出 **1 道换小数字或微调条件的同考点客观变式题** 考我过关！`,
+                                            {
+                                              subMode: 'gesp8-obj-review',
+                                              displayText: `🧪 请针对第 ${activeObjQ} 题考点出 1 道变式题考我`,
+                                            },
+                                          )
+                                        },
+                                      },
+                                      '🧪 出 1 道变式题考我',
+                                    )
+                                  : null,
+                                (() => {
+                                  const gate = computeObjQuestionGate(chat.messages || [], activeObjQ)
+                                  const isJudgmentQ = activeObjQ >= 16
+                                  const choiceBtns = isJudgmentQ
+                                    ? [
+                                        { label: '正确', val: 'A（正确）' },
+                                        { label: '错误', val: 'B（错误）' },
+                                      ]
+                                    : ['A', 'B', 'C', 'D'].map((c) => ({ label: c, val: c }))
+                                  if (isActiveCleared) {
+                                    return h(
+                                      'div',
+                                      { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                                      h('span', { className: 'oi-pill', style: { color: C.ok, borderColor: C.ok, fontSize: 11.5, fontWeight: 700 } }, '✓ 本题已吃透'),
+                                      h(
+                                        'button',
+                                        {
+                                          type: 'button',
+                                          className: 'oi-btn',
+                                          style: { padding: '4px 10px', fontSize: 12, borderColor: C.sub, color: C.sub },
+                                          onClick: () => toggleObjWrongCleared(pv.pid, activeObjQ, objWrong),
+                                        },
+                                        '↩ 取消绿勾',
+                                      ),
+                                    )
+                                  }
+                                  if (gate.answerUnlocked) {
+                                    return h(
+                                      'div',
+                                      {
+                                        style: {
+                                          display: 'flex',
+                                          gap: 6,
+                                          alignItems: 'center',
+                                          flexWrap: 'wrap',
+                                          padding: '3px 8px',
+                                          borderRadius: 8,
+                                          border: `1px solid ${C.ok}`,
+                                          background: C.base,
+                                        },
+                                      },
+                                      h('span', { style: { fontSize: 11.5, color: C.ok, fontWeight: 700 } }, '🔓 提交原题最终答案：'),
+                                      ...choiceBtns.map((opt) =>
+                                        h(
+                                          'button',
+                                          {
+                                            key: `obj-ans-${activeObjQ}-${opt.label}`,
+                                            type: 'button',
+                                            className: 'oi-chip',
+                                            style: { padding: '2px 10px', fontSize: 12, fontWeight: 700, borderColor: C.ok, color: C.ok },
+                                            disabled: Boolean(chat.sending || isActiveCleared),
+                                            onClick: () => {
+                                              if (isActiveCleared) return
+                                              void sendAgyMessage(
+                                                `教练，我已完成第 ${activeObjQ} 题的拆解和变式验真，现在正式提交【${pv.title}】第 ${activeObjQ} 题的原题最终答案：**${opt.val}**。请按原题严格手算核对：如果完全选对，请在简短肯定并附 1 句防坑口诀后，于回复最后一行单独附上 [[OBJ_CLEARED:${activeObjQ}]] 自动帮我打绿勾；如果选错了，千万不要告诉我正确选项，点出我这一步错在哪让我重新在上方点选！`,
+                                                {
+                                                  subMode: 'gesp8-obj-review',
+                                                  displayText: `🎯 提交第 ${activeObjQ} 题原题最终答案：${opt.label}`,
+                                                },
+                                              )
+                                            },
+                                          },
+                                          opt.label,
+                                        ),
+                                      ),
+                                    )
+                                  }
+                                  return h(
+                                    'span',
+                                    {
+                                      className: 'oi-pill',
+                                      title: '需先由教练带过本题并做对 1 道同考点变式题后，才会解锁原题答题入口',
+                                      style: {
+                                        padding: '4px 10px',
+                                        fontSize: 11.5,
+                                        color: C.sub,
+                                        borderColor: C.border,
+                                      },
+                                    },
+                                    `🔒 ${gate.reviewDone ? '✓ ①过原题' : '① 过原题'} → ${gate.variantPassed ? '✓ ②过变式' : '② 过变式'} → ③ 解锁选答吃透`,
+                                  )
+                                })(),
+                              ),
+                            )
+                          : null,
+                      )
+                    : null,
+                  Array.isArray(pv.vocab) && pv.vocab.length > 0
+                    ? h(
+                        'div',
+                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                        h('span', { style: { fontSize: 12, color: C.accent, fontWeight: 700 } }, '📖 本题竞赛英语词卡：'),
+                        ...pv.vocab.map((v, vi) =>
+                          h('span', { key: vi, className: 'oi-pill', style: { fontSize: 11.5, color: C.text } }, v),
+                        ),
+                      )
+                    : null,
+                  hasObjWrong && !st.objShowFullPaper && focusedBlockMd
+                    ? h('div', null, ...renderRichMessage(focusedBlockMd, `pv-obj-${activeObjQ}`))
+                    : pv.statementZh && st.previewLang === 'bi'
+                      ? h(
+                          'div',
+                          { className: 'oi-grid-2', style: { alignItems: 'start', gap: 14 } },
+                          h(
+                            'div',
+                            { style: { paddingRight: 6, borderRight: `1px solid ${C.border}` } },
+                            h('div', { style: { fontSize: 12, fontWeight: 800, color: C.ok, marginBottom: 4 } }, '🇨🇳 中文题意与数据范围'),
+                            ...renderRichMessage(pv.statementZh, 'pv-zh'),
+                          ),
+                          h(
+                            'div',
+                            null,
+                            h('div', { style: { fontSize: 12, fontWeight: 800, color: C.sub, marginBottom: 4 } }, '🇬🇧 AtCoder 英文原题对照'),
+                            ...renderRichMessage(pv.statement, 'pv-en'),
+                          ),
+                        )
+                      : pv.statementZh && st.previewLang === 'zh'
+                        ? h('div', null, ...renderRichMessage(pv.statementZh, 'pv-zh-only'))
+                        : h('div', null, ...renderRichMessage(pv.statement, 'pv')),
+                )
+              })()
+            : null
+
+        const messagesEl = h(
+          'div',
+          { ref: scrollRef, className: 'oi-chat-messages' },
+          h(
+            'div',
+            { className: 'oi-chat-stream' },
+            ...chat.messages.map((m, idx) =>
+              m.role === 'user'
+                ? h(
+                    'div',
+                    { key: idx, className: 'oi-msg-user', style: { display: 'grid', gap: 8 } },
+                    ...renderRichMessage(m.text, `u-${idx}`),
+                    renderAttachmentStrip(m.attachments, { removable: false, keyPrefix: `msg-${idx}` }),
+                  )
+                : h(
+                    'div',
+                    { key: idx, className: 'oi-msg-assistant' },
+                    h(
+                      'div',
+                      { style: { fontSize: 12, color: C.sub, marginBottom: 6, display: 'flex', justifyContent: 'space-between', gap: 8 } },
+                      h(
+                        'span',
+                        { style: { fontWeight: 600 } },
+                        chat.mode === 'parent'
+                          ? '📊 家长教研官'
+                          : chat.subMode === 'concept-learn'
+                            ? '👨‍🏫 知识点讲师'
+                            : '🧭 OI 教练',
+                      ),
+                      m.duration ? h('span', null, `${Number(m.duration).toFixed(1)}s`) : null,
+                    ),
+                    ...renderRichMessage(m.text, `a-${idx}`),
+                  ),
+            ),
+            chat.sending
+              ? h(
+                  'div',
+                  {
+                    style: {
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '12px 16px',
+                      borderRadius: 12,
+                      background: C.layer,
+                      fontSize: 13.5,
+                      color: C.accent,
+                      fontWeight: 600,
+                    },
+                  },
+                  h(
+                    'span',
+                    null,
+                    chat.messages[chat.messages.length - 1]?.streaming
+                      ? `⚡ 正在输出… ${chat.elapsed || 0}s`
+                      : chat.activeModel === 'gemini-4-neon-high'
+                        ? `🧠 正在深度排查代码细节… ${chat.elapsed || 0}s`
+                        : `⚡ 思考中… ${chat.elapsed || 0}s`,
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn',
+                      style: { borderColor: C.err, color: C.err, padding: '4px 10px', fontSize: 12 },
+                      onClick: () => cancelAgyRequest(false),
+                    },
+                    '停止',
+                  ),
+                )
+              : null,
+          ),
+        )
+
+        const composerEl = h(
+          'div',
+          { className: 'oi-chat-dock' },
+          h(
+            'div',
+            { className: 'oi-chat-dock-inner' },
+            h(
+              'div',
+              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+              ...(isRetestMode
+                ? [
+                    '我的第 1 关思路：',
+                    '我的第 2 关关系式：',
+                    '我的第 3 关边界坑：',
+                    '先暂停，我明天画图再独立想',
+                  ]
+                : chat.subMode === 'concept-learn'
+                  ? [
+                      '听懂了！再出 1 个小例子考我',
+                      '这一步还有点晕，换个大白话比喻讲',
+                      '这个点在八级客观题里常怎么挖坑？',
+                      '帮我总结成 3 句考场口诀',
+                    ]
+                  : [
+                      'A',
+                      'B',
+                      'C',
+                      'D',
+                      '✏️ 没听懂，撤掉字母退回小数字/画图',
+                      '🏷️ 帮我核对符号标牌（编号/位置/时间）',
+                      '给我一组 N≤4 的小反例',
+                      '请按 3 行通关秘籍卡帮我总结这道题',
+                    ]
+              ).map((quick) =>
+                h(
+                  'button',
+                  {
+                    key: quick,
+                    type: 'button',
+                    className: 'oi-chip',
+                    disabled: chat.sending,
+                    onClick: () => {
+                      if (isRetestMode && /思路：|关系式：|边界坑：/.test(quick)) {
+                        setState({ agyChat: { ...chat, draft: quick } })
+                        replyInputRef.current?.focus?.()
+                        return
+                      }
+                      void sendAgyMessage(quick)
+                    },
+                  },
+                  quick,
+                ),
+              ),
+            ),
+            renderAttachmentStrip(st.replyImages || [], {
+              removable: true,
+              keyPrefix: 'reply',
+              onRemove: (rmIdx) =>
+                setState({
+                  replyImages: (st.replyImages || []).filter((_, i) => i !== rmIdx),
+                }),
+            }),
+            h('input', {
+              ref: replyImgInputRef,
+              type: 'file',
+              accept: 'image/png,image/jpeg,image/webp',
+              multiple: true,
+              style: { display: 'none' },
+              onChange: async (e) => {
+                const files = e.target?.files
+                const nextImgs = await readAndCompressImages(files, st.replyImages || [])
+                setState({ replyImages: nextImgs })
+                try { e.target.value = '' } catch { /* ignore */ }
+              },
+            }),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 8, alignItems: 'flex-end' } },
+              h(
+                'div',
+                { style: { display: 'grid', gap: 5, flexShrink: 0 } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn',
+                    title: '上传或 Ctrl+V 粘贴截图',
+                    disabled: chat.sending,
+                    style: { padding: '6px 10px', fontSize: 12.5 },
+                    onClick: () => replyImgInputRef.current?.click?.(),
+                  },
+                  (st.replyImages || []).length > 0 ? `🖼️ ${st.replyImages.length}/3` : '🖼️ 加图',
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: `oi-btn ${st.replyPreviewMd ? 'oi-chip-active' : ''}`,
+                    title: '预览输入内容的 Markdown 排版效果',
+                    style: { padding: '5px 10px', fontSize: 12 },
+                    onClick: () => setState({ replyPreviewMd: !st.replyPreviewMd }),
+                  },
+                  st.replyPreviewMd ? '✏️ 编辑' : '👁️ 预览 Markdown',
+                ),
+              ),
+              st.replyPreviewMd
+                ? h(
+                    'div',
+                    { className: 'oi-md-preview', style: { flex: 1, minHeight: 44, maxHeight: 150, overflowY: 'auto' } },
+                    chat.draft.trim()
+                      ? renderRichMessage(chat.draft, 'reply-md-prev')
+                      : h('span', { style: { color: C.sub, fontSize: 13 } }, '（空内容 · 点左侧「✏️ 编辑」继续写 Markdown）'),
+                  )
+                : h('textarea', {
+                    ref: replyInputRef,
+                    className: 'oi-reply-textarea',
+                    rows: 2,
+                    value: chat.draft,
+                    disabled: chat.sending,
+                    placeholder: chat.subMode === 'concept-learn'
+                      ? '支持多行 Markdown / 代码块 / Ctrl+V 贴图，Enter 发送，Shift+Enter 换行…'
+                      : '回复 A/B/C、贴多行 Markdown/代码，或 Ctrl+V 贴截图（Enter 发送，Shift+Enter 换行）…',
+                    onChange: (e) => setState({ agyChat: { ...chat, draft: e.target.value } }),
+                    onPaste: async (e) => {
+                      const imgs = extractClipboardImages(e)
+                      if (imgs.length > 0) {
+                        e.preventDefault()
+                        const nextImgs = await readAndCompressImages(imgs, st.replyImages || [])
+                        setState({ replyImages: nextImgs })
+                      }
+                    },
+                    onKeyDown: (e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        void sendAgyMessage(chat.draft, { images: st.replyImages || [] })
+                      }
+                    },
+                  }),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'oi-btn oi-btn-primary',
+                  style: { padding: '11px 20px', fontSize: 14 },
+                  disabled: chat.sending || (!chat.draft.trim() && (st.replyImages || []).length === 0),
+                  onClick: () => sendAgyMessage(chat.draft, { images: st.replyImages || [] }),
+                },
+                chat.sending ? '思考中…' : '发送',
+              ),
+            ),
+          ),
+        )
+
         mainArea = h(
           'div',
           { className: 'oi-chat-room' },
@@ -6534,7 +7250,7 @@ window.__ModuleLoader__.load({
                         className: `oi-chip ${st.showProblemPreview ? 'oi-chip-active' : ''}`,
                         onClick: () => setState({ showProblemPreview: !st.showProblemPreview }),
                       },
-                      st.showProblemPreview ? '📄 收起原题' : '📄 看原题',
+                      st.showProblemPreview ? (hasObjWrong ? '📄 收起客观栏' : '📄 收起原题') : hasObjWrong ? '📄 展开客观栏' : '📄 看原题',
                     )
                   : null,
                 chat.mode !== 'parent'
@@ -6689,333 +7405,7 @@ window.__ModuleLoader__.load({
                     : null,
                 )
               : null,
-            pv && pv.statement && st.showProblemPreview
-              ? (() => {
-                  const hasObjWrong = Boolean(pv.isObjective && Array.isArray(pv.wrongQuestions) && pv.wrongQuestions.length > 0)
-                  const objWrong = hasObjWrong ? pv.wrongQuestions : []
-                  const clearedMap = hasObjWrong ? (st.gesp8ObjCleared?.[pv.pid] || {}) : {}
-                  const clearedCount = objWrong.filter((q) => Boolean(clearedMap[String(q)])).length
-                  const allCleared = hasObjWrong && clearedCount >= objWrong.length
-                  const activeObjQ = hasObjWrong
-                    ? objWrong.includes(Number(st.objFocusQid))
-                      ? Number(st.objFocusQid)
-                      : objWrong.find((q) => !clearedMap[String(q)]) ?? objWrong[0]
-                    : null
-                  const parsedObjBlocks = hasObjWrong ? parseObjectiveQuestionBlocks(pv.statement) : null
-                  const focusedBlockMd = activeObjQ && parsedObjBlocks?.[activeObjQ] ? parsedObjBlocks[activeObjQ] : ''
-                  const activePickedRaw = activeObjQ ? pv.wrongChoices?.[String(activeObjQ)] : ''
-                  const activePickedLabel = activePickedRaw ? formatObjChoiceLabel(activeObjQ, activePickedRaw) : ''
-                  const isActiveCleared = Boolean(activeObjQ && clearedMap[String(activeObjQ)])
-
-                  return h(
-                    'div',
-                    {
-                      style: {
-                        maxWidth: pv.statementZh ? 960 : 840,
-                        margin: '10px auto 2px',
-                        padding: '12px 16px',
-                        borderRadius: 12,
-                        background: C.layer,
-                        border: `1px solid ${C.border}`,
-                        maxHeight: hasObjWrong ? 370 : 290,
-                        overflowY: 'auto',
-                        fontSize: 13.5,
-                        lineHeight: 1.7,
-                        display: 'grid',
-                        gap: 8,
-                      },
-                    },
-                    h(
-                      'div',
-                      { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
-                      h('div', { style: { fontWeight: 800, fontSize: 13.5 } }, `${pv.title}（${pv.platform}）`),
-                      pv.statementZh
-                        ? h(
-                            'div',
-                            { className: 'oi-nav-seg', style: { padding: 2 } },
-                            ...[
-                              { id: 'bi', label: '🌐 中英对照' },
-                              { id: 'zh', label: '🇨🇳 中文题意' },
-                              { id: 'en', label: '🇬🇧 英文原卷' },
-                            ].map((opt) =>
-                              h(
-                                'button',
-                                {
-                                  key: opt.id,
-                                  type: 'button',
-                                  className: `oi-nav-btn ${st.previewLang === opt.id ? 'oi-nav-btn-active' : ''}`,
-                                  style: { padding: '3px 9px', fontSize: 12 },
-                                  onClick: () => setState({ previewLang: opt.id }),
-                                },
-                                opt.label,
-                              ),
-                            ),
-                          )
-                        : null,
-                    ),
-                    hasObjWrong
-                      ? h(
-                          'div',
-                          {
-                            style: {
-                              padding: '10px 12px',
-                              borderRadius: 10,
-                              background: C.base,
-                              border: `1px solid ${allCleared ? C.ok : C.border}`,
-                              display: 'grid',
-                              gap: 8,
-                            },
-                          },
-                          h(
-                            'div',
-                            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
-                            h(
-                              'div',
-                              { style: { fontSize: 12.5, fontWeight: 700, color: allCleared ? C.ok : C.text } },
-                              allCleared
-                                ? `🎉 全部 ${objWrong.length} 道错题已吃透！建议回李拜天闭卷重交冲 44+ 分`
-                                : `🎯 本卷错题清零进度：已吃透 ${clearedCount} / ${objWrong.length} 题`,
-                            ),
-                            h(
-                              'div',
-                              { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
-                              allCleared
-                                ? h(
-                                    'button',
-                                    {
-                                      type: 'button',
-                                      className: 'oi-chip',
-                                      style: { borderColor: C.ok, color: C.ok, fontWeight: 700 },
-                                      onClick: () => openOjUrl(`https://www.oilibaitian.cn/p/${pv.pid}`, pv.title),
-                                    },
-                                    '🔗 回李拜天闭卷重交冲 44+',
-                                  )
-                                : null,
-                              focusedBlockMd
-                                ? h(
-                                    'button',
-                                    {
-                                      type: 'button',
-                                      className: 'oi-chip',
-                                      onClick: () => setState({ objShowFullPaper: !st.objShowFullPaper }),
-                                    },
-                                    st.objShowFullPaper ? `🔍 只看第 ${activeObjQ} 题` : '📄 查看整卷 25 题',
-                                  )
-                                : null,
-                            ),
-                          ),
-                          h(
-                            'div',
-                            { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
-                            ...objWrong.map((qNum) => {
-                              const qCleared = Boolean(clearedMap[String(qNum)])
-                              const isActive = qNum === activeObjQ
-                              const qWrongRaw = pv.wrongChoices?.[String(qNum)]
-                              const qWrongLbl = qWrongRaw ? formatObjChoiceLabel(qNum, qWrongRaw) : ''
-                              return h(
-                                'button',
-                                {
-                                  key: `obj-cap-${qNum}`,
-                                  type: 'button',
-                                  title: qWrongLbl ? `第 ${qNum} 题 · 当时误选 ${qWrongLbl}` : `第 ${qNum} 题`,
-                                  className: 'oi-chip',
-                                  style: {
-                                    padding: '3px 9px',
-                                    fontSize: 12,
-                                    fontWeight: isActive ? 800 : 600,
-                                    borderColor: isActive ? C.accent : qCleared ? C.ok : C.warn,
-                                    color: qCleared ? C.ok : isActive ? C.accent : C.text,
-                                    background: isActive ? C.layer : 'transparent',
-                                  },
-                                  onClick: () => setState({ objFocusQid: qNum, objShowFullPaper: false, confirmObjClearQid: null }),
-                                },
-                                `${qCleared ? '✓ ' : ''}#${qNum}`,
-                              )
-                            }),
-                          ),
-                          activeObjQ
-                            ? h(
-                                'div',
-                                { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 2 } },
-                                h(
-                                  'div',
-                                  { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 } },
-                                  h('span', { style: { fontWeight: 700, color: C.accent } }, `当前聚焦：第 ${activeObjQ} 题`),
-                                  activePickedLabel
-                                    ? h(
-                                        'span',
-                                        { className: 'oi-pill', style: { color: C.warn, borderColor: C.warn, fontSize: 11.5 } },
-                                        `你当时误选：${activePickedLabel}`,
-                                      )
-                                    : null,
-                                ),
-                                h(
-                                  'div',
-                                  { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                                  chat.mode !== 'parent'
-                                    ? h(
-                                        'button',
-                                        {
-                                          type: 'button',
-                                          className: 'oi-btn oi-btn-primary',
-                                          style: { padding: '4px 10px', fontSize: 12 },
-                                          disabled: Boolean(chat.sending),
-                                          onClick: () => {
-                                            const pickedNote = activePickedLabel ? `，我当时选了 ${activePickedLabel}` : ''
-                                            void sendAgyMessage(
-                                              `教练，我现在想专门过【${pv.title}】的第 ${activeObjQ} 题${pickedNote}。请只围绕第 ${activeObjQ} 题带我慢放推演：先用六年级小数字或 3 行小例子让我看清为什么我选的思路不对，让我自己重新选出正确答案（先别直接报答案）！`,
-                                              {
-                                                subMode: 'gesp8-obj-review',
-                                                displayText: `🩺 请带我慢放复盘第 ${activeObjQ} 题${pickedNote}`,
-                                              },
-                                            )
-                                          },
-                                        },
-                                        `🩺 让教练带我过第 ${activeObjQ} 题`,
-                                      )
-                                    : null,
-                                  chat.mode !== 'parent'
-                                    ? h(
-                                        'button',
-                                        {
-                                          type: 'button',
-                                          className: 'oi-btn',
-                                          style: { padding: '4px 10px', fontSize: 12, borderColor: C.accent, color: C.accent },
-                                          disabled: Boolean(chat.sending),
-                                          onClick: () => {
-                                            void sendAgyMessage(
-                                              `教练，请针对【${pv.title}】第 ${activeObjQ} 题的同一个考点，不要给任何提示，直接在内部手算核对 4 个选项互斥且唯一正确后，出 **1 道换小数字或微调条件的同考点客观变式题** 考我过关！`,
-                                              {
-                                                subMode: 'gesp8-obj-review',
-                                                displayText: `🧪 请针对第 ${activeObjQ} 题考点出 1 道变式题考我`,
-                                              },
-                                            )
-                                          },
-                                        },
-                                        '🧪 出 1 道变式题考我',
-                                      )
-                                    : null,
-                                  (() => {
-                                    const gate = computeObjQuestionGate(chat.messages || [], activeObjQ)
-                                    const isJudgmentQ = activeObjQ >= 16
-                                    const choiceBtns = isJudgmentQ
-                                      ? [
-                                          { label: '正确', val: 'A（正确）' },
-                                          { label: '错误', val: 'B（错误）' },
-                                        ]
-                                      : ['A', 'B', 'C', 'D'].map((c) => ({ label: c, val: c }))
-                                    if (isActiveCleared) {
-                                      return h(
-                                        'div',
-                                        { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-                                        h('span', { className: 'oi-pill', style: { color: C.ok, borderColor: C.ok, fontSize: 11.5, fontWeight: 700 } }, '✓ 本题已吃透'),
-                                        h(
-                                          'button',
-                                          {
-                                            type: 'button',
-                                            className: 'oi-btn',
-                                            style: { padding: '4px 10px', fontSize: 12, borderColor: C.sub, color: C.sub },
-                                            onClick: () => toggleObjWrongCleared(pv.pid, activeObjQ, objWrong),
-                                          },
-                                          '↩ 取消绿勾',
-                                        ),
-                                      )
-                                    }
-                                    if (gate.answerUnlocked) {
-                                      return h(
-                                        'div',
-                                        {
-                                          style: {
-                                            display: 'flex',
-                                            gap: 6,
-                                            alignItems: 'center',
-                                            flexWrap: 'wrap',
-                                            padding: '3px 8px',
-                                            borderRadius: 8,
-                                            border: `1px solid ${C.ok}`,
-                                            background: C.base,
-                                          },
-                                        },
-                                        h('span', { style: { fontSize: 11.5, color: C.ok, fontWeight: 700 } }, '🔓 提交原题最终答案：'),
-                                        ...choiceBtns.map((opt) =>
-                                          h(
-                                            'button',
-                                            {
-                                              key: `obj-ans-${activeObjQ}-${opt.label}`,
-                                              type: 'button',
-                                              className: 'oi-chip',
-                                              style: { padding: '2px 10px', fontSize: 12, fontWeight: 700, borderColor: C.ok, color: C.ok },
-                                              disabled: Boolean(chat.sending),
-                                              onClick: () => {
-                                                void sendAgyMessage(
-                                                  `教练，我已完成第 ${activeObjQ} 题的拆解和变式验真，现在正式提交【${pv.title}】第 ${activeObjQ} 题的原题最终答案：**${opt.val}**。请按原题严格手算核对：如果完全选对，请在简短肯定并附 1 句防坑口诀后，于回复最后一行单独附上 [[OBJ_CLEARED:${activeObjQ}]] 自动帮我打绿勾；如果选错了，千万不要告诉我正确选项，点出我这一步错在哪让我重新在上方点选！`,
-                                                  {
-                                                    subMode: 'gesp8-obj-review',
-                                                    displayText: `🎯 提交第 ${activeObjQ} 题原题最终答案：${opt.label}`,
-                                                  },
-                                                )
-                                              },
-                                            },
-                                            opt.label,
-                                          ),
-                                        ),
-                                      )
-                                    }
-                                    return h(
-                                      'span',
-                                      {
-                                        className: 'oi-pill',
-                                        title: '需先由教练带过本题并做对 1 道同考点变式题后，才会解锁原题答题入口',
-                                        style: {
-                                          padding: '4px 10px',
-                                          fontSize: 11.5,
-                                          color: C.sub,
-                                          borderColor: C.border,
-                                        },
-                                      },
-                                      `🔒 ${gate.reviewDone ? '✓ ①过原题' : '① 过原题'} → ${gate.variantPassed ? '✓ ②过变式' : '② 过变式'} → ③ 解锁选答吃透`,
-                                    )
-                                  })(),
-                                ),
-                              )
-                            : null,
-                        )
-                      : null,
-                    Array.isArray(pv.vocab) && pv.vocab.length > 0
-                      ? h(
-                          'div',
-                          { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
-                          h('span', { style: { fontSize: 12, color: C.accent, fontWeight: 700 } }, '📖 本题竞赛英语词卡：'),
-                          ...pv.vocab.map((v, vi) =>
-                            h('span', { key: vi, className: 'oi-pill', style: { fontSize: 11.5, color: C.text } }, v),
-                          ),
-                        )
-                      : null,
-                    hasObjWrong && !st.objShowFullPaper && focusedBlockMd
-                      ? h('div', null, ...renderRichMessage(focusedBlockMd, `pv-obj-${activeObjQ}`))
-                      : pv.statementZh && st.previewLang === 'bi'
-                        ? h(
-                            'div',
-                            { className: 'oi-grid-2', style: { alignItems: 'start', gap: 14 } },
-                            h(
-                              'div',
-                              { style: { paddingRight: 6, borderRight: `1px solid ${C.border}` } },
-                              h('div', { style: { fontSize: 12, fontWeight: 800, color: C.ok, marginBottom: 4 } }, '🇨🇳 中文题意与数据范围'),
-                              ...renderRichMessage(pv.statementZh, 'pv-zh'),
-                            ),
-                            h(
-                              'div',
-                              null,
-                              h('div', { style: { fontSize: 12, fontWeight: 800, color: C.sub, marginBottom: 4 } }, '🇬🇧 AtCoder 英文原题对照'),
-                              ...renderRichMessage(pv.statement, 'pv-en'),
-                            ),
-                          )
-                        : pv.statementZh && st.previewLang === 'zh'
-                          ? h('div', null, ...renderRichMessage(pv.statementZh, 'pv-zh-only'))
-                          : h('div', null, ...renderRichMessage(pv.statement, 'pv')),
-                  )
-                })()
-              : null,
+            !isObjSplitLayout ? problemPreviewCard : null,
             chat.mode !== 'parent' && (st.showSymbolBoard || placardList.length > 0)
               ? h(
                   'div',
@@ -7155,234 +7545,15 @@ window.__ModuleLoader__.load({
                 )
               : null,
           ),
-
-          h(
-            'div',
-            { ref: scrollRef, className: 'oi-chat-messages' },
-            h(
-              'div',
-              { className: 'oi-chat-stream' },
-              ...chat.messages.map((m, idx) =>
-                m.role === 'user'
-                  ? h(
-                      'div',
-                      { key: idx, className: 'oi-msg-user', style: { display: 'grid', gap: 8 } },
-                      ...renderRichMessage(m.text, `u-${idx}`),
-                      renderAttachmentStrip(m.attachments, { removable: false, keyPrefix: `msg-${idx}` }),
-                    )
-                  : h(
-                      'div',
-                      { key: idx, className: 'oi-msg-assistant' },
-                      h(
-                        'div',
-                        { style: { fontSize: 12, color: C.sub, marginBottom: 6, display: 'flex', justifyContent: 'space-between', gap: 8 } },
-                        h(
-                          'span',
-                          { style: { fontWeight: 600 } },
-                          chat.mode === 'parent'
-                            ? '📊 家长教研官'
-                            : chat.subMode === 'concept-learn'
-                              ? '👨‍🏫 知识点讲师'
-                              : '🧭 OI 教练',
-                        ),
-                        m.duration ? h('span', null, `${Number(m.duration).toFixed(1)}s`) : null,
-                      ),
-                      ...renderRichMessage(m.text, `a-${idx}`),
-                    ),
-              ),
-              chat.sending
-                ? h(
-                    'div',
-                    {
-                      style: {
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                        padding: '12px 16px',
-                        borderRadius: 12,
-                        background: C.layer,
-                        fontSize: 13.5,
-                        color: C.accent,
-                        fontWeight: 600,
-                      },
-                    },
-                    h(
-                      'span',
-                      null,
-                      chat.messages[chat.messages.length - 1]?.streaming
-                        ? `⚡ 正在输出… ${chat.elapsed || 0}s`
-                        : chat.activeModel === 'gemini-4-neon-high'
-                          ? `🧠 正在深度排查代码细节… ${chat.elapsed || 0}s`
-                          : `⚡ 思考中… ${chat.elapsed || 0}s`,
-                    ),
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'oi-btn',
-                        style: { borderColor: C.err, color: C.err, padding: '4px 10px', fontSize: 12 },
-                        onClick: () => cancelAgyRequest(false),
-                      },
-                      '停止',
-                    ),
-                  )
-                : null,
-            ),
-          ),
-
-          h(
-            'div',
-            { className: 'oi-chat-dock' },
-            h(
-              'div',
-              { className: 'oi-chat-dock-inner' },
-              h(
+          isObjSplitLayout
+            ? h(
                 'div',
-                { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                ...(isRetestMode
-                  ? [
-                      '我的第 1 关思路：',
-                      '我的第 2 关关系式：',
-                      '我的第 3 关边界坑：',
-                      '先暂停，我明天画图再独立想',
-                    ]
-                  : chat.subMode === 'concept-learn'
-                    ? [
-                        '听懂了！再出 1 个小例子考我',
-                        '这一步还有点晕，换个大白话比喻讲',
-                        '这个点在八级客观题里常怎么挖坑？',
-                        '帮我总结成 3 句考场口诀',
-                      ]
-                    : [
-                        'A',
-                        'B',
-                        'C',
-                        'D',
-                        '✏️ 没听懂，撤掉字母退回小数字/画图',
-                        '🏷️ 帮我核对符号标牌（编号/位置/时间）',
-                        '给我一组 N≤4 的小反例',
-                        '请按 3 行通关秘籍卡帮我总结这道题',
-                      ]
-                ).map((quick) =>
-                  h(
-                    'button',
-                    {
-                      key: quick,
-                      type: 'button',
-                      className: 'oi-chip',
-                      disabled: chat.sending,
-                      onClick: () => {
-                        if (isRetestMode && /思路：|关系式：|边界坑：/.test(quick)) {
-                          setState({ agyChat: { ...chat, draft: quick } })
-                          replyInputRef.current?.focus?.()
-                          return
-                        }
-                        void sendAgyMessage(quick)
-                      },
-                    },
-                    quick,
-                  ),
-                ),
-              ),
-              renderAttachmentStrip(st.replyImages || [], {
-                removable: true,
-                keyPrefix: 'reply',
-                onRemove: (rmIdx) =>
-                  setState({
-                    replyImages: (st.replyImages || []).filter((_, i) => i !== rmIdx),
-                  }),
-              }),
-              h('input', {
-                ref: replyImgInputRef,
-                type: 'file',
-                accept: 'image/png,image/jpeg,image/webp',
-                multiple: true,
-                style: { display: 'none' },
-                onChange: async (e) => {
-                  const files = e.target?.files
-                  const nextImgs = await readAndCompressImages(files, st.replyImages || [])
-                  setState({ replyImages: nextImgs })
-                  try { e.target.value = '' } catch { /* ignore */ }
-                },
-              }),
-              h(
-                'div',
-                { style: { display: 'flex', gap: 8, alignItems: 'flex-end' } },
-                h(
-                  'div',
-                  { style: { display: 'grid', gap: 5, flexShrink: 0 } },
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'oi-btn',
-                      title: '上传或 Ctrl+V 粘贴截图',
-                      disabled: chat.sending,
-                      style: { padding: '6px 10px', fontSize: 12.5 },
-                      onClick: () => replyImgInputRef.current?.click?.(),
-                    },
-                    (st.replyImages || []).length > 0 ? `🖼️ ${st.replyImages.length}/3` : '🖼️ 加图',
-                  ),
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: `oi-btn ${st.replyPreviewMd ? 'oi-chip-active' : ''}`,
-                      title: '预览输入内容的 Markdown 排版效果',
-                      style: { padding: '5px 10px', fontSize: 12 },
-                      onClick: () => setState({ replyPreviewMd: !st.replyPreviewMd }),
-                    },
-                    st.replyPreviewMd ? '✏️ 编辑' : '👁️ 预览 Markdown',
-                  ),
-                ),
-                st.replyPreviewMd
-                  ? h(
-                      'div',
-                      { className: 'oi-md-preview', style: { flex: 1, minHeight: 44, maxHeight: 150, overflowY: 'auto' } },
-                      chat.draft.trim()
-                        ? renderRichMessage(chat.draft, 'reply-md-prev')
-                        : h('span', { style: { color: C.sub, fontSize: 13 } }, '（空内容 · 点左侧「✏️ 编辑」继续写 Markdown）'),
-                    )
-                  : h('textarea', {
-                      ref: replyInputRef,
-                      className: 'oi-reply-textarea',
-                      rows: 2,
-                      value: chat.draft,
-                      disabled: chat.sending,
-                      placeholder: chat.subMode === 'concept-learn'
-                        ? '支持多行 Markdown / 代码块 / Ctrl+V 贴图，Enter 发送，Shift+Enter 换行…'
-                        : '回复 A/B/C、贴多行 Markdown/代码，或 Ctrl+V 贴截图（Enter 发送，Shift+Enter 换行）…',
-                      onChange: (e) => setState({ agyChat: { ...chat, draft: e.target.value } }),
-                      onPaste: async (e) => {
-                        const imgs = extractClipboardImages(e)
-                        if (imgs.length > 0) {
-                          e.preventDefault()
-                          const nextImgs = await readAndCompressImages(imgs, st.replyImages || [])
-                          setState({ replyImages: nextImgs })
-                        }
-                      },
-                      onKeyDown: (e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault()
-                          void sendAgyMessage(chat.draft, { images: st.replyImages || [] })
-                        }
-                      },
-                    }),
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'oi-btn oi-btn-primary',
-                    style: { padding: '11px 20px', fontSize: 14 },
-                    disabled: chat.sending || (!chat.draft.trim() && (st.replyImages || []).length === 0),
-                    onClick: () => sendAgyMessage(chat.draft, { images: st.replyImages || [] }),
-                  },
-                  chat.sending ? '思考中…' : '发送',
-                ),
-              ),
-            ),
-          ),
+                { className: 'oi-chat-workspace' },
+                h('div', { className: 'oi-obj-side-pane' }, problemPreviewCard),
+                h('div', { className: 'oi-chat-col' }, messagesEl, composerEl),
+              )
+            : messagesEl,
+          !isObjSplitLayout ? composerEl : null,
         )
       }
 
