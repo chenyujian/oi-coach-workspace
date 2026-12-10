@@ -48,11 +48,17 @@
       {
         "pid": "1800",
         "title": "[GESP202603 八级] 消息查找",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "倍增",
+          "模拟",
+          "GESP八级"
+        ],
+        "submissions": 1,
+        "bestScore": 25,
+        "bestStatus": "RE",
+        "verdicts": [
+          "RE"
+        ]
       }
     ]
   },
