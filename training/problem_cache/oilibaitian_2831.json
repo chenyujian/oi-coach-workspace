@@ -1,0 +1,18 @@
+{
+  "platform": "信奥李拜天",
+  "pid": "2831",
+  "title": "2831 [ABC156D] Bouquet",
+  "url": "https://www.oilibaitian.cn/p/2831",
+  "tags": [
+    "组合数学",
+    "AtCoder"
+  ],
+  "is_objective": false,
+  "statement": "## 题目描述\n\n有 $n$ 种不同的花。小 A 想用它们做一束花——即从这 $n$ 种花里选出**至少一种**（每种最多选一次），构成一个非空子集。\n\n但是，他不想要「恰好选了 $a$ 种花」或「恰好选了 $b$ 种花」的花束。\n\n求一共有多少种满足条件的花束，结果对 $10^9 + 7$ 取模。\n\n## 输入格式\n\n输入一行三个整数 $n, a, b$。\n\n## 输出格式\n\n输出一个整数，代表答案对 $10^9 + 7$ 取模的结果。\n\n## 样例\n\n### 样例输入 #1\n\n```\n4 1 3\n```\n\n### 样例输出 #1\n\n```\n7\n```\n\n### 样例输入 #2\n\n```\n1000000000 141421 173205\n```\n\n### 样例输出 #2\n\n```\n34076506\n```\n\n### 样例输入 #3\n\n```\n5 2 4\n```\n\n### 样例输出 #3\n\n```\n16\n```\n\n## 数据范围\n\n- $1 \\le n \\le 10^9$\n- $1 \\le a < b \\le \\min(n, 2 \\times 10^5)$\n",
+  "attempts": 1,
+  "best_score": 50,
+  "trajectory": "RE",
+  "latest_verdict": "RE",
+  "latest_score": 50,
+  "latest_code": "#include<bits/stdc++.h>\r\n#define int long long\r\nusing namespace std;\r\nstruct node{\r\n\tint x,y;\r\n};\r\nint mod=1e9+7;\r\nint fib[222222];\r\nint f(int a,int b){\r\n    if (b==0){\r\n        return 1;\r\n    }\r\n    a%=mod; \r\n    int h=f(a,b/2);\r\n    int x=h*h;\r\n    x%=mod;\r\n    if (b%2==1) {\r\n        x*=a;\r\n        x%=mod;\r\n\t}\r\n    return x; \r\n}\r\nsigned main(){\r\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\r\n\tint n,a,b;\r\n\tcin>>n>>a>>b;\r\n\tfib[0]=1;\r\n\tfor(int i=1;i<=n;i++){\r\n\t\tfib[i]=fib[i-1]*i;\r\n\t}\r\n//\tfor(int i=1;i<=b;i++){\r\n//\t\tcout<<fib[i]<<\" \";\r\n//\t}\r\n//\tcout<<endl;\r\n\tint m=f(2,n)-1;\r\n\tint x=fib[n]/fib[n-a]/fib[a];\r\n\tint y=fib[n]/fib[n-b]/fib[b];\r\n//\tcout<<x<<\" \"<<y<<endl;\r\n\tcout<<m-x-y;\r\n\treturn 0;\r\n}\r\n"
+}
