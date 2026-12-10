@@ -16,11 +16,15 @@
           "组合数学",
           "AtCoder"
         ],
-        "submissions": 1,
-        "bestScore": 50,
-        "bestStatus": "RE",
+        "submissions": 5,
+        "bestScore": 100,
+        "bestStatus": "AC",
         "verdicts": [
-          "RE"
+          "RE",
+          "RE",
+          "WA",
+          "WA",
+          "AC"
         ]
       },
       {
