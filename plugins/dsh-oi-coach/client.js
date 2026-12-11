@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.3.0'
+    const APP_VERSION = '1.4.0'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -1032,6 +1032,7 @@ window.__ModuleLoader__.load({
         subMode: '',
         dailyModelingId: '',
         comboLabId: '',
+        codeGate: null,
         conversationId: null,
         previewQuery: '',
         messages: [],
@@ -1536,14 +1537,21 @@ window.__ModuleLoader__.load({
           stopInFlightPolling()
           if (rec) {
             const finalMsgs = Array.isArray(rec.messages) ? rec.messages : state.agyChat.messages
+            const polledGate = readCodeGateFromRecord(rec)
             setState({
               ...(inf?.error ? { error: inf.error } : {}),
+              ...(polledGate?.key && state.agyChat.codeGate?.key && polledGate.key !== state.agyChat.codeGate.key && polledGate.status === 'locked'
+                ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
+                : {}),
+              ...(polledGate?.status === 'requested' && state.agyChat.codeGate?.status !== 'requested' ? { codeGateOpen: true } : {}),
+              ...(polledGate?.status === 'passed' ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
               agyChat: {
                 ...state.agyChat,
                 title: rec.title || state.agyChat.title,
                 conversationId: rec.conversationId || state.agyChat.conversationId,
                 previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : state.agyChat.previewQuery,
                 messages: finalMsgs,
+                codeGate: polledGate || state.agyChat.codeGate || null,
                 activeModel: '',
                 sending: false,
                 elapsed: 0,
@@ -1638,6 +1646,7 @@ window.__ModuleLoader__.load({
           showCoachToolbox: false,
           confirmObjClearQid: null,
           replyPreviewMd: false,
+          ...(state.agyChat?.chatId !== rec.id ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
           ...(rec.subMode === 'gesp8-obj-review' ? { showHistoryRail: false } : {}),
           agyChat: {
             open: true,
@@ -1647,6 +1656,7 @@ window.__ModuleLoader__.load({
             subMode: rec.subMode || '',
             dailyModelingId: rec.dailyModelingId || '',
             comboLabId: rec.comboLabId || '',
+            codeGate: readCodeGateFromRecord(rec),
             conversationId: rec.conversationId || null,
             previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || ''),
             skipProblemContext: Boolean(rec.skipProblemContext),
@@ -1953,7 +1963,7 @@ window.__ModuleLoader__.load({
           ...state.agyChat,
           sending: false,
           elapsed: 0,
-          ...(clearMessages ? { open: false, chatId: null, conversationId: null, subMode: '', dailyModelingId: '', comboLabId: '', previewQuery: '', messages: [], title: '', draft: '' } : {}),
+          ...(clearMessages ? { open: false, chatId: null, conversationId: null, subMode: '', dailyModelingId: '', comboLabId: '', codeGate: null, previewQuery: '', messages: [], title: '', draft: '' } : {}),
         },
       })
     }
@@ -1980,6 +1990,7 @@ window.__ModuleLoader__.load({
       const subMode = reqSubMode === 'stress-gen' ? (isNew ? '' : String(prev.subMode || '')) : reqSubMode
       const dailyModelingId = opts.dailyModelingId !== undefined ? String(opts.dailyModelingId || '') : isNew ? '' : String(prev.dailyModelingId || '')
       const comboLabId = opts.comboLabId !== undefined ? String(opts.comboLabId || '') : isNew ? '' : String(prev.comboLabId || '')
+      const codeGateCard = opts.codeGateCard && typeof opts.codeGateCard === 'object' ? opts.codeGateCard : null
       let parentPin = opts.parentPin || (mode === 'parent' ? activeParentPin : '')
       if (mode === 'parent' && !parentPin && !state.data?.isWindows) {
         parentPin = ensureParentPin('继续家长教研对话，请输入家长口令：')
@@ -2040,7 +2051,7 @@ window.__ModuleLoader__.load({
         intakeText: '',
         intakePreviewMd: false,
         replyPreviewMd: false,
-        ...(isNew ? { chatHistory: nextChatHistory, intakeImages: [] } : { replyImages: [] }),
+        ...(isNew ? { chatHistory: nextChatHistory, intakeImages: [], codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : { replyImages: [] }),
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
         ...(isNew
           ? {
@@ -2062,6 +2073,7 @@ window.__ModuleLoader__.load({
           subMode,
           dailyModelingId,
           comboLabId,
+          codeGate: isNew ? null : prev.codeGate || null,
           conversationId: convId,
           previewQuery,
           skipProblemContext,
@@ -2097,6 +2109,7 @@ window.__ModuleLoader__.load({
             subMode: reqSubMode || undefined,
             dailyModelingId: dailyModelingId || undefined,
             comboLabId: comboLabId || undefined,
+            codeGateCard: codeGateCard || undefined,
             parentPin: parentPin || undefined,
             ...(attachedImgs.length > 0
               ? { images: attachedImgs.map((im) => ({ dataUrl: im.dataUrl, label: im.label })) }
@@ -2237,11 +2250,19 @@ window.__ModuleLoader__.load({
             title: nextTitle,
             previewQuery: nextPreviewQ,
             conversationId: res.conversationId || convId,
+            ...(res.codeGate && typeof res.codeGate === 'object'
+              ? { codeGate: { key: String(res.codeGate.key || ''), status: String(res.codeGate.status || 'locked') } }
+              : {}),
             activeModel: '',
             sending: false,
             elapsed: 0,
             messages: nextChatMsgs,
           },
+          ...(res.codeGate?.key && state.agyChat?.codeGate?.key && res.codeGate.key !== state.agyChat.codeGate.key && res.codeGate.status === 'locked'
+            ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
+            : {}),
+          ...(res.codeGate?.status === 'requested' && state.agyChat?.codeGate?.status !== 'requested' ? { codeGateOpen: true } : {}),
+          ...(res.codeGate?.status === 'passed' ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
         })
         if ((subMode || state.agyChat?.subMode) === 'gesp8-obj-review') {
           const syncRes = syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, {
@@ -2473,9 +2494,85 @@ window.__ModuleLoader__.load({
 
     const manuallyUnclearedKeys = new Set()
 
+    const CODE_GATE_ELIGIBLE_SUBMODES = new Set(['', 'gesp8-coach'])
+    const CODE_GATE_MIN_CHARS = 8
+    const CODE_GATE_CHIP_LABEL = '📝 我想写代码了：先填上机前自检卡'
+    const CODE_GATE_FIELDS = [
+      { k: 'a1', title: '① 数组标牌', hint: '要开哪些数组/表？每个的「方括号里填什么（范围多大）、格子里存什么」？' },
+      { k: 'a2', title: '② 核心表手算', hint: '最关键那张表/那个量，自己选 3~4 个小数字，一步步算出至少 2 个格子。' },
+      { k: 'a3', title: '③ 分段计划', hint: '先写哪一段？用什么小数据打印什么来验收？有部分分就写清先交哪部分。' },
+    ]
+
+    function readCodeGateFromRecord(rec) {
+      if (!rec || rec.mode === 'parent') return null
+      const key = String(rec.activeProbKey || '_chat').toLowerCase()
+      const entry = rec.codeGate && typeof rec.codeGate === 'object' ? rec.codeGate[key] : null
+      return entry && entry.status ? { key, status: String(entry.status) } : null
+    }
+
+    function isCodeGateEligibleChat(chat) {
+      return Boolean(chat) && (chat.mode || 'coach') === 'coach' && CODE_GATE_ELIGIBLE_SUBMODES.has(String(chat.subMode || ''))
+    }
+
+    function submitCodeGateCard() {
+      const chat = state.agyChat
+      if (!isCodeGateEligibleChat(chat) || chat.sending || !chat.chatId) return
+      const d = state.codeGateDraft || {}
+      const vals = CODE_GATE_FIELDS.map((f) => String(d[f.k] || '').trim())
+      const shortIdx = vals.findIndex((v) => v.replace(/\s+/g, '').length < CODE_GATE_MIN_CHARS)
+      if (shortIdx >= 0) {
+        setState({ notice: { text: `自检卡「${CODE_GATE_FIELDS[shortIdx].title}」至少写 ${CODE_GATE_MIN_CHARS} 个字（用你自己的话 + 小数字）` } })
+        return
+      }
+      const displayText = ['📝 上机前自检卡', ...CODE_GATE_FIELDS.map((f, i) => `**${f.title}**：${vals[i]}`)].join('\n\n')
+      void sendAgyMessage(displayText, { displayText, codeGateCard: { a1: vals[0], a2: vals[1], a3: vals[2] } })
+    }
+
+    function renderCodeGateCard(chat, st) {
+      if (!isCodeGateEligibleChat(chat) || !chat.chatId) return null
+      const status = chat.codeGate?.status || 'locked'
+      if (status === 'passed' || !(status === 'requested' || st.codeGateOpen)) return null
+      const d = st.codeGateDraft || {}
+      return h(
+        'div',
+        {
+          className: 'oi-code-gate-card',
+          style: { border: `1.5px solid ${C.warn || C.accent}`, borderRadius: 12, padding: '10px 12px', display: 'grid', gap: 8, background: C.layer },
+        },
+        h(
+          'div',
+          { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+          h('div', { style: { fontWeight: 800, fontSize: 14 } }, '📝 上机前自检卡（用你自己的话 + 小数字，教练确认后再写代码）'),
+          status === 'requested'
+            ? null
+            : h('button', { type: 'button', className: 'oi-btn', style: { padding: '2px 8px', fontSize: 12 }, onClick: () => setState({ codeGateOpen: false }) }, '收起'),
+        ),
+        ...CODE_GATE_FIELDS.map((f) =>
+          h(
+            'label',
+            { key: f.k, style: { display: 'grid', gap: 4, fontSize: 12.5 } },
+            h('span', { style: { fontWeight: 700 } }, `${f.title}：`, h('span', { style: { fontWeight: 400, color: C.sub } }, f.hint)),
+            h('textarea', {
+              className: 'oi-textarea',
+              style: { minHeight: 52, border: `1px solid ${C.border}`, borderRadius: 8, padding: '6px 10px' },
+              rows: 2,
+              value: String(d[f.k] || ''),
+              disabled: chat.sending,
+              onChange: (e) => setState({ codeGateDraft: { ...(state.codeGateDraft || {}), [f.k]: e.target.value } }),
+            }),
+          ),
+        ),
+        h(
+          'button',
+          { type: 'button', className: 'oi-btn oi-btn-primary', disabled: chat.sending, onClick: () => submitCodeGateCard() },
+          '交给教练验卡',
+        ),
+      )
+    }
+
     function stripCoachControlTags(text) {
       return String(text || '')
-        .replace(/\[\[(?:OBJ_(?:VARIANT_PASS|CLEARED):\d+|MODEL_PASS:[a-z0-9_-]+|COMBO_UNLOCK:[a-z0-9_-]+)\]\]/gi, '')
+        .replace(/\[\[(?:OBJ_(?:VARIANT_PASS|CLEARED):\d+|MODEL_PASS:[a-z0-9_-]+|COMBO_UNLOCK:[a-z0-9_-]+|CODE_GATE_READY|CODE_GATE_PASS:[^\]\n]{1,80})\]\]/gi, '')
         .replace(/\n{3,}/g, '\n\n')
         .trim()
     }
@@ -7232,6 +7329,10 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'oi-chat-dock-inner' },
+            renderCodeGateCard(chat, st),
+            isCodeGateEligibleChat(chat) && chat.chatId && chat.codeGate?.status === 'passed'
+              ? h('div', { style: { fontSize: 12, color: C.ok, fontWeight: 700 } }, '✅ 已过上机前自检卡：分段写，先把中间表打印出来用小数据验收')
+              : null,
             h(
               'div',
               { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
@@ -7258,6 +7359,9 @@ window.__ModuleLoader__.load({
                       '🏷️ 帮我核对符号标牌（编号/位置/时间）',
                       '给我一组 N≤4 的小反例',
                       '请按 3 行通关秘籍卡帮我总结这道题',
+                      ...(isCodeGateEligibleChat(chat) && chat.chatId && chat.codeGate?.status !== 'passed'
+                        ? [CODE_GATE_CHIP_LABEL]
+                        : []),
                     ]
               ).map((quick) =>
                 h(
@@ -7268,6 +7372,10 @@ window.__ModuleLoader__.load({
                     className: 'oi-chip',
                     disabled: chat.sending,
                     onClick: () => {
+                      if (quick === CODE_GATE_CHIP_LABEL) {
+                        setState({ codeGateOpen: true })
+                        return
+                      }
                       if (isRetestMode && /思路：|关系式：|边界坑：/.test(quick)) {
                         setState({ agyChat: { ...chat, draft: quick } })
                         replyInputRef.current?.focus?.()
@@ -10758,6 +10866,8 @@ window.__ModuleLoader__.load({
       __testHooks: {
         computeObjQuestionGate,
         stripCoachControlTags,
+        readCodeGateFromRecord,
+        isCodeGateEligibleChat,
       },
       apply(ctx) {
         ensureStyles()
