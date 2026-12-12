@@ -1,6 +1,16 @@
 {
-  "updatedAt": "2026-12-12T02:08:56.154Z",
+  "updatedAt": "2026-12-12T02:10:58.613Z",
   "items": [
+    {
+      "id": "fb-1797041458613-19e2ec",
+      "ts": "2026-12-12T02:10:58.613Z",
+      "category": "feature",
+      "text": "这个吗，我不想用那个hydrogen了，有点菜，搞个模型选择器吧",
+      "pageTab": "coach",
+      "activeTitle": "听课讲透 · 第 1 关 · 加乘原理与有序无序",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1797041336154-6bea56",
       "ts": "2026-12-12T02:08:56.154Z",
