@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.5.7'
+    const APP_VERSION = '1.6.0'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.0',
+        date: '2026-12-12',
+        items: [
+          '每周回头看一题。ABC 赛后选一题，首页按进度推荐补题、独立重写或隔周口述。',
+          '家长分别确认独立提交和口述，隔月换题。可以顺延或暂停，不会把旧提交当成新成绩。',
+        ],
+      },
       {
         version: 'v1.5.7',
         date: '2026-12-12',
@@ -506,6 +514,24 @@ window.__ModuleLoader__.load({
         border-radius: 14px;
         padding: 18px 20px;
       }
+      .oi-rv-stack, .oi-rv-item, .oi-rv-card { display: grid; gap: 12px; min-width: 0; }
+      .oi-rv-card { width: 100%; box-sizing: border-box; gap: 7px; border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 26%, var(--dsw-alias-border-l1)); background: linear-gradient(105deg, color-mix(in srgb, var(--dsw-alias-brand-primary) 6%, var(--dsw-alias-bg-base)), var(--dsw-alias-bg-layer-2)); }
+      .oi-rv-card > .oi-rv-row:last-child { margin-top: 5px; }
+      .oi-rv-bar { width: 100%; box-sizing: border-box; padding: 4px 0; }
+      .oi-rv-bar b, .oi-rv-head b, .oi-rv-kicker { margin-right: auto; }
+      .oi-rv-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+      .oi-rv-kicker { font-size: 13px; color: var(--dsw-alias-brand-primary); }
+      .oi-rv-note, .oi-rv-date { font-size: 13px; line-height: 1.65; color: var(--dsw-alias-label-secondary); }
+      .oi-rv-date { font-variant-numeric: tabular-nums; }
+      .oi-modal.oi-rv-modal { width: min(680px, 94vw); }
+      .oi-rv-head, .oi-rv-error { padding: 12px 20px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+      .oi-rv-error { color: var(--dsw-alias-state-error-primary); }
+      .oi-rv-body { padding: 22px; overflow-y: auto; font-size: 14px; line-height: 1.55; }
+      .oi-rv-item { border-top: 1px solid var(--dsw-alias-border-l1); padding: 14px 0 3px; gap: 9px; }
+      .oi-rv-input, .oi-rv-paper { border: 1px solid var(--dsw-alias-border-l1); border-radius: 9px; padding: 8px; color: inherit; background: var(--dsw-alias-bg-layer-2); }
+      .oi-rv-paper { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 31vh; overflow: auto; line-height: 1.7; padding: 14px; }
+      .oi-rv-input { max-width: 150px; font: inherit; }
+      .oi-rv-body summary, .oi-rv-body label { cursor: pointer; }
       .oi-card-flat {
         background: var(--dsw-alias-bg-layer-2);
         border-radius: 14px;
@@ -1145,6 +1171,9 @@ window.__ModuleLoader__.load({
 
     const listeners = new Set()
     let state = {
+      reviewBusy: false,
+      reviewModal: null,
+      reviewError: '',
       loading: true,
       error: null,
       notice: null,
@@ -1603,8 +1632,9 @@ window.__ModuleLoader__.load({
         const sync = res?.sync || null
         if (!sync) return
         setState({ syncStatus: sync })
-        if (seenPullAt !== undefined && sync.lastPullAt && sync.lastPullAt !== seenPullAt) {
-          if (!state.agyChat?.sending && !state.busy) {
+        const reviewTick = Date.now() >= state.data?.reviewCenter?.refreshAt
+        if (reviewTick || seenPullAt !== undefined && sync.lastPullAt && sync.lastPullAt !== seenPullAt) {
+          if (!state.agyChat?.sending && !state.busy && !state.reviewBusy) {
             seenPullAt = sync.lastPullAt
             void loadOverview()
           }
@@ -4414,9 +4444,352 @@ window.__ModuleLoader__.load({
       })
     }
 
+    const REVIEW_REASONS = { idea: '还没想出办法', code: '写出来了，没通过', time: '时间不够', again: '想再独立做一次' }
+    const REVIEW_STEPS = {
+      learn: '重新读题', rewrite: '独立重写', oral: '隔周回想', variant: '换一道题',
+      checking: '等待核对提交', told: '口述待确认', transfer: '等待家长选新题', done: '换题已讲清', skip: '这场先不选',
+    }
+    const rvName = pid => String(pid || '').replace('_', ' ').toUpperCase()
+    const rvBtn = (label, fn, primary = false, off = false) => h('button', {
+      type: 'button', className: primary ? 'oi-btn oi-btn-primary' : 'oi-btn',
+      disabled: off || !!state.reviewBusy, onClick: fn,
+    }, label)
+    const rvRow = (...children) => h('div', { className: 'oi-rv-row' }, ...children)
+    const rvNote = text => h('div', { className: 'oi-rv-note' }, text)
+    const rvTitle = text => h('div', { style: { fontSize: 17, fontWeight: 750 } }, text)
+
+    function openReview(view = 'list', props = {}) {
+      setState({ reviewModal: view ? { view, ...props } : null, reviewError: '' })
+    }
+
+    function reviewForm(patch) {
+      setState({ reviewModal: { ...state.reviewModal, ...patch }, reviewError: '' })
+    }
+
+    function pickContest(race) {
+      const chosen = race?.suggested || race?.choices[0]?.pid || ''
+      openReview('pick', { contest: race?.contest || '', letter: chosen.split('_')[1] || '', reason: '' })
+    }
+
+    function reviewLabel(it) {
+      if (it.paused) return it.conflict ? '两端安排不同，请重新核对' : '暂时放一放'
+      if (it.pendingEnd) return '已收藏，待确认比赛结束'
+      if (it.step === 'checking' && it.proofDay) return '已收到新 AC，待核对是否独立'
+      if (it.assisted) return '教练练习'
+      return REVIEW_STEPS[it.step]
+    }
+
+    async function reviewRequest(action, item, fields = {}) {
+      const verify = ['confirm', 'end', 'history', 'retry', 'assign', 'resolve'].includes(action)
+      const pin = verify ? ensureParentPin('家长确认本次复习，请输入家长口令') : ''
+      if (verify && !pin) throw new Error('已取消家长确认')
+      try {
+        return await fetchJson(API + '/review-center', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(pin ? { 'x-oi-parent-pin': pin } : {}) },
+          body: JSON.stringify({ action, id: item.id, contest: item.contest, ...fields }),
+        })
+      } catch (err) {
+        if (verify) activeParentPin = ''
+        throw err
+      }
+    }
+
+    async function reviewDo(action, item, fields = {}) {
+      if (state.reviewBusy) return
+      setState({ reviewBusy: true, reviewError: '' })
+      try {
+        const res = await reviewRequest(action, item, fields)
+        if (res.review) setState({ data: { ...state.data, reviewCenter: res.review } })
+        if (action === 'start' || action === 'paper') {
+          const current = res.review?.items.find(i => i.contest === item.contest) || item
+          const result = res.paper ? res : await reviewRequest('paper', current)
+          openReview('work', { id: current.id, paper: result.paper })
+          return
+        }
+        if (action === 'help') {
+          const current = res.review.items.find(i => i.contest === item.contest)
+          if (current && !current.paused) {
+            openReview('result', { text: '已结束独立尝试，接下来单独练习。', id: current.id })
+            await reviewCoach(current, false)
+            return
+          }
+        }
+        const following = res.review.items.find(i => i.contest === item.contest)
+        const messages = {
+          pick: '已经留下 ' + rvName(fields.pid) + '。今天不用重写。',
+          tell: '已经记下你讲过了，等家长听完确认。',
+          submit: '已记录提交。等待同步和家长核对，无需重交。',
+          stuck: '先停在这里，之前的独立记录会保留。',
+          later: '已顺延，不算答错。', skip: '本场没有新增复习。', undo: '已撤回选择。',
+          learned: '练习已记录。隔几天再自己试一次。', pause: '已暂停，可从全部安排里恢复。',
+          confirm: item.step === 'checking' ? '已确认这次独立重写。' : '已确认这次口述。',
+        }
+        openReview('result', { text: messages[action] || '安排已更新。', id: following?.id })
+      } catch (err) {
+        const text = err?.message || '没有保存成功，请再试一次'
+        if (state.reviewModal) setState({ reviewError: text })
+        else setState({ error: text })
+      } finally {
+        setState({ reviewBusy: false })
+      }
+    }
+
+    async function reviewCoach(it, strict) {
+      if (state.agyChat?.sending || state.agyChat?.open && state.agyChat?.messages?.length) {
+        setState({ reviewError: '请先回到当前对话，结束后再开启新会话。' })
+        return
+      }
+      if (!state.useAgyBrain || !(state.data?.openai?.ready || state.data?.agy?.ready)) {
+        setState({ reviewError: '当前没有直连教练，可先自己读题，或直接讲给家长听。' })
+        return
+      }
+      const pid = it.variant || it.pid
+      const sheet = state.reviewModal?.paper?.statement || ''
+      const title = (strict ? '闭卷口述 · ' : '重新理解 · ') + rvName(pid)
+      openReview(null)
+      await launchCoachSession({
+        title, displayText: title, previewQuery: pid, autoOpenPreview: false,
+        ...(strict ? { inlinePreview: { pid, title, statement: sheet } } : {}),
+        subMode: strict ? 'closed-book-retest' : '',
+        returnNav: { tab: 'coach', closeChat: true, label: '↩ 返回复习', reviewId: it.id },
+        prompt: strict
+          ? '请对 AtCoder ' + pid + ' 进行严格闭卷口试。一次只问一步，不能提示做法、公式、代码或旧错因。'
+          : '我想重新理解 AtCoder ' + pid + '。请从一个小例子开始，一次只问一步，保留上机前自检，让我自己调试。',
+      })
+    }
+
+    function reviewEvidence(it) {
+      const notes = []
+      if (it.independent) notes.push(it.independent + ' 独立重写已确认')
+      if (it.oral) notes.push(it.oral + ' 口述已确认')
+      if (it.transfer) notes.push(it.transfer + ' 换题口述已确认')
+      if (it.step === 'checking') notes.push(it.proofDay ? it.proofDay + ' 新 AC' : '等待本次开始后的新 AC，无需重新提交')
+      if (it.step === 'told') notes.push(it.reported + ' 已自述讲完')
+      if (it.due && !it.paused && !it.pendingEnd && !['checking', 'told'].includes(it.step)) notes.push(it.due + ' 起可安排')
+      return notes.length ? rvNote(notes.join('　·　')) : null
+    }
+
+    // 已有复测继续使用原来的卡片与验收入口。此处只负责选一项，不写第二份进度。
+    function existingReview(data, entries, renderCard) {
+      const rc = data.reviewCenter
+      if (!rc || rc.unavailable || rc.blocked || rc.served || rc.mainId || rc.raceId) return null
+      const gq = data.geoQuad
+      const geo = gq?.retestDueNow && gq.retestCards?.find(c => c.id === gq.recommendedRetestId && !c.passed)
+      const candidates = entries.filter(({ item: i }) => i.dueNow && i.dueDate && !i.waitingAc &&
+        (i.isObjective ? i.objSummary?.attempts && !i.objSummary?.wrongDetailPending : i.ojSolved && !rc.writes))
+      candidates.sort((a, b) => a.item.dueDate.localeCompare(b.item.dueDate) || a.item.id.localeCompare(b.item.id))
+      const next = candidates[0]
+      const day = rc.today
+      const isToday = value => value && new Date(Date.parse(value) + 8 * 3600000).toJSON()?.slice(0, 10) === day
+      const touchedToday = Object.values(state.retestRecords || {}).some(r => isToday(r?.ts)) ||
+        gq?.retestCards?.some(c => isToday(c.passedAt))
+      if (touchedToday || (!next && !geo) || state.reviewRestDay === day) return null
+      try {
+        if (localStorage.getItem('oi-review-rest-day') === day) return null
+      } catch { /* 无本机存储时仍在本次会话保留 */ }
+      const rest = () => {
+        try { localStorage.setItem('oi-review-rest-day', day) } catch { /* 仅本次会话 */ }
+        setState({ reviewRestDay: day })
+      }
+      return h('section', { className: 'oi-card oi-rv-card' },
+        rvRow(h('b', { className: 'oi-rv-kicker' }, '今日复习 · 只做一项'), rvBtn('今天先放一放', rest)),
+        next ? renderCard(next, true) : rvRow(rvTitle('看图读式 · 换一张图'),
+          rvBtn('打开换图复测', () => setState({ tab: 'gesp8', gesp8SubTab: 'objective', geoQuadOpen: true,
+            geoQuadScope: 'retest', geoQuadCardId: geo.id }), true)))
+    }
+
+    function ReviewHome({ data, library = false }) {
+      const rc = data.reviewCenter
+      if (!rc || rc.blocked) return null
+      if (rc.unavailable) return rvNote('复习记录暂时无法读取。请同步后刷新。')
+      const it = rc.items.find(i => i.id === rc.mainId)
+      const race = rc.races.find(r => r.contest === rc.raceId)
+      const todo = rc.items.filter(i => i.actions.some(a => ['confirm', 'end', 'assign', 'resolve'].includes(a))).length
+      const list = rvBtn(!data.isWindows && todo ? '家长回看 · ' + todo : '全部安排', () => openReview())
+      const pick = rvBtn('ABC 赛后选题', () => pickContest(race))
+      if (library || !it && !race) {
+        return h('div', { className: 'oi-rv-row oi-rv-bar' },
+          h('b', null, library ? '每周复习' : rc.served ? '今天先到这里' : '复习中心'),
+          library ? rvNote('同一道题，只跟进下一步') : null, pick, list)
+      }
+      const speaking = ['oral', 'variant'].includes(it?.step)
+      const title = race ? '这场想留下哪一题？' : reviewLabel(it) + ' · ' + rvName(it.variant || it.pid)
+      const desc = race ? '本场有一道试过还没通过的题。只留一题，也可以不选。'
+        : it.step === 'oral' ? it.independent + ' 已经独立通过。收起旧代码，今天只讲一遍。'
+          : it.step === 'variant' ? '换个新题，先自己讲一遍。'
+            : it.assisted ? '接着上次卡住的地方想。练完以后，再单独安排一次重写。'
+              : it.step === 'rewrite' ? '用空白文件独立尝试，保留上机前自检。' : '先自己读一遍题。卡住时可以另开一轮教练练习。'
+      return h('section', { className: 'oi-card oi-rv-card', 'aria-label': '今日复习' },
+        rvRow(h('b', { className: 'oi-rv-kicker' }, race ? 'ABC 赛后选题' : '今日复习 · 只做一项'),
+          h('span', { className: 'oi-rv-date' }, rc.today)),
+        rvTitle(title), rvNote(desc),
+        rvRow(race ? rvBtn('挑一题', () => pickContest(race), true)
+          : rvBtn(it.opened ? '继续这一题' : speaking ? '开始回想' : '打开题面',
+            () => reviewDo(it.opened ? 'paper' : 'start', it), true),
+          race ? rvBtn('这场先不选', () => reviewDo('skip', race))
+            : rvBtn('改天再做', () => reviewDo('later', it)),
+          race ? null : pick, list))
+    }
+
+    function reviewPick(rc, m) {
+      const race = rc.races.find(r => r.contest === m.contest)
+      const pid = m.contest + '_' + m.letter
+      const ref = { contest: m.contest, id: race?.id || rc.cleared[m.contest] || 'root' }
+      const valid = /^abc\d{3,4}$/.test(m.contest)
+      const choice = race?.choices.find(c => c.pid === pid)
+      return h('div', { className: 'oi-rv-stack' },
+        rvTitle('挑一道，留给下次'),
+        rvNote('只选你读过或尝试过的题。没有提交记录也可以手动填写。'),
+        rvRow(h('label', null, '场次　', h('input', {
+          className: 'oi-rv-input', placeholder: 'ABC 场次号', maxLength: 7, value: m.contest.replace(/^abc/, ''),
+          onChange: ev => reviewForm({ contest: 'abc' + ev.target.value.replace(/\D/g, '').slice(0, 4), letter: '', reason: '' }),
+        })), h('label', null, '题号　', h('select', {
+          className: 'oi-rv-input', value: m.letter, onChange: ev => reviewForm({ letter: ev.target.value }),
+        }, h('option', { value: '' }, '请选择'), ...'abcdefgh'.split('').map(a => h('option', { key: a, value: a }, a.toUpperCase()))))),
+        rc.races.length ? rvRow(...rc.races.slice(0, 5).map(r =>
+          rvBtn(r.contest.toUpperCase(), () => pickContest(r), r.contest === m.contest))) : null,
+        race ? rvRow(...race.choices.map(c => rvBtn(rvName(c.pid) + (c.passed === true ? ' · 赛中已过' :
+          c.pid === race.suggested ? ' · 推荐' : c.passed === false ? ' · 赛中未过' : ' · 有提交'),
+          () => reviewForm({ letter: c.pid.split('_')[1] }), c.pid === pid))) : null,
+        valid && !race?.verified ? rvNote('未核对到本场时间。可以先收藏，赛程同步或家长确认结束后才能练习。') : null,
+        valid && m.letter && !choice ? rvNote('手动选择的题不会自动记为做错。') : null,
+        h('b', null, '当时卡在哪儿？'),
+        rvRow(...Object.entries(REVIEW_REASONS).map(([key, text]) => rvBtn(text, () => reviewForm({ reason: key }), m.reason === key))),
+        rvRow(rvBtn('留到下次', () => reviewDo('pick', ref, { pid, reason: m.reason }), true, !valid || !m.letter || !m.reason),
+          rvBtn('这场先不选', () => reviewDo('skip', ref), false, !valid)))
+    }
+
+
+    function reviewList(rc, data) {
+      const pending = rc.items.filter(it => !['skip', 'done'].includes(it.step))
+      const completed = rc.items.filter(it => !pending.includes(it))
+      function row(it) {
+        const has = a => it.actions.includes(a)
+        const edit = action => openReview('edit', { action, item: it, pid: action === 'history' ? it.pid : '',
+          day: action === 'schedule' && it.due > rc.today ? it.due : rc.today })
+        if (it.conflict) {
+          const labels = { pick: '选题', history: '补录', skip: '跳过', retry: '重练', undo: '撤回',
+            schedule: '改期', stuck: '想不起来', start: '开始', submit: '提交', confirm: '确认',
+            learned: '弄懂', later: '延后', help: '求助', pause: '暂停', assign: '换题', tell: '口述', end: '已结束', recheck: '再口试' }
+          return h('section', { key: it.id, className: 'oi-rv-item' },
+            rvTitle(rvName(it.contest) + ' · 两端安排不同'),
+            has('resolve') ? rvNote('核对后选择要继续的记录，另一份保留在历史中。') : rvNote('已暂停，等家长核对两边的安排。'),
+            ...(it.choices || []).map(c => rvBtn('保留 ' + (c.side === 'mac' ? 'Mac' : 'Windows') + ' · ' +
+              c.day + ' ' + rvName(c.pid) + ' ' + (labels[c.action] || '安排'), () => reviewDo('resolve', it, { choice: c.id }))))
+        }
+        return h('section', { key: it.id, className: 'oi-rv-item' },
+          rvRow(h('b', null, rvName(it.variant || it.pid || it.contest)), h('span', { className: 'oi-pill' }, reviewLabel(it))),
+          it.variant ? rvNote('原题 ' + rvName(it.pid)) : null,
+          reviewEvidence(it),
+          it.reason && !it.independent ? rvNote('当时的情况　' + REVIEW_REASONS[it.reason]) : null,
+          !data.isWindows && has('confirm') ? rvNote(it.step === 'checking'
+            ? '新 AC 只能证明程序通过。亲眼确认这次用空白文件独立完成、自检和调试后，再点确认。'
+            : '听孩子自己讲清做法和理由，并用一个小例子说明。没有听到就先留空。') : null,
+          rvRow(
+            has('start') ? rvBtn('开始这一题', () => reviewDo('start', it), true) : null,
+            it.opened && has('stuck') ? rvBtn('继续这一题', () => reviewDo('paper', it), true) : null,
+            has('confirm') ? rvBtn(it.step === 'checking' ? '确认独立重写' : '听过了，讲清了', () => reviewDo('confirm', it), true) : null,
+            has('recheck') ? rvBtn('重新口试', () => reviewDo('recheck', it)) : null,
+            has('retry') ? rvBtn('还要再练一次', () => reviewDo('retry', it)) : null,
+            has('end') ? rvBtn('已核对比赛结束', () => reviewDo('end', it), true) : null,
+            has('history') ? rvBtn('补录独立通过', () => edit('history')) : null,
+            has('assign') ? rvBtn('选一道新题', () => edit('assign'), true) : null,
+            has('schedule') ? rvBtn(it.paused ? '重新安排' : '改日期', () => edit('schedule')) : null,
+            has('pause') ? rvBtn('先放一放', () => reviewDo('pause', it)) : null,
+            has('undo') ? rvBtn('撤回选择', () => reviewDo('undo', it)) : null,
+            it.step === 'checking' && has('stuck') ? rvBtn('这次没通过', () => reviewDo('stuck', it)) : null))
+      }
+      return h('div', { className: 'oi-rv-stack' },
+        rvRow(rvTitle('每周回头看一题'), rvBtn('ABC 赛后选题', () => pickContest(), true),
+          !data.isWindows ? rvBtn('补录历史重写', () => openReview('edit', { action: 'history', pid: '', day: rc.today })) : null),
+        !data.isWindows ? rvNote('家长回看　独立重写、隔周口述、换题口述分别确认。确认后请通过「立即双向同步」发给孩子。') : null,
+        !pending.length ? rvNote('暂时没有进行中的题。没有合适的题就留空。') : null,
+        ...pending.map(row),
+        completed.length ? h('details', null, h('summary', null, '已完成或跳过 · ' + completed.length), ...completed.map(row)) : null)
+    }
+
+    function reviewEdit(rc, m) {
+      const history = m.action === 'history'
+      const schedule = m.action === 'schedule'
+      const pid = m.pid.toLowerCase().replace(/[\s-]+/g, '_')
+      const contest = pid.split('_')[0]
+      const target = m.item || { contest, id: rc.cleared[contest] || 'root' }
+      return h('div', { className: 'oi-rv-stack' },
+        rvTitle(schedule ? '调整下次复习日期' : history ? '补录独立重写' : '选择一道新题'),
+        rvNote(schedule ? '只能在开放日之后调整。顺延不算失败。' : history
+          ? '请确认比赛已结束，孩子确实独立重写。系统还会核对当天的通过记录。'
+          : '请确认该场比赛已经结束，题目适合迁移、孩子没有做过。只展示新题号和题面。'),
+        !schedule ? h('label', null, 'ABC 题号　', h('input', { className: 'oi-rv-input',
+          value: m.pid, disabled: history && !!m.item, placeholder: '如 abc487_c', maxLength: 12,
+          onChange: e => reviewForm({ pid: e.target.value }) })) : null,
+        schedule || history ? h('label', null, history ? '独立通过日期　' : '下次日期　', h('input', {
+          className: 'oi-rv-input', type: 'date', value: m.day, max: history ? rc.today : undefined,
+          min: schedule ? (m.item.due > rc.today ? m.item.due : rc.today) : undefined,
+          onChange: e => reviewForm({ day: e.target.value }),
+        })) : null,
+        rvRow(rvBtn('保存安排', () => reviewDo(m.action, target, { pid, day: m.day }), true,
+          !schedule && !/^abc\d{3,4}_[a-h]$/.test(pid)), rvBtn('返回', () => openReview())))
+    }
+
+    function reviewWork(it, m) {
+      const pid = it.variant || it.pid
+      const has = a => it.actions.includes(a)
+      const oral = has('tell')
+      const url = 'https://atcoder.jp/contests/' + pid.split('_')[0] + '/tasks/' + pid
+      return h('div', { className: 'oi-rv-stack' },
+        rvRow(h('b', { className: 'oi-rv-kicker' }, rvName(pid)), h('span', { className: 'oi-pill' }, reviewLabel(it))),
+        rvTitle(oral ? '如果今天碰到这道题，你会怎么想？' : '先用自己的话说说，题目要你求什么？'),
+        m.paper.statement ? h('div', { className: 'oi-rv-paper' }, m.paper.statement) :
+          rvNote('本地还没有题面。请打开 AtCoder 原题，回来后继续。'),
+        rvRow(rvBtn('打开原题', () => openOjUrl(url, rvName(pid))),
+          oral ? rvBtn('请闭卷考官提问', () => reviewCoach(it, true)) : null),
+        oral ? rvNote('讲给家长听即可，不录音。“我讲完了”只记录自述。') :
+          it.assisted ? rvNote('这是单独的教练练习，练完还要隔几天独立尝试。') :
+            h('div', { className: 'oi-rv-stack' },
+              h('b', null, '上机前先在纸上自检'),
+              rvNote('不看旧代码。三个步骤都完成后，在自己的空白文件里独立完成并提交。'),
+              ...['写清数组和每一格的含义', '用小数字手算核心过程', '列出分段打印和验收计划'].map((text, k) =>
+                h('label', { key: k }, h('input', { type: 'checkbox', checked: !!m.checks?.[k],
+                  onChange: ev => reviewForm({ checks: { ...m.checks, [k]: ev.target.checked } }) }), ' ', text))),
+        rvRow(
+          oral ? rvBtn('我讲完了', () => reviewDo('tell', it), true) : null,
+          has('submit') ? rvBtn('已独立提交，等待核对', () => reviewDo('submit', it, { checked: true }), true,
+            ![0, 1, 2].every(k => m.checks?.[k])) : null,
+          has('learned') ? rvBtn('已弄懂，隔几天重写', () => reviewDo('learned', it), it.assisted) : null,
+          has('help') ? rvBtn('结束独立尝试，找教练', () => reviewDo('help', it)) : null,
+          it.assisted ? rvBtn('打开教练练习', () => reviewCoach(it, false)) : null,
+          rvBtn('暂时想不起来', () => reviewDo('stuck', it)),
+          rvBtn('改天再做', () => reviewDo('later', it))))
+    }
+
+    function ReviewModal({ data, st }) {
+      const m = st.reviewModal
+      const rc = data?.reviewCenter
+      if (!m || !rc || rc.blocked || rc.unavailable) return null
+      const it = rc.items.find(i => i.id === m.id)
+      let content
+      if (m.view === 'pick') content = reviewPick(rc, m)
+      else if (m.view === 'edit') content = reviewEdit(rc, m)
+      else if (m.view === 'work' && it?.opened && it.actions.includes('stuck')) content = reviewWork(it, m)
+      else if (m.view === 'result') content = h('div', { className: 'oi-rv-stack', role: 'status' },
+        rvTitle(m.text), it ? rvNote(rvName(it.variant || it.pid || it.contest) + ' · ' + reviewLabel(it)) : null,
+        it ? reviewEvidence(it) : null,
+        rvRow(rvBtn('知道了', () => openReview(null), true), rvBtn('全部安排', () => openReview())))
+      else content = reviewList(rc, data)
+      return h('div', { className: 'oi-modal-bg', onKeyDown: e => {
+        if (e.key === 'Escape' && !st.reviewBusy) openReview(null)
+      } }, h('section', { role: 'dialog', 'aria-modal': true, 'aria-label': '复习中心', className: 'oi-modal oi-rv-modal' },
+        h('div', { className: 'oi-rv-row oi-rv-head' }, h('b', null, '复习中心'), rvBtn('关闭', () => openReview(null))),
+        st.reviewError ? h('div', { role: 'alert', className: 'oi-rv-row oi-rv-error' },
+          st.reviewError, rvBtn('刷新', async () => { await loadOverview(); openReview() })) : null,
+        h('div', { className: 'oi-rv-body' }, content)))
+    }
+
     function ProblemsTab({ data, st }) {
       const unsolved = data.unsolvedRecent || []
-      const retention = data.retentionQueue || []
+      const managedABC = new Set((data.reviewCenter?.items || []).map(i => i.pid).filter(Boolean))
+      const retention = (data.retentionQueue || []).filter(it => !managedABC.has(it.pid))
       const platforms = ['ALL', ...Array.from(new Set(unsolved.map((p) => p.platform).filter(Boolean)))]
       const filtered =
         st.platformFilter === 'ALL'
@@ -4429,6 +4802,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'oi-container' },
+          h(ReviewHome, { data, library: true }),
           // Sub-header & Filters
           h(
             'div',
@@ -6841,7 +7215,8 @@ window.__ModuleLoader__.load({
 
         const nextUnattemptedObjPaper = (g.objectivePapers || []).find((p) => !p.isMock && p.attempts === 0) || null
 
-        const rawRetest = Array.isArray(data?.retestAlarm?.items) ? data.retestAlarm.items : []
+        const managedABC = new Set((data.reviewCenter?.items || []).map(i => i.pid).filter(Boolean))
+        const rawRetest = (data?.retestAlarm?.items || []).filter(it => !managedABC.has(it.pid))
         const mergedRetest = rawRetest.map((it) => {
           const ov = st.retestRecords?.[it.id]
           const rawStVal = ov?.status === 'passed' || ov?.status === 'retry' ? ov.status : 'pending'
@@ -7268,6 +7643,8 @@ window.__ModuleLoader__.load({
                   paddingBottom: 24,
                 },
               },
+              h(ReviewHome, { data }),
+              existingReview(data, pendingRetestItems, renderReviewCard),
               h(
                 'div',
                 { style: { textAlign: 'center', display: 'grid', gap: 6 } },
@@ -8042,7 +8419,7 @@ window.__ModuleLoader__.load({
       } else {
         const pv = st.problemPreview
         const isRetestMode = chat.subMode === 'closed-book-retest'
-        const placardScopeKey = String(pv?.pid || chat.previewQuery || chat.chatId || chat.title || '_default').toLowerCase()
+        const placardScopeKey = isRetestMode ? 'exam-' + chat.chatId : String(pv?.pid || chat.previewQuery || chat.chatId || chat.title || '_default').toLowerCase()
         const placardList = Array.isArray(st.symbolPlacards?.[placardScopeKey]) ? st.symbolPlacards[placardScopeKey] : []
         const hasObjWrong = Boolean(pv && pv.statement && pv.isObjective && Array.isArray(pv.wrongQuestions) && pv.wrongQuestions.length > 0)
         const isObjSplitLayout = Boolean(hasObjWrong && st.showProblemPreview)
@@ -8694,7 +9071,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
-                historyToggleBtn,
+                isRetestMode ? null : historyToggleBtn,
                 h(
                   'button',
                   {
@@ -8714,6 +9091,11 @@ window.__ModuleLoader__.load({
                         onClick: () => {
                           const nav = st.returnNav
                           if (nav.closeChat || nav.tab === 'coach') cancelAgyRequest(true)
+                          if (nav.reviewId) {
+                            const item = state.data?.reviewCenter?.items?.find(i => i.id === nav.reviewId)
+                            if (item?.opened) void reviewDo('paper', item)
+                            else openReview()
+                          }
                           setState({
                             tab: nav.tab || 'gesp8',
                             ...(nav.tab === 'coach' ? { returnNav: null } : {}),
@@ -9079,7 +9461,7 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { className: 'oi-coach-layout' },
-        st.showHistoryRail ? h(HistorySidebar, { st }) : null,
+        st.showHistoryRail && !(isActive && chat.subMode === 'closed-book-retest') ? h(HistorySidebar, { st }) : null,
         mainArea,
       )
     }
@@ -12626,6 +13008,7 @@ window.__ModuleLoader__.load({
                         : null,
                 ),
 
+        h(ReviewModal, { data, st }),
         h(DocModal, { modal: st.docModal }),
         h(SaveCardModal, { modal: st.saveCardModal }),
         h(StaticCheckModal, { modal: st.staticCheckModal }),

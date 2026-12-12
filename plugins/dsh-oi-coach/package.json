@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.5.7",
+  "version": "1.6.0",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.5.7：面向小学六年级 OI 选手与家长的 4 主分区智能教练工作台（OpenAI GPT-6.3 Astra High 深度思考主力通道、60 条长上下文 + 首轮原题永久锚定、agy 代理 EOF 自动兜底、模考限时窗口与替补题隔离、客观卷按提交批次清零、闭卷复测去剧透与证据分级、看图读式几何第 1 关交互 SVG 试水卡与 3 日延迟复测、排列组合 6 关 24 题+12 题闭卷综合测、服务器级上机前自检卡门禁、Mac 双 AI 安全白名单同步）。",
+  "description": "麒麒 OI 学习台 v1.6.0：面向小学六年级 OI 选手与家长的 4 主分区智能教练工作台（ABC 每周复习中心、家长分项验收、OpenAI GPT-6.3 Astra High 深度思考主力通道、60 条长上下文 + 首轮原题永久锚定、agy 代理 EOF 自动兜底、模考限时窗口与替补题隔离、客观卷按提交批次清零、闭卷复测去剧透与证据分级、看图读式几何第 1 关交互 SVG 试水卡与 3 日延迟复测、排列组合 6 关 24 题+12 题闭卷综合测、服务器级上机前自检卡门禁、Mac 双 AI 安全白名单同步）。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",
@@ -17,6 +17,7 @@
   },
   "files": [
     "index.js",
+    "review-center.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",

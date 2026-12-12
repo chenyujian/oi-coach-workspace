@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { EventEmitter } from 'node:events'
 import zlib from 'node:zlib'
+import { testReviewCenter } from './test_review_center.mjs'
 
 const execFileAsync = promisify(execFile)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -129,9 +130,65 @@ async function ensureLiveOverviewData() {
   return liveOverviewData
 }
 
+await test('v1.6.0 ABC review state transitions (synthetic dates and isolated records)', testReviewCenter)
+
+await test('v1.6.0 review API serializes writes, separates device roles, requires parent access and respects opt-out', async () => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-review-routes-'))
+  try {
+    const pin = 'test-only-654321'
+    await fs.writeFile(path.join(tmp, '.env.local'), 'OI_PARENT_PIN=' + pin + '\n')
+    const mount = (simulateWindows, reviewCenter = true) => {
+      const api = new Map()
+      pluginMod.apply({
+        inject(deps, fn) {
+          if (deps.includes('webServer')) fn({ effect: cb => cb(), webServer: {
+            register: ({ path: route, handler }) => api.set(route, handler),
+          } })
+        },
+        logger: { warn() {} },
+      }, { workspace: tmp, dshHome: tmp, simulateWindows, reviewCenter, enablePrewarm: false })
+      const route = '/dsh-oi-coach/api/review-center'
+      return async (body, supplied = '') => {
+        const { res, out, json } = makeRes()
+        await api.get(route)(makeReq('POST', route, body, { 'x-oi-parent-pin': supplied }), res)
+        return { status: out.status, ...json() }
+      }
+    }
+    const win = mount(true)
+    const mac = mount(false)
+    const req = { contest: 'abc392', id: 'root', action: 'pick', pid: 'abc392_c', reason: 'idea' }
+    assert.equal((await mount(false, false)(req)).status, 404)
+    const results = await Promise.all([win(req), win(req)])
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409])
+    const row = results.find(r => r.ok).review.items[0]
+    assert(row.pendingEnd && !row.actions.includes('end'))
+    const verify = { action: 'end', contest: row.contest, id: row.id }
+    assert.equal((await win(verify, pin)).status, 403)
+    assert.equal((await mac(verify)).status, 403)
+    assert.equal((await mac(verify, 'incorrect')).status, 403)
+    if (process.platform === 'darwin') {
+      const result = await mac(verify, pin)
+      assert.equal(result.status, 200)
+      assert.equal(result.review.items[0].pendingEnd, false)
+      assert.equal((await mac(verify, pin)).status, 409)
+      assert.equal((await fs.readdir(path.join(tmp, 'training/review_events/mac'))).length, 1)
+    }
+    assert.equal((await fs.readdir(path.join(tmp, 'training/review_events/win'))).length, 1)
+    assert(!existsSync(path.join(tmp, 'training/quiz_progress.json')))
+    await fs.writeFile(path.join(tmp, 'training/quiz_progress.json'), JSON.stringify({
+      mockSessions: { m: { status: 'active', startedAt: new Date(Date.now() - 5000), endsAt: new Date(Date.now() + 60000) } },
+    }))
+    assert.equal((await win(req)).status, 409)
+    return 'real route · concurrent selection · Windows/Mac · stale confirmation · no quiz overwrite'
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true })
+  }
+})
+
 await test('Route & tool registration completeness', async () => {
   const expectedRoutes = [
     '/dsh-oi-coach/api/overview',
+    '/dsh-oi-coach/api/review-center',
     '/dsh-oi-coach/api/doc',
     '/dsh-oi-coach/api/dispatch',
     '/dsh-oi-coach/api/sync',
@@ -2043,6 +2100,48 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.ok(refreshBtn, 'Missing refresh button')
   await refreshBtn.props.onClick()
 
+  // Use a deterministic review and drive the real UI handlers. Never mutate the live fixture.
+  const defaultFetch = globalThis.fetch
+  const originalReview = stableOverviewData.reviewCenter
+  const seed = { contest: 'abc487', pid: 'abc487_c', step: 'oral', independent: '2026-12-06', id: 'seed', actions: ['start', 'later'] }
+  const rc = { today: '2026-12-12', mainId: seed.id, items: [seed], races: [], cleared: {} }
+  const rvClick = async text => {
+    const button = findButtons(slots.main()).find(b => flattenText(b) === text)
+    assert.ok(button && !button.props.disabled, 'Missing review action ' + text)
+    await button.props.onClick()
+  }
+  const calls = []
+  try {
+    stableOverviewData.reviewCenter = rc
+    globalThis.fetch = async (url, opts) => {
+      if (!String(url).endsWith('/review-center')) return defaultFetch(url, opts)
+      const { action, id } = JSON.parse(opts.body)
+      calls.push([action, id])
+      const next = action === 'start'
+        ? { ...seed, id: 'opened', opened: true, actions: ['tell', 'later', 'stuck'] }
+        : { ...seed, id: 'reported', step: 'told', actions: [], reported: rc.today }
+      const payload = action === 'paper' ? { paper: { pid: seed.pid, statement: 'A square bread' } }
+        : { review: { ...rc, items: [next], mainId: next.opened ? next.id : undefined, served: !next.opened } }
+      return { ok: true, status: 200, json: async () => ({ ok: true, ...payload }) }
+    }
+    await refreshBtn.props.onClick()
+    await rvClick('开始回想')
+    assert.match(flattenText(slots.main()), /A square bread/)
+    await rvClick('我讲完了')
+    assert.match(flattenText(slots.main()), /等家长听完确认/)
+    assert.deepEqual(calls, [['start', 'seed'], ['paper', 'opened'], ['tell', 'opened']])
+    await rvClick('知道了')
+    assert(!findButtons(slots.main()).some(b => flattenText(b) === '开始回想'))
+    await rvClick('ABC 赛后选题')
+    assert.match(flattenText(slots.main()), /挑一道，留给下次/)
+    assert(findButtons(slots.main()).find(b => flattenText(b) === '留到下次').props.disabled)
+    await rvClick('关闭')
+  } finally {
+    globalThis.fetch = defaultFetch
+    stableOverviewData.reviewCenter = originalReview
+    await refreshBtn.props.onClick()
+  }
+
   // 1. Coach room empty state + history sidebar + topbar auto-sync & upgrade pills visible
   tree = slots.main()
   const coachEmptyText = flattenText(tree)
@@ -3685,9 +3784,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.5.7, stale wording cleanup & v1.5.7 fixes assertions
+      // 5. Version 1.6.0, stale wording cleanup & v1.6.0 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.5.7', 'package.json version must be 1.5.7')
+      assert.equal(pkgJson.version, '1.6.0', 'package.json version must be 1.6.0')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3695,11 +3794,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.5.7') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.7 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.0 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.5.7'",
+        "APP_VERSION = '1.6.0'",
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5220,15 +5319,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.7
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.7'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.5.7 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.0
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.0'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.0 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.7'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.7 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.0'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.0 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()

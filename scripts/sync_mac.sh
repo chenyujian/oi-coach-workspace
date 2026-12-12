@@ -18,6 +18,7 @@ LEARNING_PATHS=(
   "training/sync_logs"
   "training/problem_cache"
   "training/chat_history"
+  "training/review_events/mac"
   "training/quiz_progress.json"
   "training/student_feedback.json"
   "training/oj_sync_request.json"
