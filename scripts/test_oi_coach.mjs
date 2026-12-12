@@ -3564,9 +3564,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.5.2, stale wording cleanup & v1.5.2 fixes assertions
+      // 5. Version 1.5.3, stale wording cleanup & v1.5.3 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.5.2', 'package.json version must be 1.5.2')
+      assert.equal(pkgJson.version, '1.5.3', 'package.json version must be 1.5.3')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3574,11 +3574,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.5.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.2 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.5.3') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.3 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.5.2'",
+        "APP_VERSION = '1.5.3'",
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5099,12 +5099,16 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.2'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.5.2 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.3
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.3'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.5.3 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
-          assert.ok(flattenText(cTree).includes('麒麒 OI 学习台更新日志'), 'ChangelogModal did not open on version pill click')
+          const clText = flattenText(cTree)
+          assert.ok(
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.3'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.3 history',
+          )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
 
@@ -5119,6 +5123,29 @@ if (process.platform !== 'win32') {
           cTree = cSlots.main()
           assert.ok(flattenText(cTree).includes('给爸爸和教练提建议') && flattenText(cTree).includes('可以继续写下一条建议'), 'FeedbackModal must stay open after submit')
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
+          cTree = cSlots.main()
+
+          // 2b. v1.5.3 OJ Markdown preview renders Windows CRLF + spaced "$ n $" / "$ 1 \le n \le 10^5 $" + \binom + tight heading
+          const ojMdSample = '##题目描述\r\n\r\n给定 $ n $ 个数，$ 1 \\le n \\le 10^5 $，求 $\\binom{n}{2}$。\r\n\r\n```input1\r\n3\r\n1 2 3\r\n```'
+          const intakeTa = findByType(cTree, 'textarea')[0]
+          assert.ok(intakeTa, 'Expected CoachRoom intake textarea for OJ Markdown preview check')
+          intakeTa.props.onChange({ target: { value: ojMdSample } })
+          cTree = cSlots.main()
+          const prevMdBtn = findButtons(cTree).find((b) => flattenText(b).includes('预览 Markdown'))
+          assert.ok(prevMdBtn, 'Missing 预览 Markdown toggle button')
+          prevMdBtn.props.onClick()
+          cTree = cSlots.main()
+          const prevMdTxt = flattenText(cTree)
+          assert.ok(
+            prevMdTxt.includes('题目描述') &&
+              prevMdTxt.includes('≤') &&
+              prevMdTxt.includes('C(n, 2)') &&
+              !prevMdTxt.includes('\\le') &&
+              !prevMdTxt.includes('\\binom') &&
+              !prevMdTxt.includes('$ n $'),
+            `OJ Markdown preview failed to render spaced math / \\binom / CRLF; got: ${prevMdTxt.slice(0, 400)}`,
+          )
+          findButtons(cTree).find((b) => flattenText(b).includes('继续编辑')).props.onClick()
           cTree = cSlots.main()
 
           // 3. Reopening combinatorics concept-learn chat restores returnNav to 第 2 关 + Windows model selector visible
@@ -5319,6 +5346,7 @@ if (process.platform !== 'win32') {
       useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
       useEffect: () => {},
       useRef: (init) => ({ current: init }),
+      useSyncExternalStore: (_sub, getSnap) => getSnap(),
       Fragment: 'Fragment',
     }))
     const { computeObjQuestionGate: gateFn152 } = mod152.__testHooks || {}
@@ -5370,11 +5398,21 @@ if (process.platform !== 'win32') {
       cliSrc152.includes('let ojUnlockEpoch = 0') &&
         cliSrc152.includes('let docRequestSeq = 0') &&
         cliSrc152.includes('consumedDailyPassEvents') &&
-        cliSrc152.includes('const tableStart = i'),
-      'client.js missing v1.5.2 epoch/replay/tableStart fixes',
+        cliSrc152.includes('const tableStart = i') &&
+        cliSrc152.includes('userScrolledUpRef') &&
+        cliSrc152.includes('↓ 回到底部') &&
+        cliSrc152.includes('replace(/\\r\\n?/g') &&
+        cliSrc152.includes('C($1, $2)'),
+      'client.js missing v1.5.2/v1.5.3 epoch/replay/tableStart/sticky-scroll/OJ-Markdown fixes',
+    )
+    assert.ok(
+      idxSrc152.includes('严禁在开头或行文中使用“哈哈”') &&
+        idxSrc152.includes('严禁答对后还连续追加多轮“毕业检验”') &&
+        idxSrc152.includes('如果孩子只敲了单个选项字母'),
+      'index.js missing v1.5.3 coach tone, anti-graduation-loop, or combo anti-guess rule',
     )
 
-    return 'Node v22 CONNECT proxy + SSE truncation + retest ghost fix + dynamic passScore + .env dedup + obj gate & sync safety verified'
+    return 'Node v22 CONNECT proxy + SSE truncation + retest ghost fix + dynamic passScore + .env dedup + obj gate + v1.5.3 OJ MD/scroll/tone verified'
   })
 }
 

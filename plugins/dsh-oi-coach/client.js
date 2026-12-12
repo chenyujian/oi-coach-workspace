@@ -5,8 +5,19 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.5.2'
+    const APP_VERSION = '1.5.3'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.5.3',
+        date: '2026-12-12',
+        items: [
+          '✨ 采纳麒麒建议：流式输出改为「粘底滚动」——教练输出时用滚轮往上翻历史消息不再被拽回最底，附「↓ 回到底部」快捷按钮',
+          '✨ 采纳麒麒建议：修复从 OJ 平台复制题面后「👁️ 预览 Markdown」不生效的问题（兼容 Windows 换行、带空格行内数学公式、组合数与样例代码块，并加滚动限高）',
+          '✨ 采纳麒麒建议：教练去掉“哈哈 / 😂”口头禅，语气更真诚平实；「听课学知识点」小检验最多 1 次，答对即结课不再无限套娃',
+          '✨ 采纳麒麒建议：补全从 v1.0.0 到 v1.5.3 的全部历史更新日志',
+          '🛡️ 排列组合变式验真升级：第 2 关需同时报出算式或数值，防止只点单字母误解锁',
+        ],
+      },
       {
         version: 'v1.5.2',
         date: '2026-12-12',
@@ -49,8 +60,75 @@ window.__ModuleLoader__.load({
         version: 'v1.3.0',
         date: '2026-12-09',
         items: [
-          '🎲 新增「排列组合」专项特训 Tab（6 关 24 题阶梯练习 + 第 7 关 12 题闭卷综合测）',
-          '⚡ 八级客观复盘升级左右分栏 + 过关自动开讲下一道错题',
+          '🎲 采纳麒麒建议：新增「排列组合」专项特训 Tab（6 关 24 题阶梯练习 + 第 7 关 12 题闭卷综合测，答错锁题过变式解锁）',
+          '🔒 彻底移除题源线索，专心练计数本质',
+        ],
+      },
+      {
+        version: 'v1.2.3',
+        date: '2026-12-08',
+        items: [
+          '⚡ 八级客观题复盘升级左右分栏（左侧题面实时对照 + 右侧教练慢放），自动折叠历史栏腾出大视野',
+          '🔁 过关 1 道错题后自动接力开讲下一道未清零错题，第 1 关禁直接问原题字母防剧透',
+        ],
+      },
+      {
+        version: 'v1.2.2',
+        date: '2026-12-08',
+        items: [
+          '📡 放行 Windows 孩子端按需触发「拉最新 OJ 成绩」请求，Mac 端哨兵自动抓取并回推解锁',
+        ],
+      },
+      {
+        version: 'v1.2.1',
+        date: '2026-12-07',
+        items: [
+          '🪟 采纳麒麒建议：修复 Windows 端解包 npm .cmd 垫片与无弹窗 Git 同步，根治黑窗闪烁问题',
+          '💾 修复切页重挂丢失新题草稿的问题，并接入实时拉取好吧/信奥李拜天最新提交代码',
+        ],
+      },
+      {
+        version: 'v1.2.0',
+        date: '2026-12-07',
+        items: [
+          '⏱️ 新增「每日 5 分钟无代码纸笔建模打卡」（12 关四阶梯 + 第 2 关防蒙陷阱验真点亮星星）',
+        ],
+      },
+      {
+        version: 'v1.1.0',
+        date: '2026-12-06',
+        items: [
+          '🛡️ 新增「防坑小习惯」专区、C++ 13 大工程暗雷静态体检弹窗与 10 秒找茬小测',
+        ],
+      },
+      {
+        version: 'v1.0.3',
+        date: '2026-12-06',
+        items: [
+          '✨ 采纳麒麒建议：八级客观复盘快捷回复栏补全 D 选项，秒选更顺手',
+        ],
+      },
+      {
+        version: 'v1.0.2',
+        date: '2026-12-06',
+        items: [
+          '✨ 采纳麒麒主动提议：上线客观题「复盘错因 → 过变式 → 解锁原题」三关真懂门禁',
+          '🖥️ 专注模式顶栏防拖拽遮挡优化',
+        ],
+      },
+      {
+        version: 'v1.0.1',
+        date: '2026-12-06',
+        items: [
+          '🪟 专注模式顶栏避让 Windows 右上角最小化/关闭窗口按钮，并发删除与配置写入加固',
+        ],
+      },
+      {
+        version: 'v1.0.0',
+        date: '2026-12-05',
+        items: [
+          '🎉 麒麒 OI 学习台 1.0 正式发布：4 大清晰主分区 + 独立专注全屏模式 + 聊天 Markdown/数学排版 + 贴图提问',
+          '🔄 支持后台断连保活、云端无感双向同步、四大 OJ 题面抓取与「💡 给爸爸和教练提建议」弹窗',
         ],
       },
     ]
@@ -4802,9 +4880,13 @@ window.__ModuleLoader__.load({
 
     function normalizeMathLatex(raw) {
       let s = String(raw || '').trim()
-      // Unwrap \text{...}, \mathrm{...}, \mathbf{...}, \operatorname{...}
+      // Unwrap \text{...}, \mathrm{...}, \mathbf{...}, \texttt{...}, \mathbb{...}, \mathcal{...}
       for (let i = 0; i < 3; i++) {
-        s = s.replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|mathsf)\{([^{}]*)\}/g, '$1')
+        s = s.replace(/\\(?:text|mathrm|mathbf|mathit|texttt|textbf|textit|mathbb|mathcal|operatorname|mathsf)\{([^{}]*)\}/g, '$1')
+        s = s.replace(/\\(?:binom|dbinom|tbinom)\{([^{}]+)\}\{([^{}]+)\}/g, 'C($1, $2)')
+        s = s.replace(/\{([^{}]+)\s*\\choose\s*([^{}]+)\}/g, 'C($1, $2)')
+        s = s.replace(/\\pmod\{([^{}]+)\}/g, ' (mod $1)')
+        s = s.replace(/\\overline\{([^{}]+)\}/g, '$1')
       }
       // Convert \sqrt{a}
       s = s.replace(/\\sqrt\{([^{}]+)\}/g, (_m, inner) =>
@@ -4815,8 +4897,10 @@ window.__ModuleLoader__.load({
       s = s.replace(/\\(?:,|;|!|quad|qquad|:)/g, ' ')
       // Common mathematical symbols
       const symMap = [
-        [/\\leq?(?![a-zA-Z])/g, ' ≤ '],
-        [/\\geq?(?![a-zA-Z])/g, ' ≥ '],
+        [/\\(?:leqslant|leq?)(?![a-zA-Z])/g, ' ≤ '],
+        [/\\(?:geqslant|geq?)(?![a-zA-Z])/g, ' ≥ '],
+        [/\\lt(?![a-zA-Z])/g, ' < '],
+        [/\\gt(?![a-zA-Z])/g, ' > '],
         [/\\neq?(?![a-zA-Z])/g, ' ≠ '],
         [/\\approx(?![a-zA-Z])/g, ' ≈ '],
         [/\\times(?![a-zA-Z])/g, ' × '],
@@ -4840,6 +4924,14 @@ window.__ModuleLoader__.load({
         [/\\mid(?![a-zA-Z])/g, ' | '],
         [/\\notin(?![a-zA-Z])/g, ' ∉ '],
         [/\\in(?![a-zA-Z])/g, ' ∈ '],
+        [/\\subseteq(?![a-zA-Z])/g, ' ⊆ '],
+        [/\\subset(?![a-zA-Z])/g, ' ⊂ '],
+        [/\\cup(?![a-zA-Z])/g, ' ∪ '],
+        [/\\cap(?![a-zA-Z])/g, ' ∩ '],
+        [/\\emptyset(?![a-zA-Z])/g, '∅'],
+        [/\\forall(?![a-zA-Z])/g, '∀'],
+        [/\\exists(?![a-zA-Z])/g, '∃'],
+        [/\\sim(?![a-zA-Z])/g, ' ~ '],
         [/\\\{/g, '{'],
         [/\\\}/g, '}'],
         [/\\%/g, '%'],
@@ -4899,9 +4991,9 @@ window.__ModuleLoader__.load({
       const ESC_DOLLAR = '\uE000'
       const src = String(line || '').replace(/\\\$/g, ESC_DOLLAR)
       const restore = (s) => s.replaceAll(ESC_DOLLAR, '$')
-      // Match inline code, inline math ($...$ or \(...\)), safe https links, bold, strikethrough, or tight *italic*
+      // Match inline code, inline math ($...$ including OJ-style "$ n $" with inner spaces, or \(...\)), safe https links, bold, strikethrough, or tight *italic*
       const tokenRe =
-        /`([^`\n]+)`|\\\((.+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|\*\*([^*\n]+?)\*\*|~~([^~\n]+?)~~|\*([^\s*](?:[^*\n]*?[^\s*])?)\*/g
+        /`([^`\n]+)`|\\\((.+?)\\\)|\$(?!\$)(?!\s*\$)([^$\n]+?)\$|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|\*\*([^*\n]+?)\*\*|~~([^~\n]+?)~~|\*([^\s*](?:[^*\n]*?[^\s*])?)\*/g
       const out = []
       let last = 0
       let idx = 0
@@ -4912,13 +5004,20 @@ window.__ModuleLoader__.load({
           out.push(h('code', { key: `${keyPrefix}-c-${idx++}`, className: 'oi-code-inline' }, restore(m[1])))
         } else if (m[2] !== undefined || m[3] !== undefined) {
           const expr = restore(m[2] !== undefined ? m[2] : m[3])
-          out.push(
-            h(
-              'span',
-              { key: `${keyPrefix}-m-${idx++}`, className: 'oi-math' },
-              ...renderMathNodes(expr, `${keyPrefix}-mn-${idx}`),
-            ),
-          )
+          // Guard against accidental prose span between two unrelated currency $ signs
+          if (m[3] !== undefined && /^\s/.test(m[3]) && /[。！？；]/.test(expr)) {
+            out.push(`$${expr}$`)
+          } else if (expr.trim()) {
+            out.push(
+              h(
+                'span',
+                { key: `${keyPrefix}-m-${idx++}`, className: 'oi-math' },
+                ...renderMathNodes(expr, `${keyPrefix}-mn-${idx}`),
+              ),
+            )
+          } else {
+            out.push(`$${expr}$`)
+          }
         } else if (m[4] !== undefined && m[5] !== undefined) {
           out.push(
             h(
@@ -4965,7 +5064,8 @@ window.__ModuleLoader__.load({
     }
 
     function renderRichMessage(text, keyBase = 'r') {
-      const raw = stripCoachControlTags(text)
+      // 统一归一化 Windows CRLF (\r\n) 换行，防止 OJ 复制的 Markdown 样例代码块与行尾解析失效
+      const raw = stripCoachControlTags(text).replace(/\r\n?/g, '\n')
       // 0. Split out <details><summary>...</summary>...</details> spoiler blocks
       const detRe = /<details>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/gi
       if (detRe.test(raw)) {
@@ -5096,10 +5196,10 @@ window.__ModuleLoader__.load({
                   ...renderInlineRich(qText, `${keyBase}-qi-${bIdx}-${segIdx}-${i}`),
                 ),
               )
-            } else if (/^(#{1,4})\s+(.+)$/.test(trimmed)) {
-              const hm = /^(#{1,4})\s+(.+)$/.exec(trimmed)
+            } else if (/^(#{1,6})\s+(.+)$/.test(trimmed) || /^(#{2,6})([^\s#\d].*)$/.test(trimmed)) {
+              const hm = /^(#{1,6})\s+(.+)$/.exec(trimmed) || /^(#{2,6})([^\s#\d].*)$/.exec(trimmed)
               const lvl = hm[1].length
-              const fSize = lvl === 1 ? 17 : lvl === 2 ? 15.5 : 14.5
+              const fSize = lvl === 1 ? 17.5 : lvl === 2 ? 16 : lvl === 3 ? 15 : 14.5
               elements.push(
                 h(
                   'div',
@@ -5784,13 +5884,29 @@ window.__ModuleLoader__.load({
       const replyImgInputRef = React.useRef(null)
       const isActive = Boolean(chat?.open && (chat.messages.length > 0 || chat.sending))
 
+      const userScrolledUpRef = React.useRef(false)
+      const [showScrollBottomBtn, setShowScrollBottomBtn] = React.useState(false)
+      const prevScrollChatIdRef = React.useRef(chat.chatId || '')
+      const prevUserMsgCountRef = React.useRef(0)
+      const userMsgCount = (Array.isArray(chat.messages) ? chat.messages : []).filter((m) => m?.role === 'user').length
       const lastMsgLen = chat.messages.length > 0 ? String(chat.messages[chat.messages.length - 1]?.text || '').length : 0
       React.useEffect(() => {
         const el = scrollRef.current
-        if (el) {
+        const switchedChat = prevScrollChatIdRef.current !== (chat.chatId || '')
+        const sentNewUserMsg = userMsgCount > prevUserMsgCountRef.current
+        prevScrollChatIdRef.current = chat.chatId || ''
+        prevUserMsgCountRef.current = userMsgCount
+        if (switchedChat || sentNewUserMsg) {
+          userScrolledUpRef.current = false
+          setShowScrollBottomBtn(false)
+          if (el) el.scrollTop = el.scrollHeight
+          return
+        }
+        // 流式输出期间遵循「粘底滚动」：孩子手动上滑回看历史消息时绝不强行拽回底部
+        if (el && !userScrolledUpRef.current) {
           el.scrollTop = el.scrollHeight
         }
-      }, [chat.messages.length, lastMsgLen, chat.sending])
+      }, [chat.chatId, chat.messages.length, userMsgCount, lastMsgLen, chat.sending])
 
       const renderAttachmentStrip = (items, { removable = false, onRemove = null, keyPrefix = 'att' } = {}) => {
         if (!Array.isArray(items) || items.length === 0) return null
@@ -6387,10 +6503,33 @@ window.__ModuleLoader__.load({
                 st.intakePreviewMd
                   ? h(
                       'div',
-                      { className: 'oi-md-preview', style: { minHeight: 62 } },
+                      { className: 'oi-md-preview', style: { minHeight: 62, maxHeight: 280, overflowY: 'auto' } },
                       st.intakeText.trim()
-                        ? renderRichMessage(st.intakeText, 'intake-md-prev')
-                        : h('span', { style: { color: C.sub, fontSize: 13 } }, '（空内容 · 点右上角切回编辑，或先粘贴 Markdown / 代码 / 数学公式）'),
+                        ? h(
+                            React.Fragment,
+                            null,
+                            !/(?:^#{1,6}\s|^#{2,6}[^\s#\d]|```|\$[^$\n]+\$|\\\(.+?\\\)|\*\*|^\s*[-*+]\s|^\s*\d+\.\s|^\s*\|.+\|)/m.test(
+                              st.intakeText,
+                            )
+                              ? h(
+                                  'div',
+                                  {
+                                    style: {
+                                      fontSize: 12,
+                                      color: C.sub,
+                                      padding: '6px 9px',
+                                      marginBottom: 8,
+                                      borderRadius: 8,
+                                      background: C.layer,
+                                      border: `1px solid ${C.border}`,
+                                    },
+                                  },
+                                  '💡 检测到纯文本（直接从网页拖选复制不含 Markdown 标记）。想看漂亮排版，可点 OJ 页面上的「复制 Markdown」再粘贴，或直接贴题目网址自动抓取原题！',
+                                )
+                              : null,
+                            ...renderRichMessage(st.intakeText, 'intake-md-prev'),
+                          )
+                        : h('span', { style: { color: C.sub, fontSize: 13 } }, '（空内容 · 点下方「✏️ 继续编辑」或先粘贴 Markdown / 代码 / 数学公式）'),
                     )
                   : h('textarea', {
                       className: 'oi-textarea',
@@ -7457,7 +7596,18 @@ window.__ModuleLoader__.load({
 
         const messagesEl = h(
           'div',
-          { ref: scrollRef, className: 'oi-chat-messages' },
+          {
+            ref: scrollRef,
+            className: 'oi-chat-messages',
+            onScroll: (e) => {
+              const el = e?.currentTarget
+              if (!el) return
+              const distToBottom = (el.scrollHeight || 0) - (el.scrollTop || 0) - (el.clientHeight || 0)
+              const isAway = distToBottom > 64
+              userScrolledUpRef.current = isAway
+              setShowScrollBottomBtn((prev) => (prev === isAway ? prev : isAway))
+            },
+          },
           h(
             'div',
             { className: 'oi-chat-stream' },
@@ -7538,6 +7688,26 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'oi-chat-dock-inner' },
+            showScrollBottomBtn
+              ? h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'flex-end', marginBottom: 2 } },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-chip oi-chip-active',
+                      style: { fontSize: 12, padding: '3px 10px' },
+                      onClick: () => {
+                        userScrolledUpRef.current = false
+                        setShowScrollBottomBtn(false)
+                        if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+                      },
+                    },
+                    '↓ 回到底部',
+                  ),
+                )
+              : null,
             renderCodeGateCard(chat, st),
             isCodeGateEligibleChat(chat) && chat.chatId && chat.codeGate?.status === 'passed'
               ? h('div', { style: { fontSize: 12, color: C.ok, fontWeight: 700 } }, '✅ 已过上机前自检卡：分段写，先把中间表打印出来用小数据验收')
