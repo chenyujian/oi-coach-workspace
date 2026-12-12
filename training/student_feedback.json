@@ -1,6 +1,26 @@
 {
-  "updatedAt": "2026-12-12T02:18:54.358Z",
+  "updatedAt": "2026-12-12T02:24:45.900Z",
   "items": [
+    {
+      "id": "fb-1797042285900-e50da0",
+      "ts": "2026-12-12T02:24:45.900Z",
+      "category": "feature",
+      "text": "我提完建议以后不要自动关闭。",
+      "pageTab": "coach",
+      "activeTitle": "排列组合 · 第 1 关 · 加乘原理与有序无序",
+      "platform": "win32",
+      "status": "new"
+    },
+    {
+      "id": "fb-1797042273620-716e7e",
+      "ts": "2026-12-12T02:24:33.620Z",
+      "category": "feature",
+      "text": "排列组合的题目不会问教练时，不应该是探索建模，应该是听课讲透对应的快捷栏。",
+      "pageTab": "coach",
+      "activeTitle": "排列组合 · 第 1 关 · 加乘原理与有序无序",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1797041934358-fc8fd7",
       "ts": "2026-12-12T02:18:54.358Z",
