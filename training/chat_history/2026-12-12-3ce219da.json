@@ -12,7 +12,7 @@
   "skipProblemContext": true,
   "pending": false,
   "createdAt": "2026-12-12T02:44:08.845Z",
-  "updatedAt": "2026-12-12T02:51:01.503Z",
+  "updatedAt": "2026-12-12T02:53:05.353Z",
   "messages": [
     {
       "role": "user",
@@ -109,6 +109,30 @@
       "model": "gpt-6.3-astra",
       "duration": 3.1,
       "ts": "2026-12-12T02:51:01.503Z"
+    },
+    {
+      "role": "user",
+      "text": "1",
+      "ts": "2026-12-12T02:52:39.239Z"
+    },
+    {
+      "role": "assistant",
+      "text": "✅ 对！只有①能留下。人数不一样时，不能想当然地认为有两种队形。\n\n🎯 第 2 关重新挑战！\n\n2 位男生、3 位女生排成一排，同性别不能相邻，共有多少种不同的排法？\n\nA. 24　 B. 6　 C. 120　 D. 12\n\n📝 这次你选哪个？写出你的乘法算式！",
+      "model": "gpt-6.3-astra",
+      "duration": 3.4,
+      "ts": "2026-12-12T02:52:42.729Z"
+    },
+    {
+      "role": "user",
+      "text": "D",
+      "ts": "2026-12-12T02:53:02.895Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎉 答对啦！这次你避开了重复计数的陷阱！\n\n✅ 变式已过关！这道题已为你解锁，回「排列组合」标签页重新选答原题即可通关。\n\n[[COMBO_UNLOCK:cb-s2-q2]]",
+      "model": "gpt-6.3-astra",
+      "duration": 2.4,
+      "ts": "2026-12-12T02:53:05.353Z"
     }
   ]
 }
