@@ -10,7 +10,7 @@
 
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import https from 'node:https'
@@ -22,6 +22,49 @@ import zlib from 'node:zlib'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_WORKSPACE = path.resolve(__dirname, '..', '..')
+const PLUGIN_VERSION = (() => {
+  try {
+    const pkg = JSON.parse(readFileSync(path.join(__dirname, 'package.json'), 'utf8'))
+    return String(pkg?.version || '1.5.2')
+  } catch {
+    return '1.5.2'
+  }
+})()
+
+async function writeFileAtomic(filePath, content, options = {}) {
+  const encoding = options.encoding || 'utf8'
+  const mode = options.mode
+  const dir = path.dirname(filePath)
+  await fs.mkdir(dir, { recursive: true })
+  const base = path.basename(filePath)
+  const tmp = path.resolve(dir, `.${base}.${randomUUID().slice(0, 6)}.tmp`)
+  try {
+    await fs.writeFile(tmp, content, mode !== undefined ? { encoding, mode } : encoding)
+    if (mode !== undefined && process.platform !== 'win32') {
+      await fs.chmod(tmp, mode).catch(() => {})
+    }
+    let lastErr = null
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        await fs.rename(tmp, filePath)
+        if (mode !== undefined && process.platform !== 'win32') {
+          await fs.chmod(filePath, mode).catch(() => {})
+        }
+        return
+      } catch (err) {
+        lastErr = err
+        if (attempt < 4 && /EPERM|EBUSY|EACCES/.test(String(err?.code || ''))) {
+          await new Promise((r) => setTimeout(r, 40 * (attempt + 1)))
+          continue
+        }
+        throw err
+      }
+    }
+    if (lastErr) throw lastErr
+  } finally {
+    await fs.unlink(tmp).catch(() => {})
+  }
+}
 
 /**
  * 统一的无窗口子进程执行封装（Windows 下强制 stdin='ignore' + windowsHide:true，彻底消灭黑窗闪过）
@@ -365,10 +408,15 @@ export async function unwrapWindowsCmdShim(binPath, { forceWin32 = false } = {})
         .replace(/%(?:~dp0|dp0%)[\\/]?/gi, dirClean + path.sep)
         .replace(/\\/g, path.sep)
 
-    const progMatch = /"%_prog%"\s+(?:"([^"]+\.(?:m?js|cjs))"|([^\s"]+\.(?:m?js|cjs)))/i.exec(raw)
+    const activeLines = raw
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*(?:@?(?:if|set|rem|echo|goto)\b|::)/i.test(line))
+      .join('\n')
+
+    const progMatch = /"%_prog%"\s+(?:"([^"]+\.(?:m?js|cjs))"|([^\s"]+\.(?:m?js|cjs)))/i.exec(activeLines)
     const directNodeMatch =
       /"?(?:%(?:~dp0|dp0%)[\\/]?node\.exe|node\.exe|node)"?\s+(?:"([^"]+\.(?:m?js|cjs))"|([^\s"]+\.(?:m?js|cjs)))/i.exec(
-        raw,
+        activeLines,
       )
     const jsMatch = progMatch || directNodeMatch
     if (jsMatch) {
@@ -380,10 +428,6 @@ export async function unwrapWindowsCmdShim(binPath, { forceWin32 = false } = {})
       }
     }
 
-    const activeLines = raw
-      .split(/\r?\n/)
-      .filter((line) => !/^\s*(?:@?(?:if|set|rem|echo|goto)\b|::)/i.test(line))
-      .join('\n')
     const exeMatch = /"([^"]+\.exe)"/i.exec(activeLines)
     if (exeMatch) {
       const exeTarget = path.resolve(dirClean, resolveDp0(exeMatch[1]))
@@ -548,7 +592,7 @@ function parseProxyForTarget(env, targetUrl) {
   }
 }
 
-function openAiRawRequest({ urlStr, method = 'GET', headers = {}, bodyStr = '', env = {}, signal = null, timeoutMs = 60_000, onResponse }) {
+export function openAiRawRequest({ urlStr, method = 'GET', headers = {}, bodyStr = '', env = {}, signal = null, timeoutMs = 60_000, onResponse }) {
   return new Promise((resolve, reject) => {
     let targetUrl
     try {
@@ -562,7 +606,7 @@ function openAiRawRequest({ urlStr, method = 'GET', headers = {}, bodyStr = '', 
     const proxyUrl = parseProxyForTarget(env, targetUrl)
     const bodyBuf = bodyStr ? Buffer.from(bodyStr, 'utf8') : null
     const reqHeaders = {
-      'User-Agent': 'dsh-oi-coach/1.5.0',
+      'User-Agent': `dsh-oi-coach/${PLUGIN_VERSION}`,
       'Accept-Encoding': 'identity',
       ...(bodyBuf ? { 'Content-Length': String(bodyBuf.length) } : {}),
       ...headers,
@@ -580,6 +624,7 @@ function openAiRawRequest({ urlStr, method = 'GET', headers = {}, bodyStr = '', 
     let activeReq = null
     let activeProxyReq = null
     let activeSocket = null
+    let activeProxyAgent = null
     let timer = null
 
     const cleanup = () => {
@@ -588,6 +633,8 @@ function openAiRawRequest({ urlStr, method = 'GET', headers = {}, bodyStr = '', 
         timer = null
       }
       if (signal) signal.removeEventListener('abort', onAbort)
+      try { activeProxyAgent?.destroy() } catch { /* ignore */ }
+      activeProxyAgent = null
     }
     const finish = (err, val) => {
       if (settled) return
@@ -600,6 +647,7 @@ function openAiRawRequest({ urlStr, method = 'GET', headers = {}, bodyStr = '', 
       try { activeReq?.destroy() } catch { /* ignore */ }
       try { activeProxyReq?.destroy() } catch { /* ignore */ }
       try { activeSocket?.destroy() } catch { /* ignore */ }
+      try { activeProxyAgent?.destroy() } catch { /* ignore */ }
     }
     const onAbort = () => {
       destroyAll()
@@ -620,12 +668,15 @@ function openAiRawRequest({ urlStr, method = 'GET', headers = {}, bodyStr = '', 
     timer.unref?.()
 
     if (isHttps && proxyUrl && proxyUrl.protocol === 'http:') {
-      reqOpts.createConnection = (_opts, cb) => {
+      // Node v22+ ignores reqOpts.createConnection when agent === false; attach createConnection on a dedicated Agent instead
+      const proxyAgent = new https.Agent({ keepAlive: false })
+      proxyAgent.createConnection = (_opts, cb) => {
         const pReq = http.request({
           host: proxyUrl.hostname,
           port: Number(proxyUrl.port || 80),
           method: 'CONNECT',
           path: `${targetUrl.hostname}:${targetPort}`,
+          headers: { Host: `${targetUrl.hostname}:${targetPort}` },
         })
         activeProxyReq = pReq
         pReq.setTimeout(Math.min(timeoutMs, 20_000), () => {
@@ -648,6 +699,8 @@ function openAiRawRequest({ urlStr, method = 'GET', headers = {}, bodyStr = '', 
         pReq.on('error', (err) => cb(err))
         pReq.end()
       }
+      activeProxyAgent = proxyAgent
+      reqOpts.agent = proxyAgent
     }
 
     const transport = isHttps ? https : http
@@ -678,8 +731,18 @@ async function verifyOpenAiKey({ apiKey, baseUrl = DEFAULT_OPENAI_BASE_URL, time
     timeoutMs,
     onResponse: (res) =>
       new Promise((resolve, reject) => {
+        const MAX_MODELS_BYTES = 4 * 1024 * 1024
         const chunks = []
-        res.on('data', (c) => chunks.push(c))
+        let totalBytes = 0
+        res.on('data', (c) => {
+          totalBytes += Buffer.byteLength(c)
+          if (totalBytes > MAX_MODELS_BYTES) {
+            res.destroy()
+            reject(new Error('OpenAI 模型列表响应超过容量上限'))
+            return
+          }
+          chunks.push(c)
+        })
         res.on('end', () => {
           const text = Buffer.concat(chunks).toString('utf8')
           if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -698,7 +761,7 @@ async function verifyOpenAiKey({ apiKey, baseUrl = DEFAULT_OPENAI_BASE_URL, time
   })
 }
 
-async function executeOpenAiStreamTurn({
+export async function executeOpenAiStreamTurn({
   apiKey,
   baseUrl = DEFAULT_OPENAI_BASE_URL,
   model = OPENAI_COACH_MODEL,
@@ -763,10 +826,20 @@ async function executeOpenAiStreamTurn({
     timeoutMs,
     onResponse: (res) =>
       new Promise((resolve, reject) => {
+        const MAX_ERR_BYTES = 64 * 1024
+        const MAX_SSE_LINE_CHARS = 256 * 1024
+        const MAX_REPLY_CHARS = 2 * 1024 * 1024
+        const MAX_JSON_BYTES = 4 * 1024 * 1024
         const ctype = String(res.headers?.['content-type'] || '').toLowerCase()
         if (res.statusCode < 200 || res.statusCode >= 300) {
           const errChunks = []
-          res.on('data', (c) => errChunks.push(c))
+          let errBytes = 0
+          res.on('data', (c) => {
+            if (errBytes < MAX_ERR_BYTES) {
+              errChunks.push(c)
+              errBytes += Buffer.byteLength(c)
+            }
+          })
           res.on('end', () => {
             const rawErr = Buffer.concat(errChunks).toString('utf8')
             let detail = rawErr.slice(0, 240)
@@ -785,15 +858,42 @@ async function executeOpenAiStreamTurn({
           let buf = ''
           let fullText = ''
           let ended = false
+          let sawDone = false
+          let finishReason = null
+          let streamError = null
+          let abortedLimit = false
+          const failLimit = (msg) => {
+            if (abortedLimit) return
+            abortedLimit = true
+            res.destroy()
+            reject(new Error(msg))
+          }
           const handleLine = (rawLine) => {
+            if (abortedLimit) return
             const line = rawLine.trim()
             if (!line || !line.startsWith('data:')) return
             const dataStr = line.slice(5).trim()
-            if (!dataStr || dataStr === '[DONE]') return
+            if (!dataStr) return
+            if (dataStr === '[DONE]') {
+              sawDone = true
+              return
+            }
             try {
               const parsed = JSON.parse(dataStr)
-              const delta = parsed?.choices?.[0]?.delta?.content
+              if (parsed?.error?.message) {
+                streamError = String(parsed.error.message)
+                return
+              }
+              const choice = parsed?.choices?.[0]
+              if (choice?.finish_reason) {
+                finishReason = String(choice.finish_reason)
+              }
+              const delta = choice?.delta?.content
               if (typeof delta === 'string' && delta) {
+                if (fullText.length + delta.length > MAX_REPLY_CHARS) {
+                  failLimit('OpenAI 单轮回答超过安全容量上限')
+                  return
+                }
                 fullText += delta
                 if (typeof onDelta === 'function') onDelta(delta)
               }
@@ -802,26 +902,47 @@ async function executeOpenAiStreamTurn({
             }
           }
           res.on('data', (chunk) => {
+            if (abortedLimit) return
             buf += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
             let nl
             while ((nl = buf.indexOf('\n')) !== -1) {
               const seg = buf.slice(0, nl)
               buf = buf.slice(nl + 1)
               handleLine(seg)
+              if (abortedLimit) return
+            }
+            if (buf.length > MAX_SSE_LINE_CHARS) {
+              failLimit('OpenAI 流式单行事件超过容量上限')
             }
           })
           res.on('end', () => {
+            if (abortedLimit) return
             ended = true
             if (buf.trim()) handleLine(buf)
+            if (abortedLimit) return
+            if (streamError) {
+              reject(new Error(`OpenAI 流式返回错误：${streamError}`))
+              return
+            }
+            const hasValidTerminal = sawDone || Boolean(finishReason && finishReason !== 'error')
+            if (!fullText.trim()) {
+              reject(new Error('OpenAI 返回空响应'))
+              return
+            }
+            if (!hasValidTerminal) {
+              reject(new Error('OpenAI 流式响应未收到终止信号，可能中途截断'))
+              return
+            }
             resolve({
               status: 'SUCCESS',
               conversationId: null,
+              finishReason: finishReason || (sawDone ? 'stop' : null),
               durationSeconds: Math.round((Date.now() - startedAt) / 100) / 10,
               response: fullText,
             })
           })
           res.on('close', () => {
-            if (!ended && !res.complete) {
+            if (!abortedLimit && !ended && !res.complete) {
               reject(new Error('OpenAI 流式连接意外中断'))
             }
           })
@@ -830,15 +951,33 @@ async function executeOpenAiStreamTurn({
         }
 
         const chunks = []
-        res.on('data', (c) => chunks.push(c))
+        let jsonBytes = 0
+        res.on('data', (c) => {
+          jsonBytes += Buffer.byteLength(c)
+          if (jsonBytes > MAX_JSON_BYTES) {
+            res.destroy()
+            reject(new Error('OpenAI JSON 响应超过容量上限'))
+            return
+          }
+          chunks.push(c)
+        })
         res.on('end', () => {
           try {
             const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+            if (parsed?.error?.message) {
+              reject(new Error(`OpenAI 返回错误：${parsed.error.message}`))
+              return
+            }
             const content = String(parsed?.choices?.[0]?.message?.content || '')
-            if (content && typeof onDelta === 'function') onDelta(content)
+            if (!content.trim()) {
+              reject(new Error('OpenAI 返回空响应'))
+              return
+            }
+            if (typeof onDelta === 'function') onDelta(content)
             resolve({
               status: 'SUCCESS',
               conversationId: null,
+              finishReason: parsed?.choices?.[0]?.finish_reason || 'stop',
               durationSeconds: Math.round((Date.now() - startedAt) / 100) / 10,
               response: content,
             })
@@ -1161,29 +1300,7 @@ async function saveChatRecord(workspace, record) {
   const full = path.resolve(dir, `${id}.json`)
   if (!full.startsWith(dir + path.sep)) throw new Error('路径越界')
   const payload = JSON.stringify(record, null, 2) + '\n'
-  const tmp = path.resolve(dir, `.${id}.${randomUUID().slice(0, 6)}.tmp`)
-  try {
-    await fs.writeFile(tmp, payload, 'utf8')
-    let renamed = false
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        await fs.rename(tmp, full)
-        renamed = true
-        break
-      } catch (err) {
-        if (attempt < 2 && /EPERM|EBUSY|EACCES/.test(String(err?.code || ''))) {
-          await new Promise((r) => setTimeout(r, 40 * (attempt + 1)))
-          continue
-        }
-        break
-      }
-    }
-    if (!renamed) {
-      await fs.writeFile(full, payload, 'utf8')
-    }
-  } finally {
-    await fs.unlink(tmp).catch(() => {})
-  }
+  await writeFileAtomic(full, payload, { encoding: 'utf8' })
   return record
 }
 
@@ -1497,11 +1614,18 @@ async function updateLocalOjEnvKeys(workspace, updates) {
     const raw = await fs.readFile(envPath, 'utf8')
     lines = raw.split(/\r?\n/)
     if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
-  } catch {
-    lines = ['# 本地机密与平台账号配置（已加入 .gitignore，绝不提交到 Git）']
+  } catch (err) {
+    if (err?.code === 'ENOENT') {
+      lines = ['# 本地机密与平台账号配置（已加入 .gitignore，绝不提交到 Git）']
+    } else {
+      throw Object.assign(new Error(`读取 .env.local 失败，为保护现有配置已中止写入：${err?.message || err}`), {
+        statusCode: 500,
+      })
+    }
   }
 
-  const remaining = new Map(Object.entries(updates || {}))
+  const updateEntries = new Map(Object.entries(updates || {}))
+  const writtenKeys = new Set()
   const nextLines = []
   const formatEnvVal = (val) => {
     const s = String(val)
@@ -1509,46 +1633,34 @@ async function updateLocalOjEnvKeys(workspace, updates) {
     return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
   }
 
+  // 合并重复键：对本次要更新/删除的键保留唯一规范行，避免旧重复行残留导致语义漂移
   for (const line of lines) {
     const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)
-    if (m && remaining.has(m[1])) {
-      const nextVal = remaining.get(m[1])
-      remaining.delete(m[1])
-      if (nextVal !== null) {
-        nextLines.push(`${m[1]}=${formatEnvVal(nextVal)}`)
+    if (m && updateEntries.has(m[1])) {
+      if (!writtenKeys.has(m[1])) {
+        writtenKeys.add(m[1])
+        const nextVal = updateEntries.get(m[1])
+        if (nextVal !== null) {
+          nextLines.push(`${m[1]}=${formatEnvVal(nextVal)}`)
+        }
       }
       continue
     }
     nextLines.push(line)
   }
-  for (const [k, nextVal] of remaining.entries()) {
-    if (nextVal !== null) {
+  for (const [k, nextVal] of updateEntries.entries()) {
+    if (!writtenKeys.has(k) && nextVal !== null) {
       nextLines.push(`${k}=${formatEnvVal(nextVal)}`)
     }
   }
-  await fs.writeFile(envPath, nextLines.join('\n') + '\n', { encoding: 'utf8', mode: 0o600 })
-  if (process.platform !== 'win32') {
-    await fs.chmod(envPath, 0o600).catch(() => {})
-  }
+  await writeFileAtomic(envPath, nextLines.join('\n') + '\n', { encoding: 'utf8', mode: 0o600 })
 }
 
 async function resolveParentPin(workspace) {
   const fromEnv = String(process.env.OI_PARENT_PIN || '').trim()
   if (fromEnv) return fromEnv
-  try {
-    const raw = await fs.readFile(path.join(workspace, '.env.local'), 'utf8')
-    for (const line of raw.split(/\r?\n/)) {
-      const trimmed = line.trim()
-      if (!trimmed || trimmed.startsWith('#')) continue
-      const m = /^(?:export\s+)?OI_PARENT_PIN\s*=\s*(.+)$/.exec(trimmed)
-      if (m) {
-        return parseEnvValue(m[1])
-      }
-    }
-  } catch {
-    // .env.local optional / absent on child machine
-  }
-  return ''
+  const map = await readLocalEnvMap(workspace)
+  return String(map.OI_PARENT_PIN || '').trim()
 }
 
 async function verifyParentAccess(workspace, suppliedPin) {
@@ -3174,11 +3286,15 @@ export function apply(ctx, config) {
           return new Promise((resTurn, rejTurn) => {
             let deltaAcc = ''
             let done = false
+            let timer = null
 
             const finish = (err, val) => {
               if (done) return
               done = true
-              clearTimeout(timer)
+              if (timer !== null) {
+                clearTimeout(timer)
+                timer = null
+              }
               if (signal) signal.removeEventListener?.('abort', onAbort)
               currentTurn = null
               worker.busy = false
@@ -3202,7 +3318,7 @@ export function apply(ctx, config) {
             }
             signal?.addEventListener?.('abort', onAbort, { once: true })
 
-            const timer = setTimeout(() => {
+            timer = setTimeout(() => {
               worker.kill()
               if (worker.conversationId) warmConvWorkers.delete(worker.conversationId)
               finish(new Error(`Antigravity 响应超时（>${Math.round(timeoutMs / 1000)}s），请重试。`))
@@ -3423,6 +3539,9 @@ export function apply(ctx, config) {
       if (worker.alive && result.conversationId) {
         warmConvWorkers.set(result.conversationId, worker)
         evictOldIdleWorkers(3)
+      } else if (worker.alive) {
+        // 无会话 ID 的存活 Worker 不能成为孤儿进程
+        worker.kill()
       }
       return result
     } finally {
@@ -3595,7 +3714,7 @@ export function apply(ctx, config) {
     data.latestHomework = hwInfo.latestHomework
     data.quizProgress = quizProg || null
     data.studentFeedback = Array.isArray(feedbackDoc?.items) ? feedbackDoc.items : []
-    data.retestAlarm = await buildRetestAlarmData(workspace, quizProg?.retestRecords || {})
+    data.retestAlarm = await buildRetestAlarmData(workspace, quizProg?.retestRecords || {}, solved || [])
     data.codingHabits = await buildCodingHabitsData(workspace, quizProg?.habitChecks || {})
     data.dailyModeling = await buildDailyModelingData(workspace, quizProg?.dailyModeling || {})
     data.combinatorics = await buildCombinatoricsData(workspace, quizProg?.combinatorics || {})
@@ -3801,10 +3920,19 @@ export function apply(ctx, config) {
               timeout: 240_000,
               maxBuffer: 4 * 1024 * 1024,
             })
+            const lastRep = await readJsonFile(path.join(workspace, '.dsh', 'cache', 'last_oj_sync.json'))
+            const repStatus = String(lastRep?.status || 'success')
             syncState.lastSyncAt = new Date().toISOString()
-            syncState.lastResult = 'ok'
-            syncState.lastMessage = '四平台增量抓题与同步已完成'
+            syncState.lastResult = repStatus === 'partial' ? 'partial' : 'ok'
+            syncState.lastMessage =
+              repStatus === 'partial'
+                ? '部分平台抓题或同步有告警（核心数据已刷新）'
+                : '四平台增量抓题与同步已完成'
             return out
+          } catch (err) {
+            syncState.lastResult = 'error'
+            syncState.lastMessage = `抓题同步失败：${err?.message || err}`
+            throw err
           } finally {
             syncState.running = false
           }
@@ -3861,10 +3989,19 @@ export function apply(ctx, config) {
                 maxBuffer: 4 * 1024 * 1024,
               },
             )
+            const lastRep = await readJsonFile(path.join(workspace, '.dsh', 'cache', 'last_oj_sync.json'))
+            const repStatus = String(lastRep?.status || 'success')
             syncState.lastSyncAt = new Date().toISOString()
-            syncState.lastResult = 'ok'
-            syncState.lastMessage = '信奥李拜天最新提交与错题已刷新'
+            syncState.lastResult = repStatus === 'partial' ? 'partial' : 'ok'
+            syncState.lastMessage =
+              repStatus === 'partial'
+                ? '信奥李拜天已刷新（部分附属步骤有告警）'
+                : '信奥李拜天最新提交与错题已刷新'
             return out
+          } catch (err) {
+            syncState.lastResult = 'error'
+            syncState.lastMessage = `信奥李拜天快同步失败：${err?.message || err}`
+            throw err
           } finally {
             syncState.running = false
           }
@@ -4492,13 +4629,16 @@ export function apply(ctx, config) {
           headers: reqHeaders,
           agent: false,
         }
+        let proxyAgent = null
         if (proxyUrl && proxyUrl.protocol === 'http:') {
-          reqOpts.createConnection = (_opts, cb) => {
+          proxyAgent = new https.Agent({ keepAlive: false })
+          proxyAgent.createConnection = (_opts, cb) => {
             const pReq = http.request({
               host: proxyUrl.hostname,
               port: Number(proxyUrl.port || 80),
               method: 'CONNECT',
               path: `${u.hostname}:${targetPort}`,
+              headers: { Host: `${u.hostname}:${targetPort}` },
             })
             pReq.setTimeout(timeoutMs, () => {
               pReq.destroy(new Error('Proxy CONNECT timeout'))
@@ -4515,6 +4655,7 @@ export function apply(ctx, config) {
             pReq.on('error', (err) => cb(err))
             pReq.end()
           }
+          reqOpts.agent = proxyAgent
         }
 
         let settled = false
@@ -4522,6 +4663,8 @@ export function apply(ctx, config) {
           if (settled) return
           settled = true
           clearTimeout(timer)
+          try { proxyAgent?.destroy() } catch { /* ignore */ }
+          proxyAgent = null
           if (err) reject(err)
           else resolve(val)
         }
@@ -5637,7 +5780,12 @@ export function apply(ctx, config) {
         streakDays++
         cursor = addLocalDays(cursor, -1)
       }
-      const nextTodo = items.find((it) => it.status !== 'passed') || items[0] || null
+      // 优先推荐尚未开始的新卡（pending），避免“今天先留白”的 paused 长期霸占推荐首位
+      const nextTodo =
+        items.find((it) => it.status === 'pending') ||
+        items.find((it) => it.status !== 'passed') ||
+        items[0] ||
+        null
       return {
         updatedAt: String(doc.updatedAt || ''),
         stages,
@@ -5670,7 +5818,9 @@ export function apply(ctx, config) {
     }
   }
 
-  function sanitizeCombinatoricsProgress(raw) {
+  function sanitizeCombinatoricsProgress(raw, { passScore } = {}) {
+    const hasExplicitPassScore = Number.isFinite(Number(passScore)) && Number(passScore) >= 1
+    const cleanPassScore = hasExplicitPassScore ? Math.max(1, Number(passScore)) : null
     const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
     const practiceRaw = src.practice && typeof src.practice === 'object' && !Array.isArray(src.practice) ? src.practice : {}
     const practice = {}
@@ -5737,7 +5887,10 @@ export function apply(ctx, config) {
       practice,
       exam: {
         bestScore,
-        passed: Boolean(examRaw.passed || (bestScore !== null && bestScore >= 10)),
+        passed:
+          cleanPassScore !== null && bestScore !== null
+            ? bestScore >= cleanPassScore
+            : Boolean(examRaw.passed),
         attempts,
         lastResult,
       },
@@ -5785,7 +5938,9 @@ export function apply(ctx, config) {
     try {
       const doc = await readCombinatoricsLabDoc(wsDir)
       if (!doc || !Array.isArray(doc.stages)) return fallback
-      const progress = sanitizeCombinatoricsProgress(rawProgress)
+      const examDoc = doc.exam && typeof doc.exam === 'object' ? doc.exam : {}
+      const examPassScore = Math.max(1, Number(examDoc.passScore || 10) || 10)
+      const progress = sanitizeCombinatoricsProgress(rawProgress, { passScore: examPassScore })
       let practiceTotal = 0
       let practicePassed = 0
       let practiceLocked = 0
@@ -5821,8 +5976,6 @@ export function apply(ctx, config) {
               }
             }),
         }))
-      const examDoc = doc.exam && typeof doc.exam === 'object' ? doc.exam : {}
-      const examPassScore = Math.max(1, Number(examDoc.passScore || 10) || 10)
       const examQuestions = (Array.isArray(examDoc.questions) ? examDoc.questions : [])
         .filter((q) => q && q.id && q.stem && Array.isArray(q.options))
         .map((q) => ({
@@ -5878,7 +6031,7 @@ export function apply(ctx, config) {
       }
       const cleanCombo = sanitizeCombinatoricsProgress(existing.combinatorics)
       const cur = cleanCombo.practice[targetQid]
-      if (!cur || cur.status === 'passed' || cur.status === 'unlocked') return false
+      if (!cur || cur.status !== 'locked') return false
       const nowIso = new Date().toISOString()
       cleanCombo.practice[targetQid] = {
         ...cur,
@@ -5890,7 +6043,7 @@ export function apply(ctx, config) {
         updatedAt: nowIso,
         combinatorics: cleanCombo,
       }
-      await fs.writeFile(progPath, JSON.stringify(nextDoc, null, 2) + '\n', 'utf8')
+      await writeFileAtomic(progPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
       scheduleAutoSync('quiz-progress', 2500)
       return true
     })
@@ -5903,13 +6056,28 @@ export function apply(ctx, config) {
     return localDateStamp(d)
   }
 
-  async function buildRetestAlarmData(wsDir, retestRecords = {}) {
+  async function buildRetestAlarmData(wsDir, retestRecords = {}, solvedList = []) {
     try {
       const raw = await fs.readFile(path.join(wsDir, 'profile', 'thinking_profile.md'), 'utf8')
       const lines = raw.split(/\r?\n/)
       let inRetestSection = false
       const parsed = []
+      const seenIds = new Set()
       const todayStr = localDateStamp()
+      const solvedKeySet = new Set()
+      for (const s of Array.isArray(solvedList) ? solvedList : []) {
+        const p = String(s?.platform || '').toLowerCase()
+        const pid = String(s?.pid || '').replace(/^#/, '').trim().toLowerCase()
+        if (!pid) continue
+        const pKey = p.includes('haoba') || p.includes('好吧')
+          ? 'haoba'
+          : p.includes('atcoder')
+            ? 'atcoder'
+            : p.includes('luogu') || p.includes('洛谷')
+              ? 'luogu'
+              : 'oilibaitian'
+        solvedKeySet.add(`${pKey}-${pid}`)
+      }
 
       const resolveOjTarget = (platKey, pidStr) => {
         const pk = String(platKey || '').toLowerCase()
@@ -5937,15 +6105,34 @@ export function apply(ctx, config) {
         }
         if (!inRetestSection || !/^-\s+\[\s\]\s+/.test(trimmed)) continue
         const body = trimmed.replace(/^-\s+\[\s\]\s+/, '')
-        const mDate = /(\d{4}-\d{2}-\d{2})/.exec(body)
-        const sourceDate = mDate ? mDate[1] : ''
-        const dueDate = sourceDate ? addLocalDays(sourceDate, 3) : todayStr
-        const dueNow = dueDate <= todayStr
+        // 仅解析行首（括号说明前）的题目标识，严防把括号内如 `20 → 32` 误解析成幽灵题号
+        const parenIdx = body.search(/[（(]/)
+        const headPart = parenIdx >= 0 ? body.slice(0, parenIdx).trim() : body
+        const notePart = parenIdx >= 0 ? body.slice(parenIdx) : ''
+        const allDates = [...body.matchAll(/(\d{4}-\d{2}-\d{2})/g)].map((m) => m[1])
+        const sourceDate = allDates.length > 0 ? allDates[allDates.length - 1] : ''
+        const mExplicitMd = /(?:待|于)\s*(\d{1,2})-(\d{1,2})\s*(?:闭卷|重测|复测)/.exec(notePart)
+        const requiresFirstAc = /AC\s*后/.test(notePart)
+        let computedDue = ''
+        if (mExplicitMd && sourceDate) {
+          let yr = Number(sourceDate.slice(0, 4))
+          const mm = String(mExplicitMd[1]).padStart(2, '0')
+          const dd = String(mExplicitMd[2]).padStart(2, '0')
+          computedDue = `${yr}-${mm}-${dd}`
+          if (computedDue < sourceDate) {
+            computedDue = `${yr + 1}-${mm}-${dd}`
+          }
+        } else if (sourceDate) {
+          const delta = /隔日/.test(notePart) ? 1 : 3
+          computedDue = addLocalDays(sourceDate, delta)
+        } else {
+          computedDue = todayStr
+        }
         const mReason = /[（(]([^）)]+)[）)]\s*$/.exec(body)
         let reason = mReason ? mReason[1].replace(/\d{4}-\d{2}-\d{2}\s*/g, '').replace(/被抬过线\s*AC\s*→\s*/g, '').trim() : '隔日闭卷独立检验'
         if (reason.length > 52) reason = reason.slice(0, 50) + '…'
 
-        const codeSpans = [...body.matchAll(/`([^`]+)`/g)].map((x) => x[1].trim())
+        const codeSpans = [...headPart.matchAll(/`([^`]+)`/g)].map((x) => x[1].trim())
         let inheritedPlat = 'oilibaitian'
         for (const span of codeSpans) {
           const clean = span.replace(/^#/, '').trim()
@@ -5962,11 +6149,18 @@ export function apply(ctx, config) {
             pidTok = toks[0].replace(/^#/, '')
             nameParts = toks.slice(1)
           }
-          if (!pidTok || !/^[a-zA-Z0-9_-]{2,24}$/.test(pidTok)) continue
+          if (!pidTok || !/^(?:\d{3,6}|a[brg]c\d+_[a-z0-9]+|[PBU]\d{3,6}|[A-Za-z][A-Za-z0-9_-]{2,23})$/i.test(pidTok)) {
+            continue
+          }
           const oj = resolveOjTarget(platTok, pidTok)
           const id = `${platTok}-${pidTok}`.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48)
+          if (seenIds.has(id)) continue
+          seenIds.add(id)
           const rec = retestRecords && typeof retestRecords[id] === 'object' ? retestRecords[id] : null
           const status = rec?.status === 'passed' || rec?.status === 'retry' ? rec.status : 'pending'
+          const waitingAc = Boolean(requiresFirstAc && status !== 'passed' && !solvedKeySet.has(id))
+          const dueDate = waitingAc ? '' : computedDue
+          const dueNow = waitingAc ? false : dueDate <= todayStr
           parsed.push({
             id,
             platform: oj.platform,
@@ -5976,13 +6170,14 @@ export function apply(ctx, config) {
             sourceDate,
             dueDate,
             dueNow,
+            waitingAc,
             status,
             passedAt: status === 'passed' ? rec.ts || '' : '',
             url: oj.url,
           })
         }
       }
-      const dueCount = parsed.filter((x) => x.status !== 'passed' && x.dueNow).length
+      const dueCount = parsed.filter((x) => x.status !== 'passed' && !x.waitingAc && x.dueNow).length
       const passedCount = parsed.filter((x) => x.status === 'passed').length
       return {
         items: parsed,
@@ -5996,7 +6191,7 @@ export function apply(ctx, config) {
     }
   }
 
-  async function loadActiveThinkingProfileSummary() {
+  async function loadActiveThinkingProfileSummary(activeProbKey = '') {
     try {
       const raw = await fs.readFile(path.join(workspace, 'profile', 'thinking_profile.md'), 'utf8')
       const lines = raw.split(/\r?\n/)
@@ -6028,7 +6223,7 @@ export function apply(ctx, config) {
             currentActive.action = trimmed.replace(/^-\s+\*\*教练专项动作\*\*[：:]\s*/, '').replace(/\*\*/g, '')
           }
         } else if (/^-\s+\[\s\]\s+/.test(trimmed)) {
-          retestItems.push(trimmed.replace(/^-\s+\[\s\]\s+/, '').replace(/`/g, '').slice(0, 68))
+          retestItems.push(trimmed.replace(/^-\s+\[\s\]\s+/, '').replace(/`/g, '').slice(0, 76))
         }
       }
 
@@ -6041,7 +6236,24 @@ export function apply(ctx, config) {
         parts.push(`当前重点追踪思维弱点（来自 profile/thinking_profile.md）：${formatted}`)
       }
       if (retestItems.length > 0) {
-        parts.push(`待闭卷复测题（遇到请严防“伪懂”，务必独立重推）：${retestItems.slice(0, 4).join('；')}`)
+        // 优先注入命中当前题的历史复测记录，其余按最新条目倒序取前 4 条，确保近期高危题（如 #1800/#2833）不被旧条目截断
+        const cleanProb = String(activeProbKey || '').toLowerCase()
+        const pidMatch = cleanProb
+          .replace(/^(?:atcoder|oilibaitian|haoba|luogu)[:_-]+/, '')
+          .replace(/_t_[a-f0-9]+$/i, '')
+          .trim()
+        const matched = []
+        const restNewestFirst = []
+        for (let idx = retestItems.length - 1; idx >= 0; idx--) {
+          const item = retestItems[idx]
+          if (pidMatch && pidMatch.length >= 3 && item.toLowerCase().includes(pidMatch)) {
+            matched.push(item)
+          } else {
+            restNewestFirst.push(item)
+          }
+        }
+        const selectedRetests = [...matched, ...restNewestFirst].slice(0, 4)
+        parts.push(`待闭卷复测题（遇到请严防“伪懂”，务必独立重推）：${selectedRetests.join('；')}`)
       }
       let habitPart = ''
       try {
@@ -6068,8 +6280,8 @@ export function apply(ctx, config) {
     }
   }
 
-  async function buildDynamicStudentSummary() {
-    const thinkingSummary = await loadActiveThinkingProfileSummary()
+  async function buildDynamicStudentSummary(activeProbKey = '') {
+    const thinkingSummary = await loadActiveThinkingProfileSummary(activeProbKey)
     const tail = thinkingSummary ? `\n${thinkingSummary}` : '；高频老毛病：WA 后盲改连交、动笔前不估复杂度。'
     try {
       const ov = await loadOverviewData(false)
@@ -6301,7 +6513,10 @@ export function apply(ctx, config) {
           const isFirstTurnForProb = isFirstTurnOfChat || switchedProblem
           const alreadyInjectedFullNote = Boolean(resolvedProbKey && existingRec?.noteFullInjectedFor?.[resolvedProbKey])
 
-          const studentSummary = !convId || carryHistory || statelessOpenAi ? await buildDynamicStudentSummary() : ''
+          const studentSummary =
+            !convId || carryHistory || statelessOpenAi
+              ? await buildDynamicStudentSummary(resolvedProbKey || existingRec?.activeProbKey || '')
+              : ''
           // 仅在会话首轮、跨设备恢复（carryHistory）、OpenAI 无状态续聊、中途切换到新题或粘贴了白名单 OJ 链接时注入题面，避免 agy 重复灌入 4KB+ 上下文
           const shouldSendProbCtx = !skipProblemContext && Boolean(effectiveQuery) && (isFirstTurnForProb || carryHistory || statelessOpenAi || Boolean(turnUrlInfo.allowed))
           let problemCtx = shouldSendProbCtx ? await resolveProblemContextBlock(effectiveQuery, subMode) : ''
@@ -6969,8 +7184,10 @@ export function apply(ctx, config) {
         effectiveComboLabId &&
         replyText.includes(`[[COMBO_UNLOCK:${effectiveComboLabId}]]`)
       ) {
-        await unlockCombinatoricsQuestionOnDisk(effectiveComboLabId).catch(() => false)
-        comboUnlockedId = effectiveComboLabId
+        const unlockedOk = await unlockCombinatoricsQuestionOnDisk(effectiveComboLabId).catch(() => false)
+        if (unlockedOk) {
+          comboUnlockedId = effectiveComboLabId
+        }
       }
       let finalReplyText = replyText
       let gateResult = null
@@ -7690,7 +7907,7 @@ export function apply(ctx, config) {
           dailyModeling: cleanDailyModeling,
           ...(existing.combinatorics ? { combinatorics: sanitizeCombinatoricsProgress(existing.combinatorics) } : {}),
         }
-        await fs.writeFile(progPath, JSON.stringify(nextDoc, null, 2) + '\n', 'utf8')
+        await writeFileAtomic(progPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
         scheduleAutoSync('quiz-progress', 60_000)
         return {
           ok: true,
@@ -7746,7 +7963,8 @@ export function apply(ctx, config) {
             habitChecks: {},
             dailyModeling: {},
           }
-          const cleanCombo = sanitizeCombinatoricsProgress(existing.combinatorics)
+          const passScore = Math.max(1, Number(doc.exam?.passScore || 10) || 10)
+        const cleanCombo = sanitizeCombinatoricsProgress(existing.combinatorics, { passScore })
           const cur = cleanCombo.practice[qid] || { status: 'pending', attempts: 0, wrongCount: 0 }
           if (cur.status === 'locked') {
             return { locked: true }
@@ -7766,7 +7984,7 @@ export function apply(ctx, config) {
             updatedAt: nowIso,
             combinatorics: cleanCombo,
           }
-          await fs.writeFile(progPath, JSON.stringify(nextDoc, null, 2) + '\n', 'utf8')
+          await writeFileAtomic(progPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
           scheduleAutoSync('quiz-progress', 2500)
           return {
             locked: false,
@@ -7827,7 +8045,8 @@ export function apply(ctx, config) {
           habitChecks: {},
           dailyModeling: {},
         }
-        const cleanCombo = sanitizeCombinatoricsProgress(existing.combinatorics)
+        const passScore = Math.max(1, Number(doc.exam?.passScore || 10) || 10)
+        const cleanCombo = sanitizeCombinatoricsProgress(existing.combinatorics, { passScore })
         const nowIso = new Date().toISOString()
         let score = 0
         const results = {}
@@ -7847,7 +8066,6 @@ export function apply(ctx, config) {
             ...(correct ? { explanation: String(eq.explanation || '') } : {}),
           }
         }
-        const passScore = Math.max(1, Number(doc.exam?.passScore || 10) || 10)
         const passed = score >= passScore
         const weakStages = [...missByStage.entries()]
           .sort((a, b) => b[1] - a[1])
@@ -7882,7 +8100,7 @@ export function apply(ctx, config) {
           updatedAt: nowIso,
           combinatorics: cleanCombo,
         }
-        await fs.writeFile(progPath, JSON.stringify(nextDoc, null, 2) + '\n', 'utf8')
+        await writeFileAtomic(progPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
         scheduleAutoSync('quiz-progress', 2500)
         return { lastResult, cleanCombo }
       })

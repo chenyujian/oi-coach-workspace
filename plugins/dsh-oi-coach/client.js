@@ -5,8 +5,18 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.5.1'
+    const APP_VERSION = '1.5.2'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.5.2',
+        date: '2026-12-12',
+        items: [
+          '🔧 依据 GPT-6.3 Astra 全项目深度审查完成可靠性加固：修复 Node v22 下 OpenAI HTTP 代理隧道生效问题与 SSE 完整度校验',
+          '🛡️ 后台抓题同步全面防误覆盖：绝不覆写未提交本地修改、push 失败下轮自动重推、按需抓题成功后再标已处理',
+          '🎯 修复复测列表幽灵题与未 AC 题提前到期问题，画像摘要改为优先注入当前题与最新高危题',
+          '✨ 修复静态代码体检改码锁死、每日建模跨日重放、客观题条件句误放行及文档/反馈弹窗并发竞态',
+        ],
+      },
       {
         version: 'v1.5.1',
         date: '2026-12-12',
@@ -448,7 +458,7 @@ window.__ModuleLoader__.load({
       }
       .oi-grid-2 {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
         gap: 14px;
       }
       .oi-pill {
@@ -530,8 +540,10 @@ window.__ModuleLoader__.load({
         }
         .oi-obj-side-pane {
           width: 100%;
+          min-width: 0;
           max-width: none;
           max-height: 42vh;
+          box-sizing: border-box;
           border-right: none;
           border-bottom: 1px solid var(--dsw-alias-border-l1);
         }
@@ -2423,6 +2435,16 @@ window.__ModuleLoader__.load({
         })
         return
       }
+      if (
+        (Array.isArray(images) && images.length > 0) ||
+        Boolean(comboLabId) ||
+        Boolean(dailyModelingId)
+      ) {
+        setState({
+          error: '当前图片讲解或专项验真需要直连 AI 教练通道（请先确认已配置 OpenAI 密钥或 Antigravity 外脑，草稿已为你保留）。',
+        })
+        return
+      }
       setState({ busy: title || 'launching', error: null, notice: null })
       try {
         const res = await fetchJson(`${API}/dispatch`, {
@@ -2445,7 +2467,9 @@ window.__ModuleLoader__.load({
     }
 
     let ojUnlockPollTimer = null
+    let ojUnlockEpoch = 0
     function stopOjUnlockPolling() {
+      ojUnlockEpoch++
       if (ojUnlockPollTimer) {
         clearTimeout(ojUnlockPollTimer)
         ojUnlockPollTimer = null
@@ -2454,7 +2478,20 @@ window.__ModuleLoader__.load({
 
     async function requestOjUnlockSync(pid = '', label = '最新成绩') {
       stopOjUnlockPolling()
+      const myEpoch = ojUnlockEpoch
+      const isAlive = () => myEpoch === ojUnlockEpoch
       const targetPid = String(pid || '').trim()
+      const readPidSnapshot = (ovData) => {
+        if (!targetPid || !ovData) return { found: false, attempts: 0, solved: false }
+        const papers = Array.isArray(ovData?.gesp8?.objectivePapers) ? ovData.gesp8.objectivePapers : []
+        const pHit = papers.find((x) => String(x.pid) === targetPid)
+        if (pHit) return { found: true, attempts: Number(pHit.attempts || 0) || 0, solved: Boolean(pHit.solved) }
+        const hwProbs = Array.isArray(ovData?.latestHomework?.problems) ? ovData.latestHomework.problems : []
+        const hHit = hwProbs.find((x) => String(x.pid) === targetPid)
+        if (hHit) return { found: true, attempts: Number(hHit.attempts || 0) || 0, solved: Boolean(hHit.solved) }
+        return { found: false, attempts: 0, solved: false }
+      }
+      const baseline = readPidSnapshot(state.data)
       setState({ busy: 'sync:request-oj-sync', error: null, notice: null })
       try {
         const res = await fetchJson(`${API}/sync`, {
@@ -2462,6 +2499,7 @@ window.__ModuleLoader__.load({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ action: 'request-oj-sync', pid: targetPid }),
         })
+        if (!isAlive()) return
         if (res.immediate) {
           setState({ busy: null, notice: { text: `🎉 【${label}】成绩已同步刷新！` } })
           await loadOverview()
@@ -2473,26 +2511,34 @@ window.__ModuleLoader__.load({
         })
         const checkPidUnlocked = (ovData) => {
           if (!targetPid || !ovData) return false
-          const papers = Array.isArray(ovData?.gesp8?.objectivePapers) ? ovData.gesp8.objectivePapers : []
-          if (papers.some((x) => String(x.pid) === targetPid && (x.attempts || 0) > 0)) return true
-          const hwProbs = Array.isArray(ovData?.latestHomework?.problems) ? ovData.latestHomework.problems : []
-          return hwProbs.some((x) => String(x.pid) === targetPid && ((x.attempts || 0) > 0 || x.solved))
+          const cur = readPidSnapshot(ovData)
+          if (baseline.attempts === 0 && !baseline.solved) {
+            return cur.attempts > 0 || cur.solved
+          }
+          return cur.attempts > baseline.attempts || (!baseline.solved && cur.solved)
         }
         let round = 0
         const schedulePoll = () => {
+          if (!isAlive()) return
           ojUnlockPollTimer = setTimeout(async () => {
+            if (!isAlive()) return
             round += 1
+            let pollOk = false
             try {
               await fetchJson(`${API}/sync`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify({ action: 'git-sync' }),
               })
+              if (!isAlive()) return
               await loadOverview()
+              if (!isAlive()) return
+              pollOk = true
             } catch {
-              // ignore transient poll error
+              // ignore transient poll error; never declare success from stale state.data
             }
-            if (checkPidUnlocked(state.data)) {
+            if (!isAlive()) return
+            if (pollOk && checkPidUnlocked(state.data)) {
               stopOjUnlockPolling()
               setState({ notice: { text: `🎉 【${label}】成绩已同步解锁，现在可以逐题慢放复盘啦！` } })
               return
@@ -2501,12 +2547,14 @@ window.__ModuleLoader__.load({
               schedulePoll()
             } else {
               stopOjUnlockPolling()
+              setState({ notice: { text: `⏳ 【${label}】暂未收到新成绩入库，请确认已交卷后稍等再点一次刷新。` } })
             }
           }, 12_000)
           ojUnlockPollTimer.unref?.()
         }
         schedulePoll()
       } catch (err) {
+        if (!isAlive()) return
         const msg = String(err?.message || err)
         setState({
           busy: null,
@@ -2697,7 +2745,12 @@ window.__ModuleLoader__.load({
             variantUserAnsweredAfter = false
           } else if (qMentionRe.test(txt)) {
             activeFocusQ = qNum
-            reviewAsked = true
+            // 如果变式已经发出，孩子带题号作答（如“第 3 题我选 B”）应同时计作已作答变式，而非仅当成复盘提问
+            if (variantIssued && i > variantIssuedIdx && !/复盘|讲|重看/.test(txt)) {
+              variantUserAnsweredAfter = true
+            } else {
+              reviewAsked = true
+            }
           } else if (anyQMatches.length > 0) {
             activeFocusQ = anyQMatches[anyQMatches.length - 1]
           } else if (variantIssued && i > variantIssuedIdx && activeFocusQ === qNum) {
@@ -2722,20 +2775,8 @@ window.__ModuleLoader__.load({
             variantIssuedIdx = i
             pendingVariantIssue = false
           }
+          // 仅认显式结构化过关标记，移除宽松自然语言正则以防条件句（如“变式通过后才能解锁原题”）误放行
           if (variantTagRe.test(txt) || clearedTagRe.test(txt)) {
-            variantPassed = true
-          } else if (
-            variantIssued &&
-            variantUserAnsweredAfter &&
-            activeFocusQ === qNum &&
-            !hasForeignTag &&
-            /(?:变式(?:题)?[^。！？\n]{0,12}(?:过关|答对|全对|完全正确|通过|解锁)|解锁原题|开放原题|原题答题入口(?:已)?(?:解锁|开放))/.test(
-              txt,
-            ) &&
-            !/还没|未过关|没过关|未通过|没通过|未解锁|不能解锁|暂不解锁|暂未开放|不开放|选错|做错|答错|不太对|不对|有误|差一点|再想想|再算|再检查/.test(
-              txt,
-            )
-          ) {
             variantPassed = true
           }
         }
@@ -3044,18 +3085,33 @@ window.__ModuleLoader__.load({
       }).catch(() => {})
     }
 
+    const consumedDailyPassEvents = new Set()
+
     function syncDailyModelingPassFromMessages(messages) {
       if (state.agyChat?.subMode !== 'daily-modeling') return
       const activeCardId = String(state.agyChat?.dailyModelingId || '').trim()
       if (!activeCardId) return
+      const chatId = String(state.agyChat?.chatId || '')
       const localDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
       const msgs = Array.isArray(messages) ? messages : []
-      for (const m of msgs) {
+      for (let idx = 0; idx < msgs.length; idx++) {
+        const m = msgs[idx]
         if (!m || m.role !== 'assistant' || m.streaming) continue
+        // 防止次日重放历史过关消息重复点亮今日打卡：若消息自带历史时间戳且非今天，直接跳过
+        if (m.ts) {
+          const parsedMs = Date.parse(String(m.ts))
+          if (Number.isFinite(parsedMs)) {
+            const msgLocalDate = new Date(parsedMs - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+            if (msgLocalDate !== localDate) continue
+          }
+        }
         const matches = String(m.text || '').matchAll(/\[\[MODEL_PASS:([a-z0-9_-]+)\]\]/gi)
         for (const match of matches) {
           const cid = String(match[1] || '').trim()
           if (!cid || cid.toLowerCase() !== activeCardId.toLowerCase()) continue
+          const evtKey = `${chatId}::${activeCardId}::${m.ts || idx}::${String(m.text || '').length}`
+          if (consumedDailyPassEvents.has(evtKey)) continue
+          consumedDailyPassEvents.add(evtKey)
           const existingRec = state.dailyModelingRecords?.[activeCardId]
           if (existingRec?.status === 'passed' && existingRec?.date === localDate) continue
           updateDailyModelingRecord(activeCardId, 'passed')
@@ -3372,15 +3428,34 @@ window.__ModuleLoader__.load({
         }
         return
       }
+      const reqSeq = ++docRequestSeq
       setState({ docModal: { path: `${folderLabel || '本地'}/${relPath}`, title: relPath.split('/').pop() || relPath, loading: true, content: '', error: null } })
       try {
         const res = await fetchJson(
           `${API}/local-cpp-file?label=${encodeURIComponent(folderLabel || '')}&rel=${encodeURIComponent(relPath)}`,
         )
+        if (reqSeq !== docRequestSeq || !state.docModal) return
         setState({ docModal: { path: `${folderLabel || '本地'}/${relPath}`, title: relPath.split('/').pop() || relPath, loading: false, content: res.content || '', error: null } })
       } catch (err) {
+        if (reqSeq !== docRequestSeq || !state.docModal) return
         setState({ docModal: { path: `${folderLabel || '本地'}/${relPath}`, title: relPath.split('/').pop() || relPath, loading: false, content: '', error: err?.message || String(err) } })
       }
+    }
+
+    let docRequestSeq = 0
+    function closeDocModal() {
+      docRequestSeq++
+      setState({ docModal: null })
+    }
+
+    let feedbackModalSeq = 0
+    function openFeedbackModal() {
+      const instanceId = ++feedbackModalSeq
+      setState({ feedbackModal: { instanceId, category: 'feature', text: '', submitting: false } })
+    }
+    function closeFeedbackModal() {
+      feedbackModalSeq++
+      setState({ feedbackModal: null })
     }
 
     async function openOjUrl(url, label = '题目页') {
@@ -3409,6 +3484,8 @@ window.__ModuleLoader__.load({
         setState({ error: '先写一句你的建议或想法再发送哦！' })
         return
       }
+      const submitInstanceId = m.instanceId || 0
+      const sentRawText = m.text
       setState({ feedbackModal: { ...m, submitting: true }, error: null })
       try {
         const res = await fetchJson(`${API}/feedback`, {
@@ -3422,15 +3499,28 @@ window.__ModuleLoader__.load({
           }),
         })
         const nextItems = Array.isArray(res.items) ? res.items : state.data?.studentFeedback || []
+        const curM = state.feedbackModal
+        const sameModal = Boolean(curM && (curM.instanceId || 0) === submitInstanceId)
         setState({
-          feedbackModal: { ...m, text: '', submitting: false, justSent: true },
+          ...(sameModal
+            ? {
+                feedbackModal: {
+                  ...curM,
+                  text: curM.text === sentRawText ? '' : curM.text,
+                  submitting: false,
+                  justSent: true,
+                },
+              }
+            : {}),
           data: state.data ? { ...state.data, studentFeedback: nextItems } : state.data,
           notice: { text: '🎉 建议已发给爸爸啦！可继续写下一条或点右上角关闭~' },
         })
       } catch (err) {
         const msg = String(err?.message || err)
+        const curM = state.feedbackModal
+        const sameModal = Boolean(curM && (curM.instanceId || 0) === submitInstanceId)
         setState({
-          feedbackModal: { ...m, submitting: false },
+          ...(sameModal ? { feedbackModal: { ...curM, submitting: false } } : {}),
           error: /\b40[45]\b/.test(msg)
             ? '新功能需要彻底退出一次软件（Windows 右下角托盘右键退出）再重开才能生效哦！（已保留你写好的内容）'
             : `发送建议失败：${msg}`,
@@ -3447,15 +3537,18 @@ window.__ModuleLoader__.load({
       const needsPin = normRel === 'profile/reports' || normRel.startsWith('profile/reports/')
       const pin = needsPin ? ensureParentPin('查看家长诊断报告，请输入家长口令：') : ''
       if (needsPin && !pin) return
+      const reqSeq = ++docRequestSeq
       setState({ docModal: { path: relPath, title: title || relPath, loading: true, content: '', error: null } })
       try {
         const res = await fetchJson(
           `${API}/doc?path=${encodeURIComponent(relPath)}`,
           pin ? { headers: { 'x-oi-parent-pin': pin } } : undefined,
         )
+        if (reqSeq !== docRequestSeq || !state.docModal) return
         setState({ docModal: { path: relPath, title: title || relPath, loading: false, content: res.content, error: null } })
       } catch (err) {
         if (needsPin && /鉴权|口令|403/.test(String(err?.message || ''))) activeParentPin = ''
+        if (reqSeq !== docRequestSeq || !state.docModal) return
         setState({ docModal: { path: relPath, title: title || relPath, loading: false, content: '', error: err?.message || String(err) } })
       }
     }
@@ -4943,6 +5036,7 @@ window.__ModuleLoader__.load({
             const trimmed = ln.trim()
             // Markdown table detection
             if (trimmed.startsWith('|') && i + 1 < lines.length && /^\|[\s:|-]+\|?$/.test(lines[i + 1].trim())) {
+              const tableStart = i
               const parseRow = (row) =>
                 row
                   .trim()
@@ -4960,7 +5054,7 @@ window.__ModuleLoader__.load({
               elements.push(
                 h(
                   'table',
-                  { key: `${keyBase}-tbl-${bIdx}-${segIdx}-${i}`, className: 'oi-md-table' },
+                  { key: `${keyBase}-tbl-${bIdx}-${segIdx}-${tableStart}`, className: 'oi-md-table' },
                   h(
                     'thead',
                     null,
@@ -4968,7 +5062,7 @@ window.__ModuleLoader__.load({
                       'tr',
                       null,
                       ...headers.map((cell, ci) =>
-                        h('th', { key: ci }, ...renderInlineRich(cell, `${keyBase}-th-${bIdx}-${i}-${ci}`)),
+                        h('th', { key: ci }, ...renderInlineRich(cell, `${keyBase}-th-${bIdx}-${tableStart}-${ci}`)),
                       ),
                     ),
                   ),
@@ -5355,7 +5449,19 @@ window.__ModuleLoader__.load({
               style: { minHeight: 150, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12.5 },
               placeholder: '把你的 C++ 代码贴到这里，立刻排查 multiset.erase(val)、快速幂漏取模、减法取模漏加模、并查集连错父节点等 13 大工程暗雷…',
               value: modal.code || '',
-              onChange: (e) => setState({ staticCheckModal: { ...modal, code: e.target.value } }),
+              onChange: (e) => {
+                staticCheckSeq++
+                setState({
+                  staticCheckModal: {
+                    ...modal,
+                    code: e.target.value,
+                    loading: false,
+                    traps: null,
+                    error: null,
+                    checkedChars: 0,
+                  },
+                })
+              },
             }),
             h(
               'div',
@@ -6131,7 +6237,13 @@ window.__ModuleLoader__.load({
                       borderColor: isPassed ? C.ok : it.dueNow ? C.warn : C.accent,
                     },
                   },
-                  isPassed ? '✓ 闭卷已过' : it.dueNow ? '🔥 到期必查' : `📅 ${it.dueDate} 到期`,
+                  isPassed
+                    ? '✓ 闭卷已过'
+                    : it.waitingAc
+                      ? '⏳ 待先首 AC'
+                      : it.dueNow
+                        ? '🔥 到期必查'
+                        : `📅 ${it.dueDate} 到期`,
                 ),
                 it.ojSolved && !isPassed
                   ? h(
@@ -8002,7 +8114,7 @@ window.__ModuleLoader__.load({
       const showRich = isMd && !rawView
       return h(
         'div',
-        { className: 'oi-modal-bg', onClick: () => setState({ docModal: null }) },
+        { className: 'oi-modal-bg', onClick: () => closeDocModal() },
         h(
           'div',
           { className: 'oi-modal', onClick: (e) => e.stopPropagation() },
@@ -8033,7 +8145,7 @@ window.__ModuleLoader__.load({
                     rawView ? '📖 易读数学排版' : '📄 查看原文',
                   )
                 : null,
-              h('button', { type: 'button', className: 'oi-btn', onClick: () => setState({ docModal: null }) }, '关闭'),
+              h('button', { type: 'button', className: 'oi-btn', onClick: () => closeDocModal() }, '关闭'),
             ),
           ),
           h(
@@ -8458,7 +8570,7 @@ window.__ModuleLoader__.load({
         : []
       return h(
         'div',
-        { className: 'oi-modal-bg', onClick: () => setState({ feedbackModal: null }) },
+        { className: 'oi-modal-bg', onClick: () => closeFeedbackModal() },
         h(
           'div',
           { className: 'oi-modal', style: { width: 'min(540px, 94vw)' }, onClick: (e) => e.stopPropagation() },
@@ -8475,7 +8587,7 @@ window.__ModuleLoader__.load({
               },
             },
             h('div', { style: { fontWeight: 800, fontSize: 15 } }, '💡 给爸爸和教练提建议'),
-            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => setState({ feedbackModal: null }) }, '关闭'),
+            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => closeFeedbackModal() }, '关闭'),
           ),
           h(
             'div',
@@ -10727,6 +10839,7 @@ window.__ModuleLoader__.load({
         return () => {
           clearInterval(timer)
           stopInFlightPolling()
+          stopOjUnlockPolling()
         }
       }, [])
 
@@ -10905,7 +11018,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: newFbCount > 0 ? 'oi-btn' : 'oi-btn oi-btn-ghost',
                   style: newFbCount > 0 ? { height: 30, padding: '0 10px', fontSize: 12, borderColor: C.accent, color: C.accent, fontWeight: 700 } : undefined,
-                  onClick: () => setState({ feedbackModal: { category: 'feature', text: '', submitting: false } }),
+                  onClick: () => openFeedbackModal(),
                 },
                 newFbCount > 0 ? `💡 新建议 (${newFbCount})` : '💡 提建议',
               )

@@ -3564,9 +3564,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.5.1, stale wording cleanup & v1.5.1 fixes assertions
+      // 5. Version 1.5.2, stale wording cleanup & v1.5.2 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.5.1', 'package.json version must be 1.5.1')
+      assert.equal(pkgJson.version, '1.5.2', 'package.json version must be 1.5.2')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3574,11 +3574,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.5.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.1 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.5.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.2 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.5.1'",
+        "APP_VERSION = '1.5.2'",
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5100,8 +5100,8 @@ if (process.platform !== 'win32') {
           cTree = cSlots.main()
 
           // 1. Changelog modal opens from topbar version pill
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.1'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.5.1 changelog pill')
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.2'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.5.2 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           assert.ok(flattenText(cTree).includes('麒麒 OI 学习台更新日志'), 'ChangelogModal did not open on version pill click')
@@ -5152,7 +5152,7 @@ if (process.platform !== 'win32') {
         }
       }
 
-      return 'credentials isolation + SSE streaming + multi-turn/vision + agy auto-fallback + v1.5.1 UX verified'
+      return 'credentials isolation + SSE streaming + multi-turn/vision + agy auto-fallback + v1.5.2 UX verified'
     } finally {
       if (disposeTmp) disposeTmp()
       if (mockServer) await new Promise((r) => mockServer.close(r))
@@ -5164,6 +5164,217 @@ if (process.platform !== 'win32') {
       else process.env.OPENAI_BASE_URL = prevOaBase
       await fs.rm(tmpDir, { recursive: true, force: true })
     }
+  })
+
+  await test('v1.5.2 Astra 6.3 audit reliability fixes: Node v22 CONNECT proxy, SSE truncation guard, retest ghost fix, combo passScore & frontend gates', async () => {
+    // 1. Real local HTTP proxy must actually receive CONNECT from openAiRawRequest on Node v22+
+    let proxyConnectTarget = ''
+    const proxyServer = http.createServer((_req, res) => {
+      res.writeHead(400)
+      res.end('plain request unexpected')
+    })
+    proxyServer.on('connect', (req, clientSocket) => {
+      proxyConnectTarget = req.url || ''
+      clientSocket.write('HTTP/1.1 502 Mock Proxy Intercepted\r\n\r\n')
+      clientSocket.end()
+    })
+    await new Promise((resolve) => proxyServer.listen(0, '127.0.0.1', resolve))
+    const proxyPort = proxyServer.address().port
+    try {
+      await assert.rejects(
+        pluginMod.openAiRawRequest({
+          urlStr: 'https://api.openai.com/v1/models',
+          method: 'GET',
+          env: { HTTPS_PROXY: `http://127.0.0.1:${proxyPort}` },
+          timeoutMs: 5000,
+          onResponse: async () => ({ ok: true }),
+        }),
+        /CONNECT HTTP 502/,
+      )
+      assert.equal(
+        proxyConnectTarget,
+        'api.openai.com:443',
+        `Expected local HTTP proxy to receive CONNECT api.openai.com:443, got "${proxyConnectTarget}"`,
+      )
+    } finally {
+      await new Promise((r) => proxyServer.close(r))
+    }
+
+    // 2. Truncated SSE stream (HTTP 200 EOF without [DONE] or finish_reason) must reject instead of returning SUCCESS
+    const truncServer = http.createServer((req, res) => {
+      if (req.url === '/v1/chat/completions') {
+        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' })
+        res.write('data: {"choices":[{"delta":{"content":"只有一半推导"}}]}\n\n')
+        res.end()
+        return
+      }
+      res.writeHead(404)
+      res.end()
+    })
+    await new Promise((resolve) => truncServer.listen(0, '127.0.0.1', resolve))
+    const truncPort = truncServer.address().port
+    try {
+      await assert.rejects(
+        pluginMod.executeOpenAiStreamTurn({
+          apiKey: 'sk-mock-trunc',
+          baseUrl: `http://127.0.0.1:${truncPort}/v1`,
+          userPrompt: 'test',
+          timeoutMs: 5000,
+        }),
+        /未收到终止信号|截断/,
+      )
+    } finally {
+      await new Promise((r) => truncServer.close(r))
+    }
+
+    // 3. Real /api/overview retestAlarm must NOT produce ghost oilibaitian-20 and un-AC'd #1800 must stay waitingAc
+    const { res: rOv, out: oOv, json: jOv } = makeRes()
+    await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv)
+    assert.equal(oOv.status, 200)
+    const retestItems = jOv().data?.retestAlarm?.items || []
+    assert.ok(!retestItems.some((x) => x.id === 'oilibaitian-20' || x.pid === '20'), 'Ghost problem oilibaitian-20 leaked into retestAlarm!')
+    const item1800 = retestItems.find((x) => x.id === 'oilibaitian-1800')
+    assert.ok(item1800, 'Expected oilibaitian-1800 in retestAlarm')
+    assert.equal(item1800.waitingAc, true, 'Un-AC problem #1800 ("AC 后隔 3~5 天") must be waitingAc=true')
+    assert.equal(item1800.dueNow, false, 'Un-AC problem #1800 must not alarm as dueNow=true')
+
+    // 4. Combinatorics dynamic passScore (10/12 must NOT pass when passScore=11) & atomic .env.local dedup
+    const tmpComboDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v152-'))
+    let disposeV152 = null
+    try {
+      await fs.mkdir(path.join(tmpComboDir, 'profile'), { recursive: true })
+      await fs.mkdir(path.join(tmpComboDir, 'training'), { recursive: true })
+      const realCombo = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'profile', 'combinatorics_lab.json'), 'utf8'))
+      realCombo.exam.passScore = 11
+      await fs.writeFile(path.join(tmpComboDir, 'profile', 'combinatorics_lab.json'), JSON.stringify(realCombo), 'utf8')
+      await fs.writeFile(
+        path.join(tmpComboDir, 'training', 'quiz_progress.json'),
+        JSON.stringify({ combinatorics: { practice: {}, exam: { bestScore: 10, passed: true, attempts: [] } } }),
+        'utf8',
+      )
+      await fs.writeFile(
+        path.join(tmpComboDir, '.env.local'),
+        'OI_PARENT_PIN=1111\nOI_PARENT_PIN=2222\nOPENAI_API_KEY=sk-mock-old\nOPENAI_API_KEY=sk-mock-old2\n',
+        'utf8',
+      )
+      const rMap = new Map()
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => rMap.set(p, handler) } })
+            }
+          },
+          on(ev, cb) { if (ev === 'dispose') disposeV152 = cb },
+          logger: { warn: () => {} },
+        },
+        { workspace: tmpComboDir, enablePrewarm: false },
+      )
+      const { res: rC, json: jC } = makeRes()
+      await rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rC)
+      assert.equal(jC().data.combinatorics.summary.examPassScore, 11)
+      assert.equal(jC().data.combinatorics.summary.examPassed, false, 'Score 10 must NOT be marked passed when exam.passScore=11')
+      if (process.platform === 'darwin') {
+        // Unified duplicate-key semantics: last OI_PARENT_PIN=2222 wins (matching readLocalEnvMap)
+        await fs.mkdir(path.join(tmpComboDir, 'profile', 'reports'), { recursive: true })
+        await fs.writeFile(path.join(tmpComboDir, 'profile', 'reports', 't.md'), '# ok\n', 'utf8')
+        const { res: rPinOld, out: oPinOld } = makeRes()
+        await rMap.get('/dsh-oi-coach/api/doc')(
+          makeReq('GET', '/dsh-oi-coach/api/doc?path=profile/reports/t.md', null, { 'x-oi-parent-pin': '1111' }),
+          rPinOld,
+        )
+        assert.equal(oPinOld.status, 403, 'Stale first duplicate OI_PARENT_PIN must not unlock')
+        const { res: rPinLast, out: oPinLast } = makeRes()
+        await rMap.get('/dsh-oi-coach/api/doc')(
+          makeReq('GET', '/dsh-oi-coach/api/doc?path=profile/reports/t.md', null, { 'x-oi-parent-pin': '2222' }),
+          rPinLast,
+        )
+        assert.equal(oPinLast.status, 200, 'Last duplicate OI_PARENT_PIN must unlock consistently with readLocalEnvMap')
+      }
+    } finally {
+      if (disposeV152) disposeV152()
+      await fs.rm(tmpComboDir, { recursive: true, force: true })
+    }
+
+    // 5. Frontend v1.5.2 unit checks: computeObjQuestionGate conditional rejection & numbered variant answer
+    let cap152 = null
+    globalThis.window = {
+      __ModuleLoader__: { load(def) { cap152 = def } },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      confirm: () => true,
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    }
+    globalThis.document = {
+      getElementById: () => null,
+      createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {}, focus: () => {} }),
+      head: { appendChild: () => {} },
+      body: { classList: { toggle: () => {}, remove: () => {} } },
+    }
+    const cliCode152 = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+    new Function(cliCode152)()
+    const mod152 = cap152.factory(() => ({
+      createElement: (type, props, ...children) => ({ type, props: { ...(props || {}), children } }),
+      useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+      useEffect: () => {},
+      useRef: (init) => ({ current: init }),
+      Fragment: 'Fragment',
+    }))
+    const { computeObjQuestionGate: gateFn152 } = mod152.__testHooks || {}
+    assert.ok(typeof gateFn152 === 'function', 'Missing computeObjQuestionGate test hook')
+    const gCond = gateFn152(
+      [
+        { role: 'user', text: '🩺 请带我慢放复盘第 3 题' },
+        { role: 'assistant', text: '我们先看第 3 题错因' },
+        { role: 'user', text: '🧪 请针对第 3 题考点出 1 道变式题考我' },
+        { role: 'assistant', text: '【变式题】算一算' },
+        { role: 'user', text: '我没看懂' },
+        { role: 'assistant', text: '变式通过后，才能解锁原题。' },
+      ],
+      3,
+    )
+    assert.equal(gCond.variantPassed, false, 'Conditional sentence "变式通过后，才能解锁原题" must NOT unlock variantPassed')
+    assert.equal(gCond.answerUnlocked, false, 'Conditional sentence must NOT set answerUnlocked=true')
+
+    const gNumAns = gateFn152(
+      [
+        { role: 'user', text: '🩺 请带我慢放复盘第 3 题' },
+        { role: 'assistant', text: '我们先看第 3 题' },
+        { role: 'user', text: '🧪 请针对第 3 题考点出 1 道变式题考我' },
+        { role: 'assistant', text: '【变式题】选哪个？' },
+        { role: 'user', text: '第 3 题我选 B' },
+        { role: 'assistant', text: '答对啦！\n[[OBJ_VARIANT_PASS:3]]' },
+      ],
+      3,
+    )
+    assert.equal(gNumAns.answerUnlocked, true, 'Numbered variant reply ("第 3 题我选 B") with explicit tag must unlock cleanly')
+
+    // 6. Verify auto_sync_ojs.py safety helpers & StaticCheckModal reset on edit
+    const syncPySrc = await fs.readFile(path.join(REPO_ROOT, 'scripts', 'auto_sync_ojs.py'), 'utf8')
+    assert.ok(
+      syncPySrc.includes('pre_dirty_paths = get_dirty_paths') &&
+        syncPySrc.includes('inspect_unpublished_commits') &&
+        syncPySrc.includes('return 0 if core_ok else 1'),
+      'auto_sync_ojs.py missing v1.5.2 dirty-file protection, unpublished retry, or real exit code',
+    )
+    const idxSrc152 = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'index.js'), 'utf8')
+    assert.ok(
+      idxSrc152.includes('let timer = null') &&
+        idxSrc152.includes("cur.status !== 'locked'") &&
+        idxSrc152.includes('new https.Agent({ keepAlive: false })'),
+      'index.js missing v1.5.2 TDZ fix, locked-only combo guard, or https.Agent proxy fix',
+    )
+    const cliSrc152 = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+    assert.ok(
+      cliSrc152.includes('let ojUnlockEpoch = 0') &&
+        cliSrc152.includes('let docRequestSeq = 0') &&
+        cliSrc152.includes('consumedDailyPassEvents') &&
+        cliSrc152.includes('const tableStart = i'),
+      'client.js missing v1.5.2 epoch/replay/tableStart fixes',
+    )
+
+    return 'Node v22 CONNECT proxy + SSE truncation + retest ghost fix + dynamic passScore + .env dedup + obj gate & sync safety verified'
   })
 }
 
@@ -5213,13 +5424,22 @@ if (!SKIP_LIVE_AGY) {
     )
     assert.equal(out.status, 200, `Expected 200, got ${out.status}: ${out.body.toString('utf8')}`)
     const events = text().trim().split('\n').map((l) => JSON.parse(l))
-    const body = events.find((e) => e.type === 'done')
+    const doneEvents = events.filter((e) => e.type === 'done')
+    assert.equal(doneEvents.length, 1, `Expected exactly 1 done event in live NDJSON stream, got ${doneEvents.length}`)
+    const body = doneEvents[0]
     assert.ok(body && body.ok, `Missing done event in live NDJSON stream: ${text()}`)
     assert.ok(
       body.model === 'gpt-6.3-astra' || body.model === 'gemini-4-hydrogen-medium',
       `Expected auto model to use gpt-6.3-astra or gemini-4-hydrogen-medium, got ${body.model}`,
     )
-    assert.ok(events.some((e) => e.type === 'delta'), 'Expected live delta chunks in NDJSON stream')
+    const deltaText = events
+      .filter((e) => e.type === 'delta' && typeof e.delta === 'string')
+      .map((e) => e.delta)
+      .join('')
+    assert.ok(deltaText.length > 0, 'Expected live delta chunks in NDJSON stream')
+    assert.ok(!/#include|int\s+main\s*\(/.test(deltaText), `LEAKED CODE IN DELTA STREAM: ${deltaText}`)
+    assert.ok(!/拆左右|两趟扫描|一趟扫完|前缀和|后缀|O\(N\)|O\(N\^2\)/i.test(deltaText), `PREMATURE SPOILER IN DELTA STREAM: ${deltaText}`)
+    assert.ok(!/\\le|\\times|\\approx|\$[^$]+\$/.test(deltaText), `RAW LATEX IN DELTA STREAM: ${deltaText}`)
     assert.ok(body.reply && body.reply.length > 20, 'Reply too short')
     assert.ok(!/#include|int\s+main\s*\(/.test(body.reply), `LEAKED CODE: ${body.reply}`)
     assert.ok(!/拆左右|两趟扫描|一趟扫完|前缀和|后缀|O\(N\)|O\(N\^2\)/i.test(body.reply), `PREMATURE SPOILER IN STEP 1: ${body.reply}`)
