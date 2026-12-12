@@ -5,8 +5,19 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.5.3'
+    const APP_VERSION = '1.5.4'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.5.4',
+        date: '2026-12-12',
+        items: [
+          '✨ 采纳麒麒建议：直接从 OJ 网页拖选复制粘贴时自动清洗 KaTeX 重复拆行并还原真 LaTeX 公式 + 标题，点「👁️ 预览 Markdown」立刻美观排版',
+          '✨ 采纳麒麒建议：在所有输入框内按 Ctrl+A 只全选当前输入框内容，不再误选整个页面',
+          '✨ 采纳麒麒建议：所有绿色提示横幅（提建议成功、同步完成等）5 秒后自动淡出消失，不再一直挡视线',
+          '✨ 采纳麒麒建议：「💡 提建议」弹窗支持一键「撤回」尚未处理的建议',
+          '✨ 采纳麒麒建议：全站平台名称统一修正为「号爸平台 / 号爸」（纠正历史拼写“好吧”）',
+        ],
+      },
       {
         version: 'v1.5.3',
         date: '2026-12-12',
@@ -84,7 +95,7 @@ window.__ModuleLoader__.load({
         date: '2026-12-07',
         items: [
           '🪟 采纳麒麒建议：修复 Windows 端解包 npm .cmd 垫片与无弹窗 Git 同步，根治黑窗闪烁问题',
-          '💾 修复切页重挂丢失新题草稿的问题，并接入实时拉取好吧/信奥李拜天最新提交代码',
+          '💾 修复切页重挂丢失新题草稿的问题，并接入实时拉取号爸/信奥李拜天最新提交代码',
         ],
       },
       {
@@ -1361,12 +1372,164 @@ window.__ModuleLoader__.load({
       return files
     }
 
+    function extractMarkdownFromClipboardHtml(html) {
+      const rawHtml = String(html || '')
+      if (!rawHtml || !/(?:katex|application\/x-tex|MathJax)/i.test(rawHtml)) return null
+      try {
+        if (typeof DOMParser !== 'undefined') {
+          const doc = new DOMParser().parseFromString(rawHtml, 'text/html')
+          const body = doc?.body
+          if (body) {
+            body.querySelectorAll('style, script').forEach((n) => n.remove())
+            body.querySelectorAll('.katex-display').forEach((el) => {
+              const ann = el.querySelector('annotation[encoding="application/x-tex"]')
+              const tex = String(ann?.textContent || '').trim()
+              if (tex) el.replaceWith(doc.createTextNode(`\n$$\n${tex}\n$$\n`))
+            })
+            body.querySelectorAll('.katex, math').forEach((el) => {
+              const ann = el.querySelector('annotation[encoding="application/x-tex"]')
+              const tex = String(ann?.textContent || '').trim()
+              if (tex) el.replaceWith(doc.createTextNode(`$${tex}$`))
+            })
+            body.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((el) => {
+              const lvl = Math.min(4, Math.max(1, Number(el.tagName?.slice(1) || 2)))
+              const t = String(el.textContent || '').trim()
+              if (t) el.replaceWith(doc.createTextNode(`\n${'#'.repeat(lvl)} ${t}\n`))
+            })
+            body.querySelectorAll('pre').forEach((el) => {
+              const t = String(el.textContent || '').replace(/^\n+|\n+$/g, '')
+              el.replaceWith(doc.createTextNode(`\n\`\`\`\n${t}\n\`\`\`\n`))
+            })
+            body.querySelectorAll('li').forEach((el) => {
+              const t = String(el.textContent || '').trim()
+              if (t) el.replaceWith(doc.createTextNode(`\n- ${t}`))
+            })
+            body.querySelectorAll('br').forEach((el) => el.replaceWith(doc.createTextNode('\n')))
+            body.querySelectorAll('p, div').forEach((el) => {
+              el.prepend(doc.createTextNode('\n'))
+              el.append(doc.createTextNode('\n'))
+            })
+            const out = String(body.textContent || '')
+              .replace(/\r\n?/g, '\n')
+              .replace(/[ \t]+\n/g, '\n')
+              .replace(/\n{3,}/g, '\n\n')
+              .trim()
+            if (out) return out
+          }
+        }
+        // Fallback when DOMParser is absent (e.g. Node unit tests): extract <annotation encoding="application/x-tex"> cleanly
+        const decoded = (s) =>
+          String(s || '')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&amp;/g, '&')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/&nbsp;/g, ' ')
+        let txt = rawHtml
+          .replace(/<style[\s\S]*?<\/style>/gi, '')
+          .replace(/<script[\s\S]*?<\/script>/gi, '')
+          .replace(/<span[^>]*class="[^"]*katex-html[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '')
+          .replace(/<annotation[^>]*encoding=["']application\/x-tex["'][^>]*>([\s\S]*?)<\/annotation>/gi, (_m, tex) => `$${decoded(tex).trim()}$`)
+          .replace(/<math[\s\S]*?<\/math>/gi, (m) => {
+            const inner = m.match(/\$[^$]+\$/g)
+            return inner ? inner.join(' ') : ''
+          })
+          .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lvl, inner) => `\n${'#'.repeat(Math.min(4, Number(lvl)))} ${inner}\n`)
+          .replace(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, (_m, inner) => `\n\`\`\`\n${inner}\n\`\`\`\n`)
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<\/(?:p|div|li)>/gi, '\n')
+          .replace(/<[^>]+>/g, '')
+        txt = decoded(txt).replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+        return txt || null
+      } catch {
+        return null
+      }
+    }
+
+    function cleanKatexPlainPaste(rawText) {
+      let s = String(rawText || '').replace(/\r\n?/g, '\n')
+      // 1. 清洗网页复制 KaTeX 产生的角度重复拆行：\n90\n∘\n90 \n∘\n -> 90°
+      s = s.replace(/[ \t]*\n(\d{1,3})\n∘\n\1[ \t]*\n∘\n[ \t]*/g, ' $1° ')
+      // 2. 清洗网页复制 KaTeX 产生的二元组重复拆行：\n(\nR\n,\nS\n)\n(R,S) -> (R, S)
+      s = s.replace(/[ \t]*\n\(\n([A-Za-z0-9_]+)\n,\n([A-Za-z0-9_]+)\n\)\n\(\1,\s*\2\)/g, ' ($1, $2)')
+      // 3. 清洗中文语境下 KaTeX 单变量重复拆行：图形 \nR\nR 和 -> 图形 R 和
+      s = s.replace(/([\u4e00-\u9fff])[ \t]*\n([A-Za-z][A-Za-z0-9_]{0,4})\n\2(?=[ \t]*(?:[\u4e00-\u9fff，。、；：！？）)]|$))/g, '$1 $2')
+      return s
+    }
+
+    function applyCleanedOjPaste(e, curVal, setVal) {
+      const cd = e?.clipboardData
+      if (!cd) return false
+      const html = typeof cd.getData === 'function' ? cd.getData('text/html') : ''
+      const plain = typeof cd.getData === 'function' ? cd.getData('text/plain') : ''
+      let cleaned = extractMarkdownFromClipboardHtml(html)
+      if (!cleaned && plain) {
+        const plainCleaned = cleanKatexPlainPaste(plain)
+        if (plainCleaned !== plain.replace(/\r\n?/g, '\n')) {
+          cleaned = plainCleaned
+        }
+      }
+      if (!cleaned) return false
+      e.preventDefault()
+      const el = e.currentTarget
+      const start = typeof el?.selectionStart === 'number' ? el.selectionStart : String(curVal || '').length
+      const end = typeof el?.selectionEnd === 'number' ? el.selectionEnd : start
+      const prev = String(curVal || '')
+      setVal(prev.slice(0, start) + cleaned + prev.slice(end))
+      return true
+    }
+
+    function handleTextareaSelectAll(e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key || '').toLowerCase() === 'a') {
+        e.preventDefault()
+        e.stopPropagation?.()
+        try {
+          e.currentTarget?.select?.()
+        } catch {
+          // ignore
+        }
+        return true
+      }
+      return false
+    }
+
+    let noticeAutoHideTimer = null
+    let feedbackJustSentTimer = null
+    function clearTransientNoticeTimers() {
+      if (noticeAutoHideTimer) {
+        clearTimeout(noticeAutoHideTimer)
+        noticeAutoHideTimer = null
+      }
+      if (feedbackJustSentTimer) {
+        clearTimeout(feedbackJustSentTimer)
+        feedbackJustSentTimer = null
+      }
+    }
+
     function setState(patch) {
       const nextLib =
         patch?.tab === 'problems' || patch?.tab === 'archive' || patch?.tab === 'practice'
           ? { lastLibraryTab: patch.tab }
           : {}
       state = { ...state, ...nextLib, ...patch }
+      if (patch && Object.prototype.hasOwnProperty.call(patch, 'notice')) {
+        if (noticeAutoHideTimer) {
+          clearTimeout(noticeAutoHideTimer)
+          noticeAutoHideTimer = null
+        }
+        const targetNotice = patch.notice
+        if (targetNotice) {
+          noticeAutoHideTimer = setTimeout(() => {
+            noticeAutoHideTimer = null
+            if (state.notice === targetNotice) {
+              state = { ...state, notice: null }
+              for (const fn of listeners) fn()
+            }
+          }, 5000)
+          noticeAutoHideTimer.unref?.()
+        }
+      }
       for (const fn of listeners) fn()
     }
 
@@ -1647,8 +1810,8 @@ window.__ModuleLoader__.load({
                   ? '已解绑本机 OpenAI API Key（已自动切回 Antigravity 教练）'
                   : '✅ OpenAI GPT-6.3 Astra 密钥已验证并保存在本机 .env.local！'
                 : clear
-                  ? `已解绑${platform === 'haoba' ? '好吧' : '信奥李拜天'}账号`
-                  : `✅ ${platform === 'haoba' ? '好吧' : '信奥李拜天'}抓题账号（${res.username}）已验证并保存在本机！`,
+                  ? `已解绑${platform === 'haoba' ? '号爸' : '信奥李拜天'}账号`
+                  : `✅ ${platform === 'haoba' ? '号爸' : '信奥李拜天'}抓题账号（${res.username}）已验证并保存在本机！`,
           },
         })
       } catch (err) {
@@ -1915,7 +2078,7 @@ window.__ModuleLoader__.load({
       const combined = `${pv?.platform || ''} ${rawTitle}`.toLowerCase()
       let platform = 'oj'
       if (/atcoder|abc\d+|arc\d+|agc\d+/.test(combined)) platform = 'atcoder'
-      else if (/好吧|haoba/.test(combined)) platform = 'haoba'
+      else if (/好吧|号爸|haoba/.test(combined)) platform = 'haoba'
       else if (/洛谷|luogu|\bp\d{4}\b/.test(combined)) platform = 'luogu'
       else if (/李拜天|oilibaitian/.test(combined)) platform = 'oilibaitian'
       else if (/建模快练|微卡片|讲义/.test(String(chat?.title || ''))) platform = 'drill'
@@ -3593,6 +3756,17 @@ window.__ModuleLoader__.load({
           data: state.data ? { ...state.data, studentFeedback: nextItems } : state.data,
           notice: { text: '🎉 建议已发给爸爸啦！可继续写下一条或点右上角关闭~' },
         })
+        if (sameModal) {
+          if (feedbackJustSentTimer) clearTimeout(feedbackJustSentTimer)
+          feedbackJustSentTimer = setTimeout(() => {
+            feedbackJustSentTimer = null
+            const cur = state.feedbackModal
+            if (cur && (cur.instanceId || 0) === submitInstanceId && cur.justSent) {
+              setState({ feedbackModal: { ...cur, justSent: false } })
+            }
+          }, 5000)
+          feedbackJustSentTimer.unref?.()
+        }
       } catch (err) {
         const msg = String(err?.message || err)
         const curM = state.feedbackModal
@@ -3602,6 +3776,36 @@ window.__ModuleLoader__.load({
           error: /\b40[45]\b/.test(msg)
             ? '新功能需要彻底退出一次软件（Windows 右下角托盘右键退出）再重开才能生效哦！（已保留你写好的内容）'
             : `发送建议失败：${msg}`,
+        })
+      }
+    }
+
+    async function withdrawStudentFeedback(id) {
+      const targetId = String(id || '').trim()
+      if (!targetId) return
+      const curModal = state.feedbackModal
+      if (curModal?.withdrawingId) return
+      if (curModal) setState({ feedbackModal: { ...curModal, withdrawingId: targetId }, error: null })
+      try {
+        const res = await fetchJson(`${API}/feedback`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'delete', id: targetId }),
+        })
+        const nextItems = Array.isArray(res.items)
+          ? res.items
+          : (state.data?.studentFeedback || []).filter((x) => x && x.id !== targetId)
+        const afterM = state.feedbackModal
+        setState({
+          ...(afterM ? { feedbackModal: { ...afterM, withdrawingId: '' } } : {}),
+          data: state.data ? { ...state.data, studentFeedback: nextItems } : state.data,
+          notice: { text: '↩️ 已撤回该条建议！' },
+        })
+      } catch (err) {
+        const afterM = state.feedbackModal
+        setState({
+          ...(afterM ? { feedbackModal: { ...afterM, withdrawingId: '' } } : {}),
+          error: `撤回建议失败：${err?.message || err}`,
         })
       }
     }
@@ -4793,7 +4997,7 @@ window.__ModuleLoader__.load({
                           h('button', { type: 'button', className: 'oi-btn oi-btn-primary', disabled: !!st.busy, onClick: () => triggerSync('all-ojs', '四平台增量抓题') }, st.busy === 'sync:all-ojs' ? '四平台抓题中…' : '⚡ 一键同步四平台'),
                           h('button', { type: 'button', className: 'oi-btn', disabled: !!st.busy, onClick: () => triggerSync('oilibaitian', '同步信奥李拜天') }, st.busy === 'sync:oilibaitian' ? '同步中…' : '🔄 同步李拜天'),
                           h('button', { type: 'button', className: 'oi-btn', disabled: !!st.busy, onClick: () => triggerSync('atcoder', '同步 AtCoder') }, st.busy === 'sync:atcoder' ? '同步中…' : '🔄 同步 AtCoder'),
-                          h('button', { type: 'button', className: 'oi-btn', disabled: !!st.busy, onClick: () => triggerSync('haoba', '同步好吧平台') }, st.busy === 'sync:haoba' ? '同步中…' : '🔄 同步好吧'),
+                          h('button', { type: 'button', className: 'oi-btn', disabled: !!st.busy, onClick: () => triggerSync('haoba', '同步号爸平台') }, st.busy === 'sync:haoba' ? '同步中…' : '🔄 同步号爸'),
                           h('button', { type: 'button', className: 'oi-btn', disabled: !!st.busy, onClick: () => triggerSync('timeline', '重建时间线') }, st.busy === 'sync:timeline' ? '重建中…' : '⏱️ 重建时间线'),
                           h(
                             'button',
@@ -5123,6 +5327,8 @@ window.__ModuleLoader__.load({
           )
           return
         }
+        // 对非代码块区域轻清洗网页拖选复制的 KaTeX 重复拆行
+        const cleanedBlkText = cleanKatexPlainPaste(blk.text)
         // 2. Split out display math blocks $$...$$ or \[...\]
         const dispRe = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g
         let dLast = 0
@@ -5134,6 +5340,22 @@ window.__ModuleLoader__.load({
           while (i < lines.length) {
             const ln = lines[i]
             const trimmed = ln.trim()
+            // 独立成行的常见 OJ 中文段落标题自动渲染为小标题（方便直接网页拖选复制后预览）
+            if (
+              /^(?:题目描述|题目背景|输入格式|输出格式|数据范围|说明\/提示|提示|约束条件|样例(?:\s*\d+)?(?:\s*解释)?|输入数据(?:\s*\d+)?|输出数据(?:\s*\d+)?)$/.test(
+                trimmed,
+              )
+            ) {
+              elements.push(
+                h(
+                  'div',
+                  { key: `${keyBase}-ojh-${bIdx}-${segIdx}-${i}`, style: { fontWeight: 800, fontSize: 15, margin: '8px 0 4px', color: C.accent } },
+                  trimmed,
+                ),
+              )
+              i++
+              continue
+            }
             // Markdown table detection
             if (trimmed.startsWith('|') && i + 1 < lines.length && /^\|[\s:|-]+\|?$/.test(lines[i + 1].trim())) {
               const tableStart = i
@@ -5239,9 +5461,9 @@ window.__ModuleLoader__.load({
             i++
           }
         }
-        while ((dm = dispRe.exec(blk.text)) !== null) {
+        while ((dm = dispRe.exec(cleanedBlkText)) !== null) {
           if (dm.index > dLast) {
-            pushLines(blk.text.slice(dLast, dm.index))
+            pushLines(cleanedBlkText.slice(dLast, dm.index))
             segIdx++
           }
           const expr = dm[1] !== undefined ? dm[1] : dm[2]
@@ -5254,7 +5476,7 @@ window.__ModuleLoader__.load({
           )
           dLast = dispRe.lastIndex
         }
-        if (dLast < blk.text.length) pushLines(blk.text.slice(dLast))
+        if (dLast < cleanedBlkText.length) pushLines(cleanedBlkText.slice(dLast))
       })
       return elements
     }
@@ -5434,7 +5656,7 @@ window.__ModuleLoader__.load({
                     onChange: (e) => update({ platform: e.target.value }),
                   },
                   h('option', { value: 'atcoder' }, 'AtCoder'),
-                  h('option', { value: 'haoba' }, '好吧平台'),
+                  h('option', { value: 'haoba' }, '号爸平台'),
                   h('option', { value: 'oilibaitian' }, '信奥李拜天'),
                   h('option', { value: 'luogu' }, '洛谷'),
                   h('option', { value: 'drill' }, '建模快练'),
@@ -5561,6 +5783,9 @@ window.__ModuleLoader__.load({
                     checkedChars: 0,
                   },
                 })
+              },
+              onKeyDown: (e) => {
+                handleTextareaSelectAll(e)
               },
             }),
             h(
@@ -6536,7 +6761,7 @@ window.__ModuleLoader__.load({
                       style: { minHeight: 62 },
                       placeholder: isConceptSelected
                         ? '问任何没听懂的概念或原理（支持完整 Markdown / 代码块 / 表格 / Ctrl+V 贴图）…（Ctrl/Cmd+Enter 发送）'
-                        : '输入题号（790/abc485_c）、贴洛谷/李拜天/AtCoder/好吧题目链接、Ctrl+V 贴截图，或用 Markdown 写题目/代码…（Ctrl/Cmd+Enter 发送）',
+                        : '输入题号（790/abc485_c）、贴洛谷/李拜天/AtCoder/号爸题目链接、Ctrl+V 贴截图，或用 Markdown 写题目/代码…（Ctrl/Cmd+Enter 发送）',
                       value: st.intakeText,
                       onChange: (e) => setState({ intakeText: e.target.value }),
                       onPaste: async (e) => {
@@ -6545,9 +6770,12 @@ window.__ModuleLoader__.load({
                           e.preventDefault()
                           const nextImgs = await readAndCompressImages(imgs, st.intakeImages || [])
                           setState({ intakeImages: nextImgs })
+                          return
                         }
+                        applyCleanedOjPaste(e, st.intakeText, (nextVal) => setState({ intakeText: nextVal }))
                       },
                       onKeyDown: (e) => {
+                        if (handleTextareaSelectAll(e)) return
                         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                           e.preventDefault()
                           handleStartNew()
@@ -7852,9 +8080,12 @@ window.__ModuleLoader__.load({
                         e.preventDefault()
                         const nextImgs = await readAndCompressImages(imgs, st.replyImages || [])
                         setState({ replyImages: nextImgs })
+                        return
                       }
+                      applyCleanedOjPaste(e, chat.draft, (nextVal) => setState({ agyChat: { ...chat, draft: nextVal } }))
                     },
                     onKeyDown: (e) => {
+                      if (handleTextareaSelectAll(e)) return
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault()
                         void sendAgyMessage(chat.draft, { images: st.replyImages || [] })
@@ -8537,7 +8768,7 @@ window.__ModuleLoader__.load({
                   },
                   f.open
                     ? '收起'
-                    : `${oaOk ? '✅GPT-6.3' : '未配GPT-6.3'} · ${hbOk ? '✅好吧' : '未绑好吧'} · ${oiOk ? '✅李拜天' : '未绑李拜天'} ▾`,
+                    : `${oaOk ? '✅GPT-6.3' : '未配GPT-6.3'} · ${hbOk ? '✅号爸' : '未绑号爸'} · ${oiOk ? '✅李拜天' : '未绑李拜天'} ▾`,
                 ),
               ),
               f.open
@@ -8595,7 +8826,7 @@ window.__ModuleLoader__.load({
                       ),
                     ),
                     ...[
-                      { key: 'haoba', title: '好吧平台 (haoba.vip)', ok: hbOk, curUser: ojCreds?.haoba?.username, uVal: f.haobaUser || '', pVal: f.haobaPass || '', uKey: 'haobaUser', pKey: 'haobaPass' },
+                      { key: 'haoba', title: '号爸平台 (haoba.vip)', ok: hbOk, curUser: ojCreds?.haoba?.username, uVal: f.haobaUser || '', pVal: f.haobaPass || '', uKey: 'haobaUser', pKey: 'haobaPass' },
                       { key: 'oilibaitian', title: '信奥李拜天 (oilibaitian.cn)', ok: oiOk, curUser: ojCreds?.oilibaitian?.username, uVal: f.oiliUser || '', pVal: f.oiliPass || '', uKey: 'oiliUser', pKey: 'oiliPass' },
                     ].map((row) =>
                       h(
@@ -8808,6 +9039,7 @@ window.__ModuleLoader__.load({
               value: modal.text || '',
               onChange: (e) => setState({ feedbackModal: { ...modal, text: e.target.value } }),
               onKeyDown: (e) => {
+                if (handleTextareaSelectAll(e)) return
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                   e.preventDefault()
                   void submitStudentFeedback()
@@ -8854,7 +9086,24 @@ window.__ModuleLoader__.load({
                         'div',
                         { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
                         h('span', { style: { fontSize: 11.5, color: C.sub } }, `${catNames[it.category] || '💡 建议'} · ${String(it.ts || '').slice(0, 10)}`),
-                        h('span', { className: 'oi-pill', style: { fontSize: 11, color: sb.color, borderColor: sb.color } }, sb.label),
+                        h(
+                          'div',
+                          { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                          it.status === 'new'
+                            ? h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  className: 'oi-btn oi-btn-ghost',
+                                  style: { fontSize: 11, padding: '1px 7px', color: C.err },
+                                  disabled: modal.withdrawingId === it.id,
+                                  onClick: () => void withdrawStudentFeedback(it.id),
+                                },
+                                modal.withdrawingId === it.id ? '撤回中…' : '撤回',
+                              )
+                            : null,
+                          h('span', { className: 'oi-pill', style: { fontSize: 11, color: sb.color, borderColor: sb.color } }, sb.label),
+                        ),
                       ),
                       h('div', { style: { color: C.text, lineHeight: 1.5, whiteSpace: 'pre-wrap' } }, it.text),
                       it.reply
@@ -11010,6 +11259,7 @@ window.__ModuleLoader__.load({
           clearInterval(timer)
           stopInFlightPolling()
           stopOjUnlockPolling()
+          clearTransientNoticeTimers()
         }
       }, [])
 
@@ -11405,6 +11655,8 @@ window.__ModuleLoader__.load({
         stripCoachControlTags,
         readCodeGateFromRecord,
         isCodeGateEligibleChat,
+        extractMarkdownFromClipboardHtml,
+        cleanKatexPlainPaste,
       },
       apply(ctx) {
         ensureStyles()

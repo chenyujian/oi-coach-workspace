@@ -2216,7 +2216,7 @@ const GENERIC_SOLVED_TITLES = new Set([
 
 function computeDynamicSolvedStats(solvedList, solvedTimelineMd = '') {
   const list = Array.isArray(solvedList) ? solvedList : []
-  const platSolved = { 信奥李拜天: 0, 洛谷: 0, 好吧平台: 0, AtCoder: 0 }
+  const platSolved = { 信奥李拜天: 0, 洛谷: 0, 号爸平台: 0, AtCoder: 0 }
   const seenPlatPid = new Set()
   for (const item of list) {
     const p = String(item?.platform || '')
@@ -2227,7 +2227,7 @@ function computeDynamicSolvedStats(solvedList, solvedTimelineMd = '') {
     if (p === '信奥李拜天') platSolved['信奥李拜天'] += 1
     else if (p === '洛谷') platSolved['洛谷'] += 1
     else if (p === 'AtCoder') platSolved['AtCoder'] += 1
-    else if (p.startsWith('好吧')) platSolved['好吧平台'] += 1
+    else if (p.startsWith('好吧') || p.startsWith('号爸')) platSolved['号爸平台'] += 1
   }
 
   const mdMatch = /真实独立\s*AC\s*题数[^0-9]*(\d+)/.exec(String(solvedTimelineMd || ''))
@@ -2284,7 +2284,7 @@ function buildOverviewStats(allSubs, solved, unsolvedCleaned, mistakeCards, plat
   const cutoff30 = now - 30 * dayMs
 
   const verdictsAll = {}
-  const platCounts = { 信奥李拜天: 0, 洛谷: 0, 好吧平台: 0, AtCoder: 0 }
+  const platCounts = { 信奥李拜天: 0, 洛谷: 0, 号爸平台: 0, AtCoder: 0 }
   const recent30 = []
   const recent30Late = []
 
@@ -2295,7 +2295,7 @@ function buildOverviewStats(allSubs, solved, unsolvedCleaned, mistakeCards, plat
     if (p === '信奥李拜天') platCounts['信奥李拜天'] += 1
     else if (p === '洛谷') platCounts['洛谷'] += 1
     else if (p === 'AtCoder') platCounts['AtCoder'] += 1
-    else if (p.startsWith('好吧')) platCounts['好吧平台'] += 1
+    else if (p.startsWith('好吧') || p.startsWith('号爸')) platCounts['号爸平台'] += 1
 
     const ts = Date.parse(s.timestamp || '')
     if (Number.isFinite(ts) && ts >= cutoff30) {
@@ -2401,7 +2401,7 @@ function buildOverviewStats(allSubs, solved, unsolvedCleaned, mistakeCards, plat
     platforms: [
       { id: 'oilibaitian', name: '信奥李拜天 OJ', account: 'UID 79', submissions: platCounts['信奥李拜天'], solved: platSolved['信奥李拜天'], updatedAt: platformMtimes.oilibaitian },
       { id: 'luogu', name: '洛谷 Luogu', account: 'qiq2015', submissions: platCounts['洛谷'], solved: platSolved['洛谷'], updatedAt: platformMtimes.luogu },
-      { id: 'haoba', name: '好吧平台', account: 'UID 957', submissions: platCounts['好吧平台'], solved: platSolved['好吧平台'], updatedAt: platformMtimes.haoba },
+      { id: 'haoba', name: '号爸平台', account: 'UID 957', submissions: platCounts['号爸平台'], solved: platSolved['号爸平台'], updatedAt: platformMtimes.haoba },
       { id: 'atcoder', name: 'AtCoder', account: 'chenyanxu', submissions: platCounts['AtCoder'], solved: platSolved['AtCoder'], updatedAt: platformMtimes.atcoder },
     ],
     unsolvedRecent: unsolvedCleaned.slice(0, 10),
@@ -4442,7 +4442,7 @@ export function apply(ctx, config) {
           if (text.length > 90 && numStart > 45) {
             const ctxAround = text.slice(Math.max(0, numStart - 16), Math.min(text.length, numEnd + 16))
             const hasProbMarker =
-              /(?:题|【|李拜天|好吧|gesp|pid)/i.test(ctxAround) ||
+              /(?:题|【|李拜天|好吧|号爸|gesp|pid)/i.test(ctxAround) ||
               /#\s*$/.test(beforeTrim) ||
               /\[\s*gesp/i.test(ctxAround)
             if (!hasProbMarker) continue
@@ -4554,7 +4554,7 @@ export function apply(ctx, config) {
         const qs = tid ? `?tid=${tid}` : ''
         return {
           allowed: {
-            platform: domain ? `好吧(${domain})` : '好吧',
+            platform: domain ? `号爸(${domain})` : '号爸',
             authPlatform: 'haoba',
             key: tid ? `haoba_${pid}_t_${tid}` : `haoba_${pid}`,
             pid,
@@ -4767,7 +4767,7 @@ export function apply(ctx, config) {
     })
     mergeCookiesToJar(jar, getRes.setCookies)
     if (/captcha|turnstile|recaptcha|hcaptcha|geetest/i.test(getRes.body)) {
-      throw new Error(`${platformKey === 'haoba' ? '好吧' : '信奥李拜天'}登录页触发人机验证，请暂改用 Ctrl+V 截图问教练。`)
+      throw new Error(`${platformKey === 'haoba' ? '号爸' : '信奥李拜天'}登录页触发人机验证，请暂改用 Ctrl+V 截图问教练。`)
     }
 
     const formBody = new URLSearchParams({
@@ -4789,11 +4789,11 @@ export function apply(ctx, config) {
     })
     mergeCookiesToJar(jar, postRes.setCookies)
     if (postRes.status >= 400 || /"error"\s*:|Invalid|错误|失败/i.test(postRes.body.slice(0, 400))) {
-      throw new Error(`${platformKey === 'haoba' ? '好吧' : '信奥李拜天'}账号或密码有误，请检查后重试。`)
+      throw new Error(`${platformKey === 'haoba' ? '号爸' : '信奥李拜天'}账号或密码有误，请检查后重试。`)
     }
     const cookieStr = formatCookieJar(jar)
     if (!cookieStr) {
-      throw new Error(`${platformKey === 'haoba' ? '好吧' : '信奥李拜天'}未返回登录会话 Cookie，请检查账号密码。`)
+      throw new Error(`${platformKey === 'haoba' ? '号爸' : '信奥李拜天'}未返回登录会话 Cookie，请检查账号密码。`)
     }
     if (!overrideCreds) {
       hydroSessionCache.set(platformKey, { cookie: cookieStr, at: Date.now() })
@@ -5039,7 +5039,7 @@ export function apply(ctx, config) {
         const tidM = /tid=([a-f0-9]{16,32})/i.exec(String(matched.url || rawText || ''))
         return { platformKey: 'oilibaitian', pid, domain: '', tid: tidM ? tidM[1].toLowerCase() : '' }
       }
-      if (plat.includes('好吧') && pid) {
+      if ((plat.includes('好吧') || plat.includes('号爸')) && pid) {
         const urlMatched = parseAllowedOjProblemUrl(matched.url || rawText || '')?.allowed
         return {
           platformKey: 'haoba',
@@ -5259,11 +5259,11 @@ export function apply(ctx, config) {
       }
       if (!matched) {
         if (liveMeta?.blockedUrl) {
-          return `【白名单外链接拦截说明】孩子粘贴了非白名单网页链接（${liveMeta.blockedUrl}）。为防误抓题解破坏独立思考，你无法访问该网页。请直接用 2 句话温和告知孩子“为了防剧透，这里只自动读取信奥李拜天/洛谷/好吧/AtCoder 的题目页，请直接把题目文字或截图发给我”。`
+          return `【白名单外链接拦截说明】孩子粘贴了非白名单网页链接（${liveMeta.blockedUrl}）。为防误抓题解破坏独立思考，你无法访问该网页。请直接用 2 句话温和告知孩子“为了防剧透，这里只自动读取信奥李拜天/洛谷/号爸/AtCoder 的题目页，请直接把题目文字或截图发给我”。`
         }
         if (liveMeta?.needLogin) {
           if (liveMeta.needCredentials) {
-            const pLabel = liveMeta.authPlatform === 'haoba' ? '好吧' : '信奥李拜天'
+            const pLabel = liveMeta.authPlatform === 'haoba' ? '号爸' : '信奥李拜天'
             return `【白名单题面需登录提示】孩子贴的 ${pLabel} 题目页需要登录本机尚未绑定的 ${pLabel} 账号，暂未读取正文。请温和告诉孩子：可以直接按 Ctrl+V 截图发给你（1 秒读图），也可以点顶栏「☁️ 自动同步 → 🔑 绑定 OJ 抓题账号」填一次自己的${pLabel}账号密码以后就自动直读。`
           }
           return '【白名单题面需登录提示】孩子贴的 OJ 题目页登录态失效或未授权读取，请温和请孩子把题面文字或 Ctrl+V 截图发给你。'
@@ -5345,7 +5345,7 @@ export function apply(ctx, config) {
         lines.push(String(effectiveLatestCode).slice(0, 2600))
         lines.push('```')
       } else if (hydroTarget && liveSub && !liveSub.hasCreds && !isObj && !isStrictMinimalCtx) {
-        const platZh = hydroTarget.platformKey === 'haoba' ? '好吧' : '信奥李拜天'
+        const platZh = hydroTarget.platformKey === 'haoba' ? '号爸' : '信奥李拜天'
         lines.push(`- 提交源码提示：当前未绑定${platZh}抓题账号；若需要看他的最新提交代码，可提醒他直接贴出代码或在右上角「☁️ 自动同步 → 🔑 绑定 OJ 抓题账号」绑定一次。`)
       } else if (matched.note && !isStrictMinimalCtx) {
         lines.push(`- 补充说明：${matched.note}`)
@@ -6069,7 +6069,7 @@ export function apply(ctx, config) {
         const p = String(s?.platform || '').toLowerCase()
         const pid = String(s?.pid || '').replace(/^#/, '').trim().toLowerCase()
         if (!pid) continue
-        const pKey = p.includes('haoba') || p.includes('好吧')
+        const pKey = p.includes('haoba') || p.includes('好吧') || p.includes('号爸')
           ? 'haoba'
           : p.includes('atcoder')
             ? 'atcoder'
@@ -6081,8 +6081,8 @@ export function apply(ctx, config) {
 
       const resolveOjTarget = (platKey, pidStr) => {
         const pk = String(platKey || '').toLowerCase()
-        if (pk.includes('haoba') || pk.includes('好吧')) {
-          return { platform: '好吧平台', url: `https://haoba.vip/p/${pidStr}` }
+        if (pk.includes('haoba') || pk.includes('好吧') || pk.includes('号爸')) {
+          return { platform: '号爸平台', url: `https://haoba.vip/p/${pidStr}` }
         }
         if (pk.includes('atcoder') || /^a[brg]c\d+/i.test(pidStr)) {
           const cm = /^(a[brg]c\d+)_/i.exec(pidStr)
@@ -6521,7 +6521,7 @@ export function apply(ctx, config) {
           const shouldSendProbCtx = !skipProblemContext && Boolean(effectiveQuery) && (isFirstTurnForProb || carryHistory || statelessOpenAi || Boolean(turnUrlInfo.allowed))
           let problemCtx = shouldSendProbCtx ? await resolveProblemContextBlock(effectiveQuery, subMode) : ''
           if (!problemCtx && turnUrlInfo.blockedUrl) {
-            problemCtx = `【白名单外链接拦截说明】孩子粘贴了非白名单网页链接（${turnUrlInfo.blockedUrl}）。为防误抓题解破坏独立思考，你无法访问该网页。请直接用 2 句话温和告知孩子“为了防剧透，这里只自动读取信奥李拜天/洛谷/好吧/AtCoder 的题目页，请直接把题目文字或截图发给我”。`
+            problemCtx = `【白名单外链接拦截说明】孩子粘贴了非白名单网页链接（${turnUrlInfo.blockedUrl}）。为防误抓题解破坏独立思考，你无法访问该网页。请直接用 2 句话温和告知孩子“为了防剧透，这里只自动读取信奥李拜天/洛谷/号爸/AtCoder 的题目页，请直接把题目文字或截图发给我”。`
           }
 
           const isExamOrStressMode = subMode === 'closed-book-retest' || subMode === 'stress-gen'
@@ -6601,7 +6601,7 @@ export function apply(ctx, config) {
                 const effScore = liveSub?.found && liveSub.latestScore !== null ? liveSub.latestScore : localSub?.latestScore
                 const effTime = (liveSub?.found && liveSub.latestTime) || localSub?.latestTime || '--:--'
                 const subLines = [
-                  `【实时拉取孩子在 ${hTarget.platformKey === 'haoba' ? '好吧' : '信奥李拜天'} #${hTarget.pid} 的最新提交记录（无需再说看不到提交）】`,
+                  `【实时拉取孩子在 ${hTarget.platformKey === 'haoba' ? '号爸' : '信奥李拜天'} #${hTarget.pid} 的最新提交记录（无需再说看不到提交）】`,
                   `- 最新结果：${effTime} ${effVerdict}${effScore !== null && effScore !== undefined ? `（${effScore} 分）` : ''}，近期轨迹：${effTraj}`,
                 ]
                 if (liveSub?.compilerText) {
@@ -6616,7 +6616,7 @@ export function apply(ctx, config) {
                 }
                 liveSubmissionCtx = subLines.join('\n')
               } else if (allowedByLock && liveSub && !liveSub.hasCreds) {
-                const platZh = hTarget.platformKey === 'haoba' ? '好吧' : '信奥李拜天'
+                const platZh = hTarget.platformKey === 'haoba' ? '号爸' : '信奥李拜天'
                 liveSubmissionCtx = `【实时拉取提交提示】当前本机尚未绑定${platZh}抓题账号，暂时拉不到实时提交；请温和请孩子直接贴出刚交的代码，或提醒他在右上角「☁️ 自动同步 → 🔑 绑定 OJ 抓题账号」绑定一次以后就能实时直读。`
               }
             }
@@ -7323,7 +7323,7 @@ export function apply(ctx, config) {
         /^https:\/\/haoba\.vip\/p\/\d{1,6}$/.test(targetUrl) ||
         /^https:\/\/atcoder\.jp\/contests\/[a-z0-9_-]{3,24}\/tasks\/[a-z0-9_-]{3,32}$/i.test(targetUrl)
       if (!allowed) {
-        return sendJson(res, { ok: false, error: '仅允许打开信奥李拜天、洛谷、好吧或 AtCoder 指定题目/作业页' }, 403)
+        return sendJson(res, { ok: false, error: '仅允许打开信奥李拜天、洛谷、号爸或 AtCoder 指定题目/作业页' }, 403)
       }
       if (process.platform === 'darwin') {
         await runHiddenExecFile('open', [targetUrl], { timeout: 5000 })
@@ -8129,6 +8129,45 @@ export function apply(ctx, config) {
       if (!body || typeof body !== 'object' || Array.isArray(body)) {
         return sendJson(res, { ok: false, error: '请求体必须为 JSON 对象' }, 400)
       }
+      const action = String(body.action || 'create').trim().toLowerCase()
+      const runWithFbMutex = async (fn) => {
+        const prevMutex = feedbackMutex
+        let releaseMutex
+        feedbackMutex = new Promise((resolve) => {
+          releaseMutex = resolve
+        })
+        try {
+          await prevMutex
+          return await fn()
+        } finally {
+          releaseMutex()
+        }
+      }
+
+      if (action === 'delete') {
+        const targetId = String(body.id || '').trim()
+        if (!/^fb-[a-z0-9_-]{4,48}$/i.test(targetId)) {
+          return sendJson(res, { ok: false, error: '无效的建议 ID' }, 400)
+        }
+        const delOut = await runWithFbMutex(async () => {
+          const prev = (await readJsonFile(fbPath)) || {}
+          const prevItems = Array.isArray(prev.items) ? prev.items : []
+          const hit = prevItems.find((x) => x && x.id === targetId)
+          if (!hit) {
+            return { status: 404, payload: { ok: false, error: '未找到要撤回的建议' } }
+          }
+          if (hit.status !== 'new') {
+            return { status: 403, payload: { ok: false, error: '该条建议爸爸已回复处理，无法撤回' } }
+          }
+          const nowIso = new Date().toISOString()
+          const items = prevItems.filter((x) => x && x.id !== targetId)
+          await writeFileAtomic(fbPath, JSON.stringify({ updatedAt: nowIso, items }, null, 2) + '\n', { encoding: 'utf8' })
+          scheduleAutoSync('feedback', 5000)
+          return { status: 200, payload: { ok: true, deletedId: targetId, items } }
+        })
+        return sendJson(res, delOut.payload, delOut.status)
+      }
+
       const rawText = typeof body.text === 'string' ? body.text.trim() : ''
       if (!rawText || rawText.length > 600) {
         return sendJson(res, { ok: false, error: '建议内容需为 1~600 字的文本' }, 400)
@@ -8138,7 +8177,7 @@ export function apply(ctx, config) {
       const pageTab = typeof body.pageTab === 'string' ? body.pageTab.trim().slice(0, 32) : ''
       const activeTitle = typeof body.activeTitle === 'string' ? body.activeTitle.trim().slice(0, 80) : ''
 
-      const runWrite = async () => {
+      const result = await runWithFbMutex(async () => {
         await fs.mkdir(path.dirname(fbPath), { recursive: true })
         const prev = (await readJsonFile(fbPath)) || {}
         const prevItems = Array.isArray(prev.items) ? prev.items : []
@@ -8154,23 +8193,10 @@ export function apply(ctx, config) {
           status: 'new',
         }
         const items = [item, ...prevItems].slice(0, 100)
-        await fs.writeFile(fbPath, JSON.stringify({ updatedAt: nowIso, items }, null, 2) + '\n', 'utf8')
+        await writeFileAtomic(fbPath, JSON.stringify({ updatedAt: nowIso, items }, null, 2) + '\n', { encoding: 'utf8' })
         scheduleAutoSync('feedback', 15_000)
         return { ok: true, item, items }
-      }
-
-      const prevMutex = feedbackMutex
-      let releaseMutex
-      feedbackMutex = new Promise((resolve) => {
-        releaseMutex = resolve
       })
-      let result
-      try {
-        await prevMutex
-        result = await runWrite()
-      } finally {
-        releaseMutex()
-      }
       return sendJson(res, result, 200)
     } catch (err) {
       return sendJson(res, { ok: false, error: err?.message || String(err) }, 400)

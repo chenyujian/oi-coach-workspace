@@ -3564,9 +3564,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.5.3, stale wording cleanup & v1.5.3 fixes assertions
+      // 5. Version 1.5.4, stale wording cleanup & v1.5.4 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.5.3', 'package.json version must be 1.5.3')
+      assert.equal(pkgJson.version, '1.5.4', 'package.json version must be 1.5.4')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3574,11 +3574,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.5.3') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.3 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.5.4') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.4 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.5.3'",
+        "APP_VERSION = '1.5.4'",
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5099,15 +5099,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.3
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.3'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.5.3 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.4
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.4'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.5.4 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.3'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.3 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.4'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.4 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -5147,6 +5147,20 @@ if (process.platform !== 'win32') {
           )
           findButtons(cTree).find((b) => flattenText(b).includes('继续编辑')).props.onClick()
           cTree = cSlots.main()
+
+          // 2c. v1.5.4 Ctrl+A inside textarea selects only that textarea (preventDefault + stopPropagation + select)
+          const intakeTa2 = findByType(cTree, 'textarea')[0]
+          let ctrlAPrevented = false
+          let ctrlAStopped = false
+          let ctrlASelected = false
+          intakeTa2.props.onKeyDown({
+            ctrlKey: true,
+            key: 'a',
+            preventDefault: () => { ctrlAPrevented = true },
+            stopPropagation: () => { ctrlAStopped = true },
+            currentTarget: { select: () => { ctrlASelected = true } },
+          })
+          assert.ok(ctrlAPrevented && ctrlAStopped && ctrlASelected, 'Ctrl+A inside textarea must isolate selection to that textarea')
 
           // 3. Reopening combinatorics concept-learn chat restores returnNav to 第 2 关 + Windows model selector visible
           const concRow = findByType(cTree, 'div').find((d) => d.props?.onClick && flattenText(d).includes('听课讲透 · 第 2 关'))
@@ -5349,8 +5363,78 @@ if (process.platform !== 'win32') {
       useSyncExternalStore: (_sub, getSnap) => getSnap(),
       Fragment: 'Fragment',
     }))
-    const { computeObjQuestionGate: gateFn152 } = mod152.__testHooks || {}
+    const {
+      computeObjQuestionGate: gateFn152,
+      extractMarkdownFromClipboardHtml: htmlToMdFn,
+      cleanKatexPlainPaste: cleanKatexFn,
+    } = mod152.__testHooks || {}
     assert.ok(typeof gateFn152 === 'function', 'Missing computeObjQuestionGate test hook')
+    assert.ok(typeof htmlToMdFn === 'function' && typeof cleanKatexFn === 'function', 'Missing v1.5.4 KaTeX paste test hooks')
+
+    // v1.5.4 KaTeX web-copy paste cleanup & HTML math extraction checks
+    const childCopiedPlain =
+      '两个图形 \nR\nR 和 \nS\nS。每个图形都放在一个 \nN\nN 行 \nN\nN 列的网格中。你可以对图形 \nR\nR 进行若干次 \n90\n∘\n90 \n∘\n  旋转。\n对于第一对 \n(\nR\n,\nS\n)\n(R,S)，可以重合。\n1\n#\n#'
+    const cleanedPlain = cleanKatexFn(childCopiedPlain)
+    assert.ok(
+      cleanedPlain.includes('两个图形 R 和 S') &&
+        cleanedPlain.includes('一个 N 行 N 列的网格中') &&
+        cleanedPlain.includes('90°') &&
+        cleanedPlain.includes('(R, S)') &&
+        cleanedPlain.includes('1\n#\n#'),
+      `cleanKatexPlainPaste failed on real OJ paste; got: ${cleanedPlain}`,
+    )
+    const sampleKatexHtml =
+      '<h2>题目描述</h2><p>旋转 <span class="katex"><span class="katex-mathml"><math><annotation encoding="application/x-tex">90^\\circ</annotation></math></span><span class="katex-html">90°</span></span> 即可。</p>'
+    const extractedMd = htmlToMdFn(sampleKatexHtml)
+    assert.ok(
+      extractedMd && extractedMd.includes('## 题目描述') && extractedMd.includes('$90^\\circ$'),
+      `extractMarkdownFromClipboardHtml failed; got: ${extractedMd}`,
+    )
+
+    // v1.5.4 feedback withdraw API (allow deleting status==='new', forbid deleting status==='adopted') + 号爸平台 naming
+    const haobaPlat = (jOv().data?.platforms || []).find((p) => p.id === 'haoba')
+    assert.equal(haobaPlat?.name, '号爸平台', 'Platform name for haoba must be 号爸平台')
+    const tmpFbDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v154-fb-'))
+    let dispFb = null
+    try {
+      const fbRoutes = new Map()
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => fbRoutes.set(p, handler) } })
+            }
+          },
+          on(ev, cb) { if (ev === 'dispose') dispFb = cb },
+          logger: { warn: () => {} },
+        },
+        { workspace: tmpFbDir, enablePrewarm: false },
+      )
+      await fs.mkdir(path.join(tmpFbDir, 'training'), { recursive: true })
+      await fs.writeFile(
+        path.join(tmpFbDir, 'training', 'student_feedback.json'),
+        JSON.stringify({
+          updatedAt: '2026-12-12T00:00:00Z',
+          items: [
+            { id: 'fb-new-1111', ts: '2026-12-12T00:00:00Z', text: '误发的建议', status: 'new' },
+            { id: 'fb-done-2222', ts: '2026-12-12T00:00:00Z', text: '已采纳建议', status: 'adopted', reply: 'ok' },
+          ],
+        }),
+        'utf8',
+      )
+      const fbH = fbRoutes.get('/dsh-oi-coach/api/feedback')
+      const { res: rDelAdopted, out: oDelAdopted } = makeRes()
+      await fbH(makeReq('POST', '/dsh-oi-coach/api/feedback', { action: 'delete', id: 'fb-done-2222' }), rDelAdopted)
+      assert.equal(oDelAdopted.status, 403, 'Deleting adopted feedback must return 403')
+      const { res: rDelNew, out: oDelNew, json: jDelNew } = makeRes()
+      await fbH(makeReq('POST', '/dsh-oi-coach/api/feedback', { action: 'delete', id: 'fb-new-1111' }), rDelNew)
+      assert.equal(oDelNew.status, 200, 'Deleting new feedback must return 200')
+      assert.equal(jDelNew().items.length, 1)
+      assert.equal(jDelNew().items[0].id, 'fb-done-2222')
+    } finally {
+      if (dispFb) dispFb()
+      await fs.rm(tmpFbDir, { recursive: true, force: true })
+    }
     const gCond = gateFn152(
       [
         { role: 'user', text: '🩺 请带我慢放复盘第 3 题' },
@@ -5402,8 +5486,11 @@ if (process.platform !== 'win32') {
         cliSrc152.includes('userScrolledUpRef') &&
         cliSrc152.includes('↓ 回到底部') &&
         cliSrc152.includes('replace(/\\r\\n?/g') &&
-        cliSrc152.includes('C($1, $2)'),
-      'client.js missing v1.5.2/v1.5.3 epoch/replay/tableStart/sticky-scroll/OJ-Markdown fixes',
+        cliSrc152.includes('C($1, $2)') &&
+        cliSrc152.includes('noticeAutoHideTimer') &&
+        cliSrc152.includes('withdrawStudentFeedback') &&
+        cliSrc152.includes('handleTextareaSelectAll'),
+      'client.js missing v1.5.2/v1.5.3/v1.5.4 fixes',
     )
     assert.ok(
       idxSrc152.includes('严禁在开头或行文中使用“哈哈”') &&
