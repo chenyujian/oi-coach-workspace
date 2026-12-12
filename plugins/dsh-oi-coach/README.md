@@ -1,6 +1,6 @@
-# `dsh-oi-coach` — 麒麒 OI 学习台 `v1.4.0`（DeepSeek Harness 原生工作台插件）
+# `dsh-oi-coach` — 麒麒 OI 学习台 `v1.5.0`（DeepSeek Harness 原生工作台插件）
 
-零构建 ESM 原生 DeepSeek Harness 桌面插件（跨平台兼容 macOS 家长端与 Windows 孩子端），提供四大清晰主分区、服务器级「上机前自检卡」防假懂门禁、独立专注全屏模式、物理只读权限隔离与官方 Antigravity CLI（`agy`）专家外脑直连。
+零构建 ESM 原生 DeepSeek Harness 桌面插件（跨平台兼容 macOS 家长端与 Windows 孩子端），提供四大清晰主分区、OpenAI `gpt-6.3-astra` 直连流式通道（与官方 `agy` 双向自动兜底）、服务器级「上机前自检卡」防假懂门禁、独立专注全屏模式与物理只读权限隔离。
 
 ## 一、 四大核心功能区（`client.js`）
 1. **💬 教练室（支持切换独立专注模式 + 服务器「上机前自检卡」门禁）**

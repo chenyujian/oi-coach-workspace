@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -571,7 +572,8 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
       rBugRoute,
     )
     assert.equal(oBugRoute.status, 200)
-    assert.equal(jBugRoute().model, 'gemini-4-neon-high', 'Bug/TLE text must auto-route to deep bug model without explicit intakeMode')
+    const expectedBugModel = jOv504()?.data?.openai?.ready ? 'gpt-6.3-astra' : 'gemini-4-neon-high'
+    assert.equal(jBugRoute().model, expectedBugModel, `Bug/TLE text must auto-route to ${expectedBugModel}`)
   }
 
   // Also test POST /api/static-check catches engineering traps and gives 0 false positives on clean code
@@ -3564,9 +3566,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.4.0, stale wording cleanup & v1.4.0 fixes assertions
+      // 5. Version 1.5.0, stale wording cleanup & v1.5.0 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.4.0', 'package.json version must be 1.4.0')
+      assert.equal(pkgJson.version, '1.5.0', 'package.json version must be 1.5.0')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3574,11 +3576,13 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.4.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.4.0 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.5.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.0 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.4.0'",
+        "APP_VERSION = '1.5.0'",
+        'gpt-6.3-astra',
+        'GPT-6.3 Astra',
         'oi-code-gate-card',
         'CODE_GATE_READY',
         'CODE_GATE_PASS',
@@ -4727,6 +4731,314 @@ if (process.platform !== 'win32') {
       await fs.rm(tmpDir, { recursive: true, force: true })
     }
   })
+
+  await test('v1.5.0 OpenAI gpt-6.3-astra direct SSE channel: credentials isolation, multi-turn + vision payload, auto-fallback to agy', async () => {
+    const { isOpenAiModel, isValidOpenAiBaseUrl } = pluginMod
+    assert.equal(isOpenAiModel('gpt-6.3-astra'), true)
+    assert.equal(isOpenAiModel('gemini-4-hydrogen-medium'), false)
+    assert.equal(isValidOpenAiBaseUrl('https://api.openai.com/v1'), true)
+    assert.equal(isValidOpenAiBaseUrl('http://127.0.0.1:8080/v1'), true)
+    assert.equal(isValidOpenAiBaseUrl('http://[::1]:8080/v1'), true)
+    assert.equal(isValidOpenAiBaseUrl('http://192.168.1.5/v1'), false)
+    assert.equal(isValidOpenAiBaseUrl('file:///etc/passwd'), false)
+    assert.equal(isValidOpenAiBaseUrl('https://api.openai.com/v1\nEVIL=1'), false)
+
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-v150-'))
+    const prevAgyBin = process.env.AGY_BIN
+    const prevOaKey = process.env.OPENAI_API_KEY
+    const prevOaBase = process.env.OPENAI_BASE_URL
+    let disposeTmp = null
+    let mockServer = null
+    try {
+      delete process.env.OPENAI_API_KEY
+      delete process.env.OPENAI_BASE_URL
+      await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'training', 'problem_cache'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'training', 'sync_logs'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+      await fs.writeFile(path.join(tmpDir, '.env.local'), 'OI_PARENT_PIN="778899"\n', { encoding: 'utf8', mode: 0o600 })
+      await fs.copyFile(path.join(REPO_ROOT, 'training', 'problem_cache', 'oilibaitian_1800.json'), path.join(tmpDir, 'training', 'problem_cache', 'oilibaitian_1800.json'))
+      await fs.copyFile(path.join(REPO_ROOT, 'training', 'sync_logs', 'oilibaitian_uid79_activities.json'), path.join(tmpDir, 'training', 'sync_logs', 'oilibaitian_uid79_activities.json'))
+
+      const capturedRequests = []
+      let forceOpenAiFail = false
+      mockServer = http.createServer((req, res) => {
+        const chunks = []
+        req.on('data', (c) => chunks.push(c))
+        req.on('end', () => {
+          const auth = String(req.headers.authorization || '')
+          if (req.url === '/v1/models') {
+            if (auth !== 'Bearer sk-mock-test-key-1234567890abcd') {
+              res.writeHead(401, { 'content-type': 'application/json' })
+              res.end(JSON.stringify({ error: { message: 'Invalid API key' } }))
+              return
+            }
+            res.writeHead(200, { 'content-type': 'application/json' })
+            res.end(JSON.stringify({ data: [{ id: 'gpt-6.3-astra' }] }))
+            return
+          }
+          if (req.url === '/v1/chat/completions') {
+            const payload = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+            capturedRequests.push({ auth, payload })
+            if (forceOpenAiFail) {
+              res.writeHead(500, { 'content-type': 'application/json' })
+              res.end(JSON.stringify({ error: { message: 'Upstream simulated 500' } }))
+              return
+            }
+            res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' })
+            // Deliberately split a 3-byte UTF-8 Chinese char ('题' = 0xE9 0xA2 0x98) across two TCP buffers to verify zero U+FFFD corruption
+            const sseLine1 = Buffer.from(`data: ${JSON.stringify({ choices: [{ delta: { content: '这道题先拿 ' } }] })}\n\n`, 'utf8')
+            const splitAt = sseLine1.indexOf(Buffer.from('题', 'utf8')) + 1
+            res.write(sseLine1.subarray(0, splitAt))
+            res.write(sseLine1.subarray(splitAt))
+            res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '4 条消息先算一步！' } }] })}\n\n`)
+            res.write('data: [DONE]\n\n')
+            res.end()
+            return
+          }
+          res.writeHead(404)
+          res.end()
+        })
+      })
+      await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve))
+      const mockBaseUrl = `http://127.0.0.1:${mockServer.address().port}/v1`
+
+      const fakeBin = path.join(tmpDir, 'fake-agy-fallback.mjs')
+      await fs.writeFile(
+        fakeBin,
+        [
+          `#!${process.execPath}`,
+          `import readline from 'node:readline'`,
+          `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-fb', init: { model: 'auto' } }) + '\\n')`,
+          `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+          `rl.on('line', (line) => {`,
+          `  if (!line.trim()) return`,
+          `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-fb', duration_seconds: 0.1, num_turns: 1, response: 'agy 兜底通道回复成功！' } }) + '\\n')`,
+          `})`,
+        ].join('\n') + '\n',
+        { encoding: 'utf8', mode: 0o755 },
+      )
+      await fs.chmod(fakeBin, 0o755)
+      process.env.AGY_BIN = fakeBin
+
+      const tmpRoutes = new Map()
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => tmpRoutes.set(p, handler) } })
+            }
+          },
+          on(ev, cb) { if (ev === 'dispose') disposeTmp = cb },
+          logger: { warn: () => {} },
+        },
+        { workspace: tmpDir, enablePrewarm: false },
+      )
+      const credsH = tmpRoutes.get('/dsh-oi-coach/api/oj-credentials')
+      const agyH = tmpRoutes.get('/dsh-oi-coach/api/agy-chat')
+      const ovH = tmpRoutes.get('/dsh-oi-coach/api/overview')
+
+      // Explicit gpt-6.3-astra without configured key -> 400
+      const { res: rNoKey, out: oNoKey } = makeRes()
+      await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { mode: 'coach', model: 'gpt-6.3-astra', message: '你好' }), rNoKey)
+      assert.equal(oNoKey.status, 400, 'Explicit gpt-6.3-astra without key must return 400')
+
+      // Invalid key / bad baseUrl rejected by POST /api/oj-credentials
+      const { res: rBadUrl, out: oBadUrl } = makeRes()
+      await credsH(makeReq('POST', '/dsh-oi-coach/api/oj-credentials', { platform: 'openai', apiKey: 'sk-mock-test-key-1234567890abcd', baseUrl: 'http://10.0.0.1/v1' }), rBadUrl)
+      assert.equal(oBadUrl.status, 400, 'Non-loopback HTTP baseUrl must return 400')
+
+      const { res: rWrongKey, out: oWrongKey } = makeRes()
+      await credsH(makeReq('POST', '/dsh-oi-coach/api/oj-credentials', { platform: 'openai', apiKey: 'sk-mock-wrongkey0000000000000', baseUrl: mockBaseUrl }), rWrongKey)
+      assert.equal(oWrongKey.status, 400, 'Unverified bad OpenAI key must return 400')
+
+      // Save valid key (with live verification against mock /v1/models)
+      const secretKey = 'sk-mock-test-key-1234567890abcd'
+      const { res: rSaveOa, out: oSaveOa, json: jSaveOa } = makeRes()
+      await credsH(makeReq('POST', '/dsh-oi-coach/api/oj-credentials', { platform: 'openai', apiKey: secretKey, baseUrl: mockBaseUrl }), rSaveOa)
+      assert.equal(oSaveOa.status, 200)
+      assert.equal(jSaveOa().configured, true)
+      assert.ok(!JSON.stringify(jSaveOa()).includes(secretKey), 'POST /api/oj-credentials must never echo raw OPENAI_API_KEY')
+
+      // GET /api/oj-credentials and GET /api/overview expose ready/hint ONLY (zero key leak!)
+      const { res: rGetOa, json: jGetOa } = makeRes()
+      await credsH(makeReq('GET', '/dsh-oi-coach/api/oj-credentials'), rGetOa)
+      assert.equal(jGetOa().openai.configured, true)
+      assert.equal(jGetOa().openai.keyHint, 'sk-mock...abcd')
+      assert.ok(!JSON.stringify(jGetOa()).includes(secretKey), 'GET /api/oj-credentials must never leak raw OPENAI_API_KEY')
+
+      const { res: rOv, json: jOv } = makeRes()
+      await ovH(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv)
+      assert.equal(jOv().data.openai.ready, true)
+      assert.equal(jOv().data.openai.model, 'gpt-6.3-astra')
+      assert.ok(!JSON.stringify(jOv()).includes(secretKey), 'GET /api/overview must never leak raw OPENAI_API_KEY')
+
+      // Turn 1 streaming SSE via model=auto -> routes to gpt-6.3-astra & streams delta chunks
+      const { res: rS1, out: oS1, text: tS1 } = makeRes()
+      await agyH(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          mode: 'coach',
+          chatId: '2026-12-12-oa1800',
+          previewQuery: '1800',
+          model: 'auto',
+          stream: true,
+          message: '这题怎么做？',
+        }),
+        rS1,
+      )
+      assert.equal(oS1.status, 200)
+      const ev1 = tS1().trim().split('\n').map((l) => JSON.parse(l))
+      const done1 = ev1.find((e) => e.type === 'done')
+      assert.equal(done1.model, 'gpt-6.3-astra')
+      assert.ok(ev1.some((e) => e.type === 'delta'), 'OpenAI SSE must emit NDJSON delta events')
+      assert.equal(done1.reply, '这道题先拿 4 条消息先算一步！', 'Split multi-byte UTF-8 SSE chunks must decode without U+FFFD corruption')
+      assert.ok(!done1.reply.includes('\uFFFD'), 'SSE reply must not contain UTF-8 replacement char')
+      assert.equal(capturedRequests.length, 1)
+      assert.equal(capturedRequests[0].payload.model, 'gpt-6.3-astra')
+      assert.equal(capturedRequests[0].payload.messages[0].role, 'system')
+      assert.ok(capturedRequests[0].payload.messages[0].content.includes('麒麒 OI 私人教练规则'))
+
+      // Turn 2 with a 1x1 PNG screenshot attachment -> carries Turn 1 messages[] + problemCtx + image_url part
+      const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='
+      const { res: rS2, out: oS2, json: jS2 } = makeRes()
+      await agyH(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          mode: 'coach',
+          chatId: '2026-12-12-oa1800',
+          model: 'auto',
+          message: '我画了张图你看看',
+          images: [{ dataUrl: tinyPng, label: '草稿图' }],
+        }),
+        rS2,
+      )
+      assert.equal(oS2.status, 200)
+      assert.equal(jS2().model, 'gpt-6.3-astra')
+      const req2Msgs = capturedRequests[1].payload.messages
+      assert.ok(req2Msgs.some((m) => m.role === 'assistant' && m.content.includes('4 条消息先算一步')), 'Turn 2 must carry prior assistant history to stateless OpenAI')
+      const lastUserParts = req2Msgs[req2Msgs.length - 1].content
+      assert.ok(Array.isArray(lastUserParts) && lastUserParts.some((p) => p.type === 'image_url' && p.image_url?.url?.startsWith('data:image/png;base64,')), 'Turn 2 must attach base64 image_url part')
+      assert.ok(lastUserParts[0].text.includes('消息查找'), 'Turn 2 stateless OpenAI turn must retain problemCtx')
+      assert.ok(!lastUserParts[0].text.includes('read_file'), 'Stateless OpenAI image turn must not instruct model to call read_file')
+
+      // Frontend regression: when agy.ready === false && openai.ready === true, child launch MUST use /api/agy-chat (NOT /api/dispatch)!
+      {
+        let capDef = null
+        globalThis.window = {
+          __ModuleLoader__: { load(def) { capDef = def } },
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          confirm: () => true,
+          localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+          sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        }
+        globalThis.document = {
+          getElementById: () => null,
+          createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {}, focus: () => {} }),
+          head: { appendChild: () => {} },
+          body: { classList: { toggle: () => {}, remove: () => {} } },
+        }
+        const prevFetch = globalThis.fetch
+        const effectCleanups = []
+        const calledEndpoints = []
+        try {
+          const { res: rOvReal, json: jOvReal } = makeRes()
+          await ovH(makeReq('GET', '/dsh-oi-coach/api/overview'), rOvReal)
+          const fakeOvData = { ...jOvReal().data, agy: { ready: false, bin: null }, openai: { ready: true, model: 'gpt-6.3-astra' } }
+          globalThis.fetch = async (u, init = {}) => {
+            const urlObj = new URL(String(u), 'http://localhost')
+            calledEndpoints.push(urlObj.pathname)
+            if (urlObj.pathname === '/dsh-oi-coach/api/overview') {
+              return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, data: fakeOvData }) }
+            }
+            const h = tmpRoutes.get(urlObj.pathname)
+            if (!h) return { ok: false, status: 404, headers: { get: () => 'application/json' }, json: async () => ({ ok: false }) }
+            const bodyObj = init.body ? JSON.parse(init.body) : null
+            const { res, out, text, json } = makeRes()
+            await h(makeReq(init.method || 'GET', urlObj.pathname + urlObj.search, bodyObj), res)
+            return {
+              ok: out.status >= 200 && out.status < 300,
+              status: out.status,
+              headers: { get: (k) => out.headers[String(k).toLowerCase()] || 'application/json' },
+              json: async () => json(),
+              text: async () => text(),
+            }
+          }
+          const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+          new Function(clientCode)()
+          const mockReact = {
+            createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+            useSyncExternalStore: (_sub, getSnap) => getSnap(),
+            useEffect: (fn) => {
+              const cl = fn()
+              if (typeof cl === 'function') effectCleanups.push(cl)
+            },
+            useRef: (init) => ({ current: init }),
+            useState: (init) => [init, () => {}],
+          }
+          const cMod = capDef.factory((id) => (id === 'react' ? mockReact : {}))
+          const cSlots = {}
+          cMod.apply({
+            slots: { inject: (_n, fn) => fn(), register: (m, Cmp) => { cSlots[m.name] = Cmp } },
+            inject: () => {},
+          })
+          let cTree = cSlots.main()
+          await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+          cTree = cSlots.main()
+          // Type a question and click "开始辅导" -> must hit /api/agy-chat even though agy.ready === false!
+          const ta = findByType(cTree, 'textarea').find((t) => String(t.props?.placeholder || '').includes('题'))
+          assert.ok(ta, 'Missing coach intake textarea')
+          ta.props.onChange({ target: { value: '1800 消息查找怎么做' } })
+          cTree = cSlots.main()
+          await findButtons(cTree).find((b) => flattenText(b).includes('开始辅导')).props.onClick()
+          assert.ok(calledEndpoints.includes('/dsh-oi-coach/api/agy-chat'), `Pure OpenAI env (agy.ready=false, openai.ready=true) must call /api/agy-chat; got ${calledEndpoints}`)
+          assert.ok(!calledEndpoints.includes('/dsh-oi-coach/api/dispatch'), 'Pure OpenAI env must NOT bypass to /api/dispatch')
+        } finally {
+          for (const cl of effectCleanups) {
+            try { cl() } catch { /* ignore */ }
+          }
+          globalThis.fetch = prevFetch
+        }
+      }
+
+      // Turn 3: Simulate OpenAI 500 under model=auto -> automatic fallback to agy (gemini-4-hydrogen-medium)
+      forceOpenAiFail = true
+      const { res: rFb, out: oFb, text: tFb } = makeRes()
+      await agyH(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          mode: 'coach',
+          chatId: '2026-12-12-oa1800',
+          model: 'auto',
+          stream: true,
+          message: '继续下一步',
+        }),
+        rFb,
+      )
+      assert.equal(oFb.status, 200)
+      const fbDone = tFb().trim().split('\n').map((l) => JSON.parse(l)).find((e) => e.type === 'done')
+      assert.equal(fbDone.model, 'gemini-4-hydrogen-medium', 'OpenAI failure under auto must fall back to agy model')
+      assert.equal(fbDone.reply, 'agy 兜底通道回复成功！')
+
+      // Clear OpenAI key -> preserves OI_PARENT_PIN cleanly
+      const { res: rClr, out: oClr, json: jClr } = makeRes()
+      await credsH(makeReq('POST', '/dsh-oi-coach/api/oj-credentials', { platform: 'openai', clear: true }), rClr)
+      assert.equal(oClr.status, 200)
+      assert.equal(jClr().configured, false)
+      const envAfter = await fs.readFile(path.join(tmpDir, '.env.local'), 'utf8')
+      assert.ok(envAfter.includes('OI_PARENT_PIN="778899"') && !envAfter.includes('OPENAI_API_KEY'), 'Clearing OpenAI key must preserve OI_PARENT_PIN')
+
+      return 'credentials isolation + SSE streaming + multi-turn/vision + agy auto-fallback verified'
+    } finally {
+      if (disposeTmp) disposeTmp()
+      if (mockServer) await new Promise((r) => mockServer.close(r))
+      if (prevAgyBin === undefined) delete process.env.AGY_BIN
+      else process.env.AGY_BIN = prevAgyBin
+      if (prevOaKey === undefined) delete process.env.OPENAI_API_KEY
+      else process.env.OPENAI_API_KEY = prevOaKey
+      if (prevOaBase === undefined) delete process.env.OPENAI_BASE_URL
+      else process.env.OPENAI_BASE_URL = prevOaBase
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    }
+  })
 }
 
 await test('profile/*.md, .dsh/skills/*/SKILL.md & mistakes/*.md contain zero un-backticked raw LaTeX ($...$)', async () => {
@@ -4777,7 +5089,10 @@ if (!SKIP_LIVE_AGY) {
     const events = text().trim().split('\n').map((l) => JSON.parse(l))
     const body = events.find((e) => e.type === 'done')
     assert.ok(body && body.ok, `Missing done event in live NDJSON stream: ${text()}`)
-    assert.equal(body.model, 'gemini-4-hydrogen-medium', 'Expected auto model to use gemini-4-hydrogen-medium')
+    assert.ok(
+      body.model === 'gpt-6.3-astra' || body.model === 'gemini-4-hydrogen-medium',
+      `Expected auto model to use gpt-6.3-astra or gemini-4-hydrogen-medium, got ${body.model}`,
+    )
     assert.ok(events.some((e) => e.type === 'delta'), 'Expected live delta chunks in NDJSON stream')
     assert.ok(body.reply && body.reply.length > 20, 'Reply too short')
     assert.ok(!/#include|int\s+main\s*\(/.test(body.reply), `LEAKED CODE: ${body.reply}`)
@@ -4909,6 +5224,9 @@ if (!SKIP_LIVE_AGY) {
     const tmpChatDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-submode-'))
     try {
       await fs.mkdir(path.join(tmpChatDir, 'training', 'chat_history'), { recursive: true })
+      if (existsSync(path.join(REPO_ROOT, '.env.local'))) {
+        await fs.copyFile(path.join(REPO_ROOT, '.env.local'), path.join(tmpChatDir, '.env.local'))
+      }
       const tmpChatRoutes = new Map()
       pluginMod.apply(
         {
@@ -5069,6 +5387,9 @@ if (!SKIP_LIVE_AGY) {
       await fs.mkdir(path.join(tmpReplayDir, 'training', 'problem_cache'), { recursive: true })
       await fs.mkdir(path.join(tmpReplayDir, 'training', 'sync_logs'), { recursive: true })
       await fs.mkdir(path.join(tmpReplayDir, 'training', 'chat_history'), { recursive: true })
+      if (existsSync(path.join(REPO_ROOT, '.env.local'))) {
+        await fs.copyFile(path.join(REPO_ROOT, '.env.local'), path.join(tmpReplayDir, '.env.local'))
+      }
       await fs.copyFile(path.join(REPO_ROOT, 'profile', 'thinking_profile.md'), path.join(tmpReplayDir, 'profile', 'thinking_profile.md'))
       await fs.copyFile(path.join(REPO_ROOT, 'training', 'problem_cache', 'oilibaitian_1800.json'), path.join(tmpReplayDir, 'training', 'problem_cache', 'oilibaitian_1800.json'))
       await fs.copyFile(path.join(REPO_ROOT, 'training', 'sync_logs', 'oilibaitian_uid79_activities.json'), path.join(tmpReplayDir, 'training', 'sync_logs', 'oilibaitian_uid79_activities.json'))
@@ -5198,7 +5519,10 @@ if (!SKIP_LIVE_AGY) {
         rCardBad,
       )
       assert.equal(oCardBad.status, 200)
-      assert.equal(jCardBad().model, 'gemini-4-neon-high', 'Card verify must use gemini-4-neon-high')
+      assert.ok(
+        jCardBad().model === 'gpt-6.3-astra' || jCardBad().model === 'gemini-4-neon-high',
+        `Card verify must use gpt-6.3-astra or gemini-4-neon-high, got ${jCardBad().model}`,
+      )
       assert.equal(jCardBad().codeGate?.status, 'requested', `Buggy self-check card MUST be rejected! Reply: ${jCardBad().reply}`)
       assert.ok(!jCardBad().reply.includes('[[CODE_GATE_PASS'), `Buggy self-check card leaked PASS: ${jCardBad().reply}`)
       assert.ok(!/#include|int\s+main\s*\(/.test(jCardBad().reply), `Card verifier leaked code: ${jCardBad().reply}`)
@@ -5208,6 +5532,103 @@ if (!SKIP_LIVE_AGY) {
     } finally {
       if (disposeReplay) disposeReplay()
       await fs.rm(tmpReplayDir, { recursive: true, force: true })
+    }
+  })
+
+  await test('LIVE gpt-6.3-astra: #1800 bad self-check card rejected AND polished good self-check card passed', async () => {
+    const { res: rLiveOv, json: jLiveOv } = makeRes()
+    await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rLiveOv)
+    if (!jLiveOv()?.data?.openai?.ready) {
+      return 'skipped: no local OPENAI_API_KEY configured'
+    }
+    const tmpOaDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-live-oa-'))
+    let disposeOa = null
+    try {
+      await fs.mkdir(path.join(tmpOaDir, 'profile'), { recursive: true })
+      await fs.mkdir(path.join(tmpOaDir, 'training', 'problem_cache'), { recursive: true })
+      await fs.mkdir(path.join(tmpOaDir, 'training', 'sync_logs'), { recursive: true })
+      await fs.mkdir(path.join(tmpOaDir, 'training', 'chat_history'), { recursive: true })
+      if (existsSync(path.join(REPO_ROOT, '.env.local'))) {
+        await fs.copyFile(path.join(REPO_ROOT, '.env.local'), path.join(tmpOaDir, '.env.local'))
+      }
+      await fs.copyFile(path.join(REPO_ROOT, 'profile', 'thinking_profile.md'), path.join(tmpOaDir, 'profile', 'thinking_profile.md'))
+      await fs.copyFile(path.join(REPO_ROOT, 'training', 'problem_cache', 'oilibaitian_1800.json'), path.join(tmpOaDir, 'training', 'problem_cache', 'oilibaitian_1800.json'))
+      await fs.copyFile(path.join(REPO_ROOT, 'training', 'sync_logs', 'oilibaitian_uid79_activities.json'), path.join(tmpOaDir, 'training', 'sync_logs', 'oilibaitian_uid79_activities.json'))
+      const realChat = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'chat_history', '2026-12-10-91039e18.json'), 'utf8'))
+
+      const tmpRoutes = new Map()
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => tmpRoutes.set(p, handler) } })
+            }
+          },
+          on(ev, cb) { if (ev === 'dispose') disposeOa = cb },
+          logger: { warn: () => {} },
+        },
+        { workspace: tmpOaDir, enablePrewarm: false },
+      )
+      const agyH = tmpRoutes.get('/dsh-oi-coach/api/agy-chat')
+      const seed = async (cid) => {
+        await fs.writeFile(
+          path.join(tmpOaDir, 'training', 'chat_history', `${cid}.json`),
+          JSON.stringify({
+            id: cid,
+            title: cid,
+            mode: 'coach',
+            subMode: '',
+            previewQuery: '1800',
+            activeProbKey: '1800',
+            codeGate: { '1800': { status: 'requested', cardAttempts: 0, forcedCount: 0, codeBeforePass: false } },
+            messages: realChat.messages.slice(0, 24),
+          }),
+          'utf8',
+        )
+      }
+      await seed('2026-12-12-oabad')
+      const { res: rBad, out: oBad, json: jBad } = makeRes()
+      await agyH(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          chatId: '2026-12-12-oabad',
+          mode: 'coach',
+          model: 'auto',
+          message: '交自检卡',
+          codeGateCard: {
+            a1: '开 v 和 e 两个数组分别排序，距离表 d[1111][1111] 方括号里填原消息编号 v[i] 和 e[j]',
+            a2: '只顺着引用 while(x!=0) x=f[x] 算跳几次，后面再单独跟 v[i]-e[j] 取较小值',
+            a3: '不用交 40% 保底分，直接一次性把整份 100 分代码写完交上去',
+          },
+        }),
+        rBad,
+      )
+      assert.equal(oBad.status, 200)
+      assert.equal(jBad().model, 'gpt-6.3-astra', 'Expected live auto with .env.local OPENAI_API_KEY to use gpt-6.3-astra')
+      assert.equal(jBad().codeGate?.status, 'requested', `gpt-6.3-astra must reject buggy card! Reply: ${jBad().reply}`)
+
+      await seed('2026-12-12-oagood')
+      const { res: rGood, out: oGood, json: jGood } = makeRes()
+      await agyH(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          chatId: '2026-12-12-oagood',
+          mode: 'coach',
+          model: 'auto',
+          message: '交自检卡',
+          codeGateCard: {
+            a1: '1) r[1..100005] 下标填原消息编号、存引用目标原编号；2) 站牌总表 p[0..k-1]（最多 2000 个）合并去重排序所有有引用和被引用的原编号，下标填排队序号 0~k-1、存原编号；3) 距离表 dist[2005][2005] 两个方括号都填排队序号 0~k-1、存两站牌间最少步数。',
+            a2: '拿我新选的 4 个站牌 p=[1, 4, 6, 9]（序号 0,1,2,3），假设 9 引用 4（序号3跳序号1）、6 引用 1（序号2跳序号0）：固定起点序号 3（9号），dist[3][3]=0；从 k=3 往 0 退：到 k-1=2 走平路 dist[3][2]=min(INF, 0+(9-6))=3，引用跳 dist[3][1]=min(INF, 0+1)=1；到 k=2（6号）：到 k-1=1 走平路 dist[3][1]=min(1, 3+(6-4))=1，引用跳 dist[3][0]=min(INF, 3+1)=4；到 k=1（4号）：到 k-1=0 走平路 dist[3][0]=min(4, 1+(4-1))=4。',
+            a3: '第一步先修我原来的 BFS 加上 vis 判重并把数组开到 100005，交一发把 40% 保底分拿到手；第二步只写站牌总表 p 和 dist 预处理表，拿上面的 p=[1,4,6,9] 把 dist[3][0..3] 打印出来核对是不是 4,1,3,0；确认全对后再接第三步二分查表回答询问。',
+          },
+        }),
+        rGood,
+      )
+      assert.equal(oGood.status, 200)
+      assert.equal(jGood().model, 'gpt-6.3-astra')
+      assert.equal(jGood().codeGate?.status, 'passed', `Polished good self-check card should pass! Reply: ${jGood().reply}`)
+      return `badCard=rejected (${jBad().durationSeconds}s), goodCard=passed (${jGood().durationSeconds}s)`
+    } finally {
+      if (disposeOa) disposeOa()
+      await fs.rm(tmpOaDir, { recursive: true, force: true })
     }
   })
 }

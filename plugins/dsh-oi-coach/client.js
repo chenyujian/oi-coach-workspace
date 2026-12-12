@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.4.0'
+    const APP_VERSION = '1.5.0'
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -1060,7 +1060,7 @@ window.__ModuleLoader__.load({
       syncStatus: null,
       showSyncModal: false,
       ojCreds: null,
-      ojCredForm: { open: false, haobaUser: '', haobaPass: '', oiliUser: '', oiliPass: '', saving: '' },
+      ojCredForm: { open: false, haobaUser: '', haobaPass: '', oiliUser: '', oiliPass: '', openaiKey: '', openaiBaseUrl: '', saving: '' },
       feedbackModal: null,
       focusMode: typeof localStorage !== 'undefined' && localStorage.getItem('oi_focus_mode_v1') === '1',
       intakePreviewMd: false,
@@ -1456,11 +1456,12 @@ window.__ModuleLoader__.load({
       try {
         const res = await fetchJson(`${API}/oj-credentials`)
         setState({
-          ojCreds: { haoba: res.haoba, oilibaitian: res.oilibaitian },
+          ojCreds: { haoba: res.haoba, oilibaitian: res.oilibaitian, openai: res.openai || null },
           ojCredForm: {
             ...state.ojCredForm,
             haobaUser: state.ojCredForm.haobaUser || res.haoba?.username || '',
             oiliUser: state.ojCredForm.oiliUser || res.oilibaitian?.username || '',
+            openaiBaseUrl: state.ojCredForm.openaiBaseUrl || res.openai?.baseUrl || '',
           },
         })
       } catch {
@@ -1472,34 +1473,59 @@ window.__ModuleLoader__.load({
       const f = state.ojCredForm || {}
       const username = platform === 'haoba' ? f.haobaUser : f.oiliUser
       const password = platform === 'haoba' ? f.haobaPass : f.oiliPass
+      const reqBody =
+        platform === 'openai'
+          ? clear
+            ? { platform: 'openai', clear: true }
+            : { platform: 'openai', apiKey: f.openaiKey || '', baseUrl: f.openaiBaseUrl || '' }
+          : clear
+            ? { platform, clear: true }
+            : { platform, username, password }
       setState({ ojCredForm: { ...f, saving: platform }, error: null, notice: null })
       try {
         const res = await fetchJson(`${API}/oj-credentials`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(clear ? { platform, clear: true } : { platform, username, password }),
+          body: JSON.stringify(reqBody),
         })
         const nextCreds = {
           ...(state.ojCreds || {}),
-          [platform]: { configured: Boolean(res.configured), username: res.username || '' },
+          [platform]:
+            platform === 'openai'
+              ? { configured: Boolean(res.configured), keyHint: res.keyHint || '', baseUrl: res.baseUrl || '', model: res.model || 'gpt-6.3-astra' }
+              : { configured: Boolean(res.configured), username: res.username || '' },
         }
+        const nextData =
+          platform === 'openai' && state.data
+            ? { ...state.data, openai: { ready: Boolean(res.configured), model: res.model || 'gpt-6.3-astra' } }
+            : state.data
         setState({
+          ...(nextData ? { data: nextData } : {}),
           ojCreds: nextCreds,
           ojCredForm: {
             ...state.ojCredForm,
             saving: '',
-            ...(platform === 'haoba' ? { haobaPass: '' } : { oiliPass: '' }),
+            ...(platform === 'haoba'
+              ? { haobaPass: '' }
+              : platform === 'oilibaitian'
+                ? { oiliPass: '' }
+                : { openaiKey: '', ...(clear ? { openaiBaseUrl: '' } : {}) }),
           },
           notice: {
-            text: clear
-              ? `已解绑${platform === 'haoba' ? '好吧' : '信奥李拜天'}账号`
-              : `✅ ${platform === 'haoba' ? '好吧' : '信奥李拜天'}抓题账号（${res.username}）已验证并保存在本机！`,
+            text:
+              platform === 'openai'
+                ? clear
+                  ? '已解绑本机 OpenAI API Key（已自动切回 Antigravity 教练）'
+                  : '✅ OpenAI GPT-6.3 Astra 密钥已验证并保存在本机 .env.local！'
+                : clear
+                  ? `已解绑${platform === 'haoba' ? '好吧' : '信奥李拜天'}账号`
+                  : `✅ ${platform === 'haoba' ? '好吧' : '信奥李拜天'}抓题账号（${res.username}）已验证并保存在本机！`,
           },
         })
       } catch (err) {
         setState({
           ojCredForm: { ...state.ojCredForm, saving: '' },
-          error: `绑定账号失败：${err?.message || err}`,
+          error: `保存凭据失败：${err?.message || err}`,
         })
       }
     }
@@ -2321,7 +2347,10 @@ window.__ModuleLoader__.load({
       const wantsParent = !state.data?.isWindows && presetId === 'oi-parent'
       const pin = wantsParent ? ensureParentPin('请输入家长口令以进入家长教研模式：') : ''
       if (wantsParent && !pin) return
-      if (state.data?.agy?.ready && state.useAgyBrain) {
+      const directReady = wantsParent
+        ? Boolean(state.data?.agy?.ready)
+        : Boolean(state.data?.openai?.ready || state.data?.agy?.ready)
+      if (directReady && state.useAgyBrain) {
         await sendAgyMessage(prompt, {
           reset: true,
           title,
@@ -3866,7 +3895,7 @@ window.__ModuleLoader__.load({
 
     function ArchiveTab({ data, st }) {
       const k = data.kpis30d
-      const agyReady = Boolean(data.agy?.ready)
+      const agyReady = Boolean(data.agy?.ready || data.openai?.ready)
       const notes = data.courseNotes || []
 
       return h(
@@ -7304,9 +7333,11 @@ window.__ModuleLoader__.load({
                     null,
                     chat.messages[chat.messages.length - 1]?.streaming
                       ? `⚡ 正在输出… ${chat.elapsed || 0}s`
-                      : chat.activeModel === 'gemini-4-neon-high'
-                        ? `🧠 正在深度排查代码细节… ${chat.elapsed || 0}s`
-                        : `⚡ 思考中… ${chat.elapsed || 0}s`,
+                      : chat.activeModel === 'gpt-6.3-astra'
+                        ? `⚡ GPT-6.3 Astra 思考中… ${chat.elapsed || 0}s`
+                        : chat.activeModel === 'gemini-4-neon-high'
+                          ? `🧠 正在深度排查代码细节… ${chat.elapsed || 0}s`
+                          : `⚡ 思考中… ${chat.elapsed || 0}s`,
                   ),
                   h(
                     'button',
@@ -7623,7 +7654,12 @@ window.__ModuleLoader__.load({
                           fontSize: 12,
                         },
                       },
-                      h('option', { value: 'auto' }, '⚡ 智能双档（日常快答 / 贴码深查）'),
+                      h(
+                        'option',
+                        { value: 'auto' },
+                        st.data?.openai?.ready ? '⚡ 智能主力（GPT-6.3 Astra / 自动备切）' : '⚡ 智能双档（日常快答 / 贴码深查）',
+                      ),
+                      h('option', { value: 'gpt-6.3-astra' }, 'GPT-6.3 Astra (OpenAI · 极速严师)'),
                       h('option', { value: 'gemini-4-hydrogen-medium' }, 'Gemini 4 Hydrogen (Medium · 极速主力)'),
                       h('option', { value: 'gemini-4-hydrogen-low' }, 'Gemini 4 Hydrogen (Low · 闪电快答)'),
                       h('option', { value: 'gemini-4-neon-high' }, 'Gemini 4 Neon (High · 深度查错)'),
@@ -8035,6 +8071,7 @@ window.__ModuleLoader__.load({
       const f = ojCredForm || {}
       const hbOk = Boolean(ojCreds?.haoba?.configured)
       const oiOk = Boolean(ojCreds?.oilibaitian?.configured)
+      const oaOk = Boolean(ojCreds?.openai?.configured)
       const updateForm = (patch) => setState({ ojCredForm: { ...f, ...patch } })
       return h(
         'div',
@@ -8127,7 +8164,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
-                h('span', { style: { fontSize: 13, fontWeight: 700, color: C.text } }, '🔑 OJ 抓题账号（仅存本机 .env.local，绝不上传）'),
+                h('span', { style: { fontSize: 13, fontWeight: 700, color: C.text } }, '🔑 账号与模型 Key（仅存本机 .env.local，绝不上传）'),
                 h(
                   'button',
                   {
@@ -8135,13 +8172,65 @@ window.__ModuleLoader__.load({
                     className: 'oi-chip',
                     onClick: () => updateForm({ open: !f.open }),
                   },
-                  f.open ? '收起' : `${hbOk ? '✅好吧' : '未绑好吧'} · ${oiOk ? '✅李拜天' : '未绑李拜天'} ▾`,
+                  f.open
+                    ? '收起'
+                    : `${oaOk ? '✅GPT-6.3' : '未配GPT-6.3'} · ${hbOk ? '✅好吧' : '未绑好吧'} · ${oiOk ? '✅李拜天' : '未绑李拜天'} ▾`,
                 ),
               ),
               f.open
                 ? h(
                     'div',
                     { style: { display: 'grid', gap: 10, padding: '10px 12px', borderRadius: 10, background: C.layer, border: `1px solid ${C.border}` } },
+                    h(
+                      'div',
+                      { style: { display: 'grid', gap: 6, paddingBottom: 8, borderBottom: `1px dashed ${C.border}` } },
+                      h(
+                        'div',
+                        { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 } },
+                        h('strong', null, 'OpenAI GPT-6.3 Astra（教练主力通道，自动备切 agy）'),
+                        h(
+                          'span',
+                          { style: { color: oaOk ? C.ok : C.sub, fontWeight: 600 } },
+                          oaOk ? `✅ 已配置（${ojCreds?.openai?.keyHint || '已保存'}）` : '未配置（当前走 agy）',
+                        ),
+                      ),
+                      h(
+                        'div',
+                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                        h('input', {
+                          type: 'password',
+                          className: 'oi-input-sm',
+                          style: { flex: 1, minWidth: 180, padding: '5px 8px', fontSize: 12 },
+                          placeholder: oaOk ? '新 API Key（sk-...，不改可留空）' : 'OpenAI API Key（sk-...）',
+                          value: f.openaiKey || '',
+                          onChange: (e) => updateForm({ openaiKey: e.target.value }),
+                        }),
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn oi-btn-primary',
+                            style: { padding: '5px 10px', fontSize: 12 },
+                            disabled: f.saving === 'openai' || !String(f.openaiKey || '').trim(),
+                            onClick: () => void saveOjCredentials('openai', false),
+                          },
+                          f.saving === 'openai' ? '验证中…' : '保存并验证',
+                        ),
+                        oaOk
+                          ? h(
+                              'button',
+                              {
+                                type: 'button',
+                                className: 'oi-btn oi-btn-ghost',
+                                style: { padding: '5px 8px', fontSize: 12 },
+                                disabled: f.saving === 'openai',
+                                onClick: () => void saveOjCredentials('openai', true),
+                              },
+                              '解绑',
+                            )
+                          : null,
+                      ),
+                    ),
                     ...[
                       { key: 'haoba', title: '好吧平台 (haoba.vip)', ok: hbOk, curUser: ojCreds?.haoba?.username, uVal: f.haobaUser || '', pVal: f.haobaPass || '', uKey: 'haobaUser', pKey: 'haobaPass' },
                       { key: 'oilibaitian', title: '信奥李拜天 (oilibaitian.cn)', ok: oiOk, curUser: ojCreds?.oilibaitian?.username, uVal: f.oiliUser || '', pVal: f.oiliPass || '', uKey: 'oiliUser', pKey: 'oiliPass' },
