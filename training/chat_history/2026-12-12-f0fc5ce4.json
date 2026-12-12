@@ -1,0 +1,30 @@
+{
+  "id": "2026-12-12-f0fc5ce4",
+  "title": "排列组合 · 第 1 关 · 加乘原理与有序无序",
+  "mode": "coach",
+  "subMode": "combo-lab-drill",
+  "comboLabId": "cb-s1-q1",
+  "model": "gemini-4-hydrogen-medium",
+  "conversationId": "504b68a6-2dbf-496b-8481-e5fcfdc77a81",
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-12T02:20:32.796Z",
+  "updatedAt": "2026-12-12T02:20:42.070Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "这道排列组合题我有点没把握，请用小数字带我拆透再出一道小变式验真！",
+      "ts": "2026-12-12T02:20:32.796Z"
+    },
+    {
+      "role": "assistant",
+      "text": "好，我们先进入 **第 1 关**：把文具先缩成 3 类极小数字，看看最容易踩的坑在哪里。\n\n假设桌上只有：**笔记本（2 种封面）**、**钢笔（3 种颜色）**、**橡皮（4 种造型）**，要从中挑**两种不同的文具**各买 1 件。\n注意一个关键点：左手拿笔记本、右手拿钢笔，和左手拿钢笔、右手拿笔记本，放进书包里其实是**同一种**买法，千万不能算成 2 次！\n\n你算算看：这 3 类文具两两配对，一共要算哪 **3 对** 组合？最后加起来一共有多少种买法？",
+      "model": "gemini-4-hydrogen-medium",
+      "duration": 5,
+      "ts": "2026-12-12T02:20:42.070Z"
+    }
+  ]
+}
