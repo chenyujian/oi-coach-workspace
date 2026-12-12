@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-09T13:36:52.536Z",
+  "updatedAt": "2026-12-12T02:34:34.873Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -483,5 +483,22 @@
   },
   "retestRecords": {},
   "habitChecks": {},
-  "dailyModeling": {}
+  "dailyModeling": {},
+  "combinatorics": {
+    "practice": {
+      "cb-s1-q1": {
+        "status": "passed",
+        "attempts": 1,
+        "wrongCount": 0,
+        "lastPickedIdx": 1,
+        "passedAt": "2026-12-12T02:34:34.873Z"
+      }
+    },
+    "exam": {
+      "bestScore": null,
+      "passed": false,
+      "attempts": [],
+      "lastResult": null
+    }
+  }
 }
