@@ -156,6 +156,7 @@ function runHiddenExecFile(cmd, args = [], options = {}) {
 
 const DEFAULT_AGY_MODEL = 'auto'
 const OPENAI_COACH_MODEL = 'gpt-6.3-astra'
+const OPENAI_FAST_MODEL = 'gpt-6.3-astra-medium'
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
 const FAST_COACH_AGY_MODEL = 'gemini-4-hydrogen-medium'
 const QUICK_DRILL_AGY_MODEL = 'gemini-4-hydrogen-low'
@@ -164,6 +165,7 @@ const PARENT_DEFAULT_AGY_MODEL = 'gemini-4-hydrogen-high'
 const ALLOWED_AGY_MODELS = new Set([
   'auto',
   'gpt-6.3-astra',
+  'gpt-6.3-astra-medium',
   'gemini-4-hydrogen-medium',
   'gemini-4-hydrogen-low',
   'gemini-4-hydrogen-high',
@@ -176,7 +178,16 @@ const ALLOWED_AGY_MODELS = new Set([
 ])
 
 export function isOpenAiModel(modelId) {
-  return String(modelId || '').trim() === OPENAI_COACH_MODEL
+  const m = String(modelId || '').trim()
+  return m === OPENAI_COACH_MODEL || m === OPENAI_FAST_MODEL
+}
+
+export function resolveOpenAiApiParams(modelId) {
+  const m = String(modelId || '').trim()
+  if (m === OPENAI_FAST_MODEL) {
+    return { apiModel: OPENAI_COACH_MODEL, reasoningEffort: 'medium' }
+  }
+  return { apiModel: OPENAI_COACH_MODEL, reasoningEffort: 'high' }
 }
 
 export function isValidOpenAiBaseUrl(rawUrl) {
@@ -765,28 +776,47 @@ export async function executeOpenAiStreamTurn({
   apiKey,
   baseUrl = DEFAULT_OPENAI_BASE_URL,
   model = OPENAI_COACH_MODEL,
+  reasoningEffort = '',
   systemPrompt = '',
   priorMessages = [],
   userPrompt = '',
   images = [],
   env = {},
   signal = null,
-  timeoutMs = 95_000,
+  timeoutMs = 120_000,
   onDelta = null,
 }) {
   const startedAt = Date.now()
   const cleanBase = String(baseUrl || DEFAULT_OPENAI_BASE_URL).replace(/\/+$/, '')
+  const { apiModel, reasoningEffort: defaultEffort } = resolveOpenAiApiParams(model)
+  const effectiveEffort = reasoningEffort || defaultEffort
   const messages = []
   if (systemPrompt) {
     messages.push({ role: 'system', content: systemPrompt })
   }
-  for (const pm of Array.isArray(priorMessages) ? priorMessages.slice(-20) : []) {
+  // 长上下文 + 首轮原题永久锚定：保留最近 60 条（30 轮），超过 60 条时永远保留首条原题消息防遗忘题干
+  const MAX_PRIOR_MSGS = 60
+  const validPrior = []
+  for (const pm of Array.isArray(priorMessages) ? priorMessages : []) {
     if (!pm || (pm.role !== 'user' && pm.role !== 'assistant')) continue
     const cleaned = String(pm.text || '')
       .replace(/\[\[(?:OBJ_(?:VARIANT_PASS|CLEARED):\d+|MODEL_PASS:[a-z0-9_-]+|COMBO_UNLOCK:[a-z0-9_-]+|CODE_GATE_READY|CODE_GATE_PASS:[^\]\n]{1,80})\]\]/gi, '')
       .trim()
     if (!cleaned) continue
-    messages.push({ role: pm.role, content: cleaned.slice(0, 2500) })
+    validPrior.push({ role: pm.role, text: cleaned })
+  }
+  const selectedPrior =
+    validPrior.length <= MAX_PRIOR_MSGS
+      ? validPrior
+      : [
+          validPrior[0],
+          { role: 'assistant', text: '（已保留最初题目上下文，中间较早对话已折叠，以下接续最近讨论）' },
+          ...validPrior.slice(-(MAX_PRIOR_MSGS - 2)),
+        ]
+  for (let i = 0; i < selectedPrior.length; i++) {
+    const sp = selectedPrior[i]
+    const charCap = i === 0 && sp.role === 'user' ? 6000 : 4000
+    messages.push({ role: sp.role, content: sp.text.slice(0, charCap) })
   }
 
   let currentUserContent = userPrompt
@@ -806,11 +836,13 @@ export async function executeOpenAiStreamTurn({
   }
   messages.push({ role: 'user', content: currentUserContent })
 
-  const payload = JSON.stringify({
-    model,
+  const payloadObj = {
+    model: apiModel,
     messages,
     stream: true,
-  })
+    ...(effectiveEffort ? { reasoning_effort: effectiveEffort } : {}),
+  }
+  const payload = JSON.stringify(payloadObj)
 
   return await openAiRawRequest({
     urlStr: `${cleanBase}/chat/completions`,
@@ -7095,7 +7127,7 @@ export function apply(ctx, config) {
             images: savedImages,
             env: agyEnv,
             signal: ac.signal,
-            timeoutMs: 95_000,
+            timeoutMs: 120_000,
             onDelta: onStreamDelta,
           })
 
@@ -7129,13 +7161,15 @@ export function apply(ctx, config) {
             turnOut = await runViaAgy(chosenModel, finalPrompt)
           } catch (agyErr) {
             const agyErrMsg = String(agyErr?.stderr || agyErr?.message || '')
+            const isTransientAgyNetErr = /FetchAvailableModels|Eligibility check|loadCodeAssist|\bEOF\b|ECONNRESET|ETIMEDOUT/i.test(agyErrMsg)
+            const isRecoverableAgyErr =
+              isTransientAgyNetErr || /quota|resource_exhausted|429|limit|not recognized|启动失败/i.test(agyErrMsg)
             if (
-              reqModel === 'auto' &&
               mode === 'coach' &&
               hasOpenAiKey &&
               !emittedDelta &&
               !ac.signal.aborted &&
-              /quota|resource_exhausted|429|limit|not recognized|启动失败/i.test(agyErrMsg)
+              (reqModel === 'auto' ? isRecoverableAgyErr : isTransientAgyNetErr)
             ) {
               chosenModel = OPENAI_COACH_MODEL
               job.model = OPENAI_COACH_MODEL
@@ -7144,6 +7178,8 @@ export function apply(ctx, config) {
               }
               const oaPrompt = await buildFinalPrompt(false, { statelessOpenAi: true })
               turnOut = await runViaOpenAi(chosenModel, oaPrompt)
+            } else if (isTransientAgyNetErr) {
+              throw new Error('Gemini 外脑网络代理暂时波动（EOF），请直接切换顶部模型为 GPT-6.3 Astra (High) 或稍后重试。')
             } else {
               throw agyErr
             }

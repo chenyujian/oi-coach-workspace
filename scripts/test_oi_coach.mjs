@@ -3564,9 +3564,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.5.4, stale wording cleanup & v1.5.4 fixes assertions
+      // 5. Version 1.5.5, stale wording cleanup & v1.5.5 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.5.4', 'package.json version must be 1.5.4')
+      assert.equal(pkgJson.version, '1.5.5', 'package.json version must be 1.5.5')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3574,11 +3574,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.5.4') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.4 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.5.5') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.5 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.5.4'",
+        "APP_VERSION = '1.5.5'",
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5099,15 +5099,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.4
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.4'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.5.4 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.5
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.5'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.5.5 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.4'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.4 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.5'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.5 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -5241,12 +5241,27 @@ if (process.platform !== 'win32') {
       await new Promise((r) => proxyServer.close(r))
     }
 
-    // 2. Truncated SSE stream (HTTP 200 EOF without [DONE] or finish_reason) must reject instead of returning SUCCESS
+    // 2. Truncated SSE stream (HTTP 200 EOF without [DONE] or finish_reason) must reject instead of returning SUCCESS,
+    //    AND v1.5.5 payload must send reasoning_effort='high' (or 'medium' for gpt-6.3-astra-medium) + anchor Turn 1 across 70 prior msgs
+    const capturedPayloads = []
     const truncServer = http.createServer((req, res) => {
       if (req.url === '/v1/chat/completions') {
-        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' })
-        res.write('data: {"choices":[{"delta":{"content":"只有一半推导"}}]}\n\n')
-        res.end()
+        const bChunks = []
+        req.on('data', (c) => bChunks.push(c))
+        req.on('end', () => {
+          const parsed = JSON.parse(Buffer.concat(bChunks).toString('utf8'))
+          capturedPayloads.push(parsed)
+          if (parsed.messages?.some((m) => String(m.content || '').includes('TRUNC_ME'))) {
+            res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' })
+            res.write('data: {"choices":[{"delta":{"content":"只有一半推导"}}]}\n\n')
+            res.end()
+            return
+          }
+          res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' })
+          res.write('data: {"choices":[{"delta":{"content":"完整回答"},"finish_reason":"stop"}]}\n\n')
+          res.write('data: [DONE]\n\n')
+          res.end()
+        })
         return
       }
       res.writeHead(404)
@@ -5259,11 +5274,39 @@ if (process.platform !== 'win32') {
         pluginMod.executeOpenAiStreamTurn({
           apiKey: 'sk-mock-trunc',
           baseUrl: `http://127.0.0.1:${truncPort}/v1`,
-          userPrompt: 'test',
+          userPrompt: 'TRUNC_ME',
           timeoutMs: 5000,
         }),
         /未收到终止信号|截断/,
       )
+      const longPrior = Array.from({ length: 70 }, (_, idx) => ({
+        role: idx % 2 === 0 ? 'user' : 'assistant',
+        text: idx === 0 ? 'TURN_1_ORIGINAL_PROBLEM_STATEMENT' : `msg-${idx}`,
+      }))
+      await pluginMod.executeOpenAiStreamTurn({
+        apiKey: 'sk-mock-v155',
+        baseUrl: `http://127.0.0.1:${truncPort}/v1`,
+        model: 'gpt-6.3-astra',
+        systemPrompt: 'sys',
+        priorMessages: longPrior,
+        userPrompt: 'latest question',
+        timeoutMs: 5000,
+      })
+      await pluginMod.executeOpenAiStreamTurn({
+        apiKey: 'sk-mock-v155',
+        baseUrl: `http://127.0.0.1:${truncPort}/v1`,
+        model: 'gpt-6.3-astra-medium',
+        userPrompt: 'fast question',
+        timeoutMs: 5000,
+      })
+      const highReq = capturedPayloads[1]
+      const medReq = capturedPayloads[2]
+      assert.equal(highReq.model, 'gpt-6.3-astra')
+      assert.equal(highReq.reasoning_effort, 'high', 'Default gpt-6.3-astra must send reasoning_effort="high"')
+      assert.equal(highReq.messages[1].content, 'TURN_1_ORIGINAL_PROBLEM_STATEMENT', '70-msg history must permanently anchor Turn 1 problem statement')
+      assert.equal(highReq.messages.length, 62, 'Expected 1 system + 60 anchored/recent prior + 1 current = 62 messages')
+      assert.equal(medReq.model, 'gpt-6.3-astra', 'gpt-6.3-astra-medium must map to apiModel gpt-6.3-astra')
+      assert.equal(medReq.reasoning_effort, 'medium', 'gpt-6.3-astra-medium must send reasoning_effort="medium"')
     } finally {
       await new Promise((r) => truncServer.close(r))
     }
@@ -5495,8 +5538,9 @@ if (process.platform !== 'win32') {
     assert.ok(
       idxSrc152.includes('严禁在开头或行文中使用“哈哈”') &&
         idxSrc152.includes('严禁答对后还连续追加多轮“毕业检验”') &&
-        idxSrc152.includes('如果孩子只敲了单个选项字母'),
-      'index.js missing v1.5.3 coach tone, anti-graduation-loop, or combo anti-guess rule',
+        idxSrc152.includes('如果孩子只敲了单个选项字母') &&
+        idxSrc152.includes('FetchAvailableModels|Eligibility check|loadCodeAssist'),
+      'index.js missing v1.5.3/v1.5.5 rules or agy EOF fallback',
     )
 
     return 'Node v22 CONNECT proxy + SSE truncation + retest ghost fix + dynamic passScore + .env dedup + obj gate + v1.5.3 OJ MD/scroll/tone verified'

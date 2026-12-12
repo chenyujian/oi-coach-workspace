@@ -5,8 +5,17 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.5.4'
+    const APP_VERSION = '1.5.5'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.5.5',
+        date: '2026-12-12',
+        items: [
+          '✨ 采纳麒麒建议：GPT-6.3 Astra 主力档位正式升级为 High（深度思考模式，实测开启真实推理 token 且依然 3~5 秒快答），并保留 Medium 极速档供自由切换',
+          '✨ 采纳麒麒建议：GPT-6.3 Astra 上下文从 20 条扩充至 60 条（30 轮），且永久锚定第 1 轮原题题干，长对话 40+ 轮也绝不遗忘原题',
+          '✨ 采纳麒麒建议：Gemini (agy) 遇到代理 EOF / FetchAvailableModels 瞬时网络波动时自动无感备切至 GPT-6.3 Astra，告别英文报错',
+        ],
+      },
       {
         version: 'v1.5.4',
         date: '2026-12-12',
@@ -7890,8 +7899,10 @@ window.__ModuleLoader__.load({
                     chat.messages[chat.messages.length - 1]?.streaming
                       ? `⚡ 正在输出… ${chat.elapsed || 0}s`
                       : chat.activeModel === 'gpt-6.3-astra'
-                        ? `⚡ GPT-6.3 Astra 思考中… ${chat.elapsed || 0}s`
-                        : chat.activeModel === 'gemini-4-neon-high'
+                        ? `🧠 GPT-6.3 Astra (High) 深度思考中… ${chat.elapsed || 0}s`
+                        : chat.activeModel === 'gpt-6.3-astra-medium'
+                          ? `⚡ GPT-6.3 Astra (Medium) 思考中… ${chat.elapsed || 0}s`
+                          : chat.activeModel === 'gemini-4-neon-high'
                           ? `🧠 正在深度排查代码细节… ${chat.elapsed || 0}s`
                           : `⚡ 思考中… ${chat.elapsed || 0}s`,
                   ),
@@ -8250,9 +8261,10 @@ window.__ModuleLoader__.load({
                       h(
                         'option',
                         { value: 'auto' },
-                        st.data?.openai?.ready ? '⚡ 智能主力（GPT-6.3 Astra / 自动备切）' : '⚡ 智能双档（日常快答 / 贴码深查）',
+                        st.data?.openai?.ready ? '⚡ 智能主力（GPT-6.3 Astra High / 自动备切）' : '⚡ 智能双档（日常快答 / 贴码深查）',
                       ),
-                      h('option', { value: 'gpt-6.3-astra' }, 'GPT-6.3 Astra (OpenAI · 极速严师)'),
+                      h('option', { value: 'gpt-6.3-astra' }, 'GPT-6.3 Astra (High · 深度思考)'),
+                      h('option', { value: 'gpt-6.3-astra-medium' }, 'GPT-6.3 Astra (Medium · 极速)'),
                       h('option', { value: 'gemini-4-neon-high' }, 'Gemini 4 Neon (High · 深度查错)'),
                       h('option', { value: 'gemini-4-hydrogen-high' }, 'Gemini 4 Hydrogen (High · 稳健)'),
                       h('option', { value: 'gemini-4-hydrogen-medium' }, 'Gemini 4 Hydrogen (Medium · 快答)'),
