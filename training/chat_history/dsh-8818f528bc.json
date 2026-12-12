@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-28T12:00:44.315Z",
-  "updatedAt": "2026-12-12T12:01:18.543Z",
+  "updatedAt": "2026-12-12T12:07:04.492Z",
   "messages": [
     {
       "role": "user",
@@ -126,6 +126,17 @@
       "text": "## 题目描述\n\n给定三个长度为 2、由大写英文字母组成的字符串 S、T、U。\n\n请判断：能否从 S 中选出一个字符、从 T 中选出一个字符，并按这个顺序拼成一个字符串，使得拼出的字符串恰好为 U。\n\n## 约束条件\n\n- S、T、U 均为长度为 2、由大写英文字母组成的字符串。\n\n## 输入\n\n输入以以下格式从标准输入给出：\n\n```\nS\nT\nU\n```\n\n## 输出\n\n如果 U 能由 S 中选出的一个字符和 T 中选出的一个字符按此顺序拼接而成，则输出 `Yes`；否则输出 `No`。",
       "model": "deepseek-v4.1-flash",
       "ts": "2026-12-12T12:01:18.543Z"
+    },
+    {
+      "role": "user",
+      "text": "Problem Statement\r\nYou are given a string \r\nS consisting of lowercase English letters. Print one string \r\nT that satisfies the following conditions.\r\n\r\nT consists of lowercase English letters.\r\nEach character that appears one or more times in \r\nS appears exactly once in \r\nT.\r\nEach character that does not appear in \r\nS does not appear in \r\nT either.\r\nInformation for LLMs: https://atcoder.jp/r/PyTE2wjnyr1v_ckL5yXrjs9SY0XBr3A0pQ0LxwHaXlCQ5CSrmebxWmKxH-OHaa9GmjNK-Vzsj7NltxQ9sF5OB5BvotE\r\nInformation about translation: https://atcoder.jp/r/PyTE2wjnyr1v_ckL5yXrjs9SY0XBr3A0pQ0LxwHaXlCQ5CSrmebxWmKxH-OHaa9GmjNK-Vzsj7NltxQ9sF5OB5BvotE?reason=t\r\nConstraints\r\nS is a string of length between \r\n1 and \r\n100, inclusive, consisting of lowercase English letters.\r\nInput\r\nThe input is given from Standard Input in the following format:\r\n\r\nS\r\nOutput\r\nPrint in one line a string \r\nT that satisfies the conditions in the problem statement.\r\n\r\nIf there are multiple strings \r\nT that satisfy the conditions, any of them will be accepted.",
+      "ts": "2026-12-12T12:07:02.688Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 题目描述\n\n给定一个由小写英文字母组成的字符串 S。请输出一个满足以下条件的字符串 T。\n\n- T 由小写英文字母组成。\n- 在 S 中出现过一次或多次的每个字符，在 T 中都恰好出现一次。\n- 在 S 中未出现的每个字符，在 T 中也不出现。\n\n## 约束条件\n\n- S 是由小写英文字母组成的、长度在 1 到 100 之间（含端点）的字符串。\n\n## 输入\n\n输入以以下格式从标准输入给出：\n\n```\nS\n```\n\n## 输出\n\n在一行中输出一个满足题目条件的字符串 T。\n\n如果存在多个满足条件的字符串 T，输出其中任意一个均可。",
+      "model": "deepseek-v4.1-flash",
+      "ts": "2026-12-12T12:07:04.492Z"
     }
   ]
 }
