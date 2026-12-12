@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-28T12:00:44.315Z",
-  "updatedAt": "2026-12-05T12:00:45.982Z",
+  "updatedAt": "2026-12-12T12:01:18.543Z",
   "messages": [
     {
       "role": "user",
@@ -115,6 +115,17 @@
       "text": "## 题目描述\n\n1 英寸恰好等于 2.54 厘米。\n\n美国高桥的身高为 A 英寸，巴西高桥的身高为 B 厘米。\n\n请按以下格式输出两人身高的比较结果：\n\n- 如果美国高桥更高，输出 `A`。\n- 如果巴西高桥更高，输出 `B`。\n\n保证两人的身高不同。",
       "model": "deepseek-v4.1-flash",
       "ts": "2026-12-05T12:00:45.982Z"
+    },
+    {
+      "role": "user",
+      "text": "Problem Statement\r\nYou are given strings \r\nS,T,U of length \r\n2 consisting of uppercase English letters.\r\n\r\nDetermine whether \r\nU can be made by choosing one character from \r\nS and one character from \r\nT and concatenating them in this order.\r\n\r\nInformation for LLMs: https://atcoder.jp/r/5f1c-G-ohzx7_wBNBfiyFBdV8hGiGcwmUF12GFEj7Dmf16UyNubkSULO-nOr7TkXBCwMYRPl0h3IxYCmmmmn4VrG3vU\r\nInformation about translation: https://atcoder.jp/r/5f1c-G-ohzx7_wBNBfiyFBdV8hGiGcwmUF12GFEj7Dmf16UyNubkSULO-nOr7TkXBCwMYRPl0h3IxYCmmmmn4VrG3vU?reason=t\r\nConstraints\r\nEach of \r\nS, \r\nT, and \r\nU is a string of length \r\n2 consisting of uppercase English letters.\r\nInput\r\nThe input is given from Standard Input in the following format:\r\n\r\nS\r\nT\r\nU\r\nOutput\r\nIf \r\nU can be made by choosing one character from \r\nS and one character from \r\nT and concatenating them in this order, print Yes; otherwise, print No.",
+      "ts": "2026-12-12T12:01:14.988Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 题目描述\n\n给定三个长度为 2、由大写英文字母组成的字符串 S、T、U。\n\n请判断：能否从 S 中选出一个字符、从 T 中选出一个字符，并按这个顺序拼成一个字符串，使得拼出的字符串恰好为 U。\n\n## 约束条件\n\n- S、T、U 均为长度为 2、由大写英文字母组成的字符串。\n\n## 输入\n\n输入以以下格式从标准输入给出：\n\n```\nS\nT\nU\n```\n\n## 输出\n\n如果 U 能由 S 中选出的一个字符和 T 中选出的一个字符按此顺序拼接而成，则输出 `Yes`；否则输出 `No`。",
+      "model": "deepseek-v4.1-flash",
+      "ts": "2026-12-12T12:01:18.543Z"
     }
   ]
 }
