@@ -2010,9 +2010,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   findButtons(tree).find((b) => flattenText(b).includes('发给爸爸')).props.onClick()
   await new Promise((r) => setTimeout(r, 15))
   tree = slots.main()
-  assert.ok(flattenText(tree).includes('建议已发给爸爸啦') && !flattenText(tree).includes('给爸爸和教练提建议'), 'Feedback submission notice or modal close failed')
-  findButtons(tree).find((b) => /提建议|新建议/.test(flattenText(b))).props.onClick()
-  tree = slots.main()
+  assert.ok(flattenText(tree).includes('建议已发给爸爸啦') && flattenText(tree).includes('给爸爸和教练提建议'), 'Feedback submission notice or stay-open modal failed')
   assert.ok(flattenText(tree).includes('爸爸回复：已加上按需拉成绩解锁'), 'FeedbackModal missing parent reply rendering')
   findButtons(tree).find((b) => flattenText(b).includes('关闭')).props.onClick()
   tree = slots.main()
@@ -2872,7 +2870,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.ok(fallbackGespText.includes('猫和老鼠') && fallbackGespText.includes('已使用内置题库秒开八级冲刺专区'), 'GESP8 client fallback did not render full board')
   findButtons(tree).find((b) => flattenText(b).includes('教练室')).props.onClick()
   tree = slots.main()
-  assert.equal(findByType(tree, 'select').length, 0, 'Windows child mode leaked model selector!')
+  assert.ok(findByType(tree, 'select').some((s) => s.props?.['aria-label'] === '选择教练模型'), 'Windows child mode should expose whitelisted model selector (v1.5.1)')
 
   // 6. SessionHeaderChip & PanelIcon
   const chip = slots['conversation.session.header.utilities']()
@@ -3566,9 +3564,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.5.0, stale wording cleanup & v1.5.0 fixes assertions
+      // 5. Version 1.5.1, stale wording cleanup & v1.5.1 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.5.0', 'package.json version must be 1.5.0')
+      assert.equal(pkgJson.version, '1.5.1', 'package.json version must be 1.5.1')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3576,11 +3574,14 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.5.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.0 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.5.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.1 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.5.0'",
+        "APP_VERSION = '1.5.1'",
+        'CHANGELOG_ENTRIES',
+        'ChangelogModal',
+        'comboStageId',
         'gpt-6.3-astra',
         'GPT-6.3 Astra',
         'oi-code-gate-card',
@@ -5026,7 +5027,132 @@ if (process.platform !== 'win32') {
       const envAfter = await fs.readFile(path.join(tmpDir, '.env.local'), 'utf8')
       assert.ok(envAfter.includes('OI_PARENT_PIN="778899"') && !envAfter.includes('OPENAI_API_KEY'), 'Clearing OpenAI key must preserve OI_PARENT_PIN')
 
-      return 'credentials isolation + SSE streaming + multi-turn/vision + agy auto-fallback verified'
+      // v1.5.1 UX checks: ChangelogModal, Windows model selector visible, FeedbackModal stays open after submit, combinatorics concept-learn returnNav & combo-lab-drill quick chips
+      {
+        let capDef = null
+        globalThis.window = {
+          __ModuleLoader__: { load(def) { capDef = def } },
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          confirm: () => true,
+          localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+          sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        }
+        globalThis.document = {
+          getElementById: () => null,
+          createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {}, focus: () => {} }),
+          head: { appendChild: () => {} },
+          body: { classList: { toggle: () => {}, remove: () => {} } },
+        }
+        const prevFetch = globalThis.fetch
+        const effectCleanups = []
+        try {
+          const fakeChats = [
+            { id: '2026-12-12-cbconc2', title: '听课讲透 · 第 2 关 · 捆绑法、插空法与交替排队', mode: 'coach', subMode: 'concept-learn', turns: 2, updatedAt: '2026-12-12T02:20:00Z' },
+            { id: '2026-12-12-cbdrl2', title: '排列组合 · 第 2 关 · 捆绑法、插空法与交替排队', mode: 'coach', subMode: 'combo-lab-drill', comboLabId: 'cb-s2-q1', turns: 2, updatedAt: '2026-12-12T02:21:00Z' },
+          ]
+          const { res: rOvReal, json: jOvReal } = makeRes()
+          await ovH(makeReq('GET', '/dsh-oi-coach/api/overview'), rOvReal)
+          const winOvData = { ...jOvReal().data, isWindows: true, agy: { ready: true }, openai: { ready: true, model: 'gpt-6.3-astra' } }
+          globalThis.fetch = async (u, init = {}) => {
+            const urlObj = new URL(String(u), 'http://localhost')
+            if (urlObj.pathname === '/dsh-oi-coach/api/overview') {
+              return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, data: winOvData }) }
+            }
+            if (urlObj.pathname === '/dsh-oi-coach/api/chats') {
+              return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, chats: fakeChats }) }
+            }
+            if (urlObj.pathname === '/dsh-oi-coach/api/chat') {
+              const cid = urlObj.searchParams.get('id')
+              const rec = fakeChats.find((x) => x.id === cid)
+              return {
+                ok: true,
+                status: 200,
+                headers: { get: () => 'application/json' },
+                json: async () => ({ ok: true, chat: { ...rec, messages: [{ role: 'user', text: '讲一下' }, { role: 'assistant', text: '好的' }] } }),
+              }
+            }
+            if (urlObj.pathname === '/dsh-oi-coach/api/feedback') {
+              return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, items: [] }) }
+            }
+            return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true }) }
+          }
+          const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+          new Function(clientCode)()
+          const mockReact = {
+            createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+            useSyncExternalStore: (_sub, getSnap) => getSnap(),
+            useEffect: (fn) => {
+              const cl = fn()
+              if (typeof cl === 'function') effectCleanups.push(cl)
+            },
+            useRef: (init) => ({ current: init }),
+            useState: (init) => [init, () => {}],
+          }
+          const cMod = capDef.factory((id) => (id === 'react' ? mockReact : {}))
+          const cSlots = {}
+          cMod.apply({
+            slots: { inject: (_n, fn) => fn(), register: (m, Cmp) => { cSlots[m.name] = Cmp } },
+            inject: () => {},
+          })
+          let cTree = cSlots.main()
+          await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+          cTree = cSlots.main()
+
+          // 1. Changelog modal opens from topbar version pill
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.1'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.5.1 changelog pill')
+          verBtn.props.onClick()
+          cTree = cSlots.main()
+          assert.ok(flattenText(cTree).includes('麒麒 OI 学习台更新日志'), 'ChangelogModal did not open on version pill click')
+          findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
+          cTree = cSlots.main()
+
+          // 2. Feedback modal stays open after submit with inline confirmation
+          findButtons(cTree).find((b) => flattenText(b).includes('提建议')).props.onClick()
+          cTree = cSlots.main()
+          const fbTa = findByType(cTree, 'textarea').find((t) => String(t.props?.placeholder || '').includes('不顺手'))
+          fbTa.props.onChange({ target: { value: '测试连续提建议不关窗' } })
+          cTree = cSlots.main()
+          findButtons(cTree).find((b) => flattenText(b).includes('发给爸爸')).props.onClick()
+          await new Promise((r) => setTimeout(r, 20))
+          cTree = cSlots.main()
+          assert.ok(flattenText(cTree).includes('给爸爸和教练提建议') && flattenText(cTree).includes('可以继续写下一条建议'), 'FeedbackModal must stay open after submit')
+          findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
+          cTree = cSlots.main()
+
+          // 3. Reopening combinatorics concept-learn chat restores returnNav to 第 2 关 + Windows model selector visible
+          const concRow = findByType(cTree, 'div').find((d) => d.props?.onClick && flattenText(d).includes('听课讲透 · 第 2 关'))
+          assert.ok(concRow, 'Missing combinatorics concept-learn chat row')
+          concRow.props.onClick()
+          await new Promise((r) => setTimeout(r, 20))
+          cTree = cSlots.main()
+          const concText = flattenText(cTree)
+          assert.ok(concText.includes('返回排列组合（第 2 关）'), `Expected restored returnNav to 第 2 关; got: ${concText.slice(0, 400)}`)
+          assert.ok(findByType(cTree, 'select').some((s) => s.props?.['aria-label'] === '选择教练模型'), 'Windows child chat header must expose model selector')
+
+          // 4. Opening combo-lab-drill chat shows combinatorics quick chips (NOT coding placard chips)
+          const drillRow = findByType(cTree, 'div').find((d) => d.props?.onClick && flattenText(d).includes('排列组合 · 第 2 关'))
+          assert.ok(drillRow, 'Missing combo-lab-drill chat row')
+          drillRow.props.onClick()
+          await new Promise((r) => setTimeout(r, 20))
+          cTree = cSlots.main()
+          const drillText = flattenText(cTree)
+          assert.ok(
+            drillText.includes('换个大白话比喻讲') &&
+              drillText.includes('总结成 3 句防坑口诀') &&
+              !drillText.includes('帮我核对符号标牌'),
+            `combo-lab-drill must render combinatorics quick chips instead of coding chips; got: ${drillText.slice(0, 500)}`,
+          )
+        } finally {
+          for (const cl of effectCleanups) {
+            try { cl() } catch { /* ignore */ }
+          }
+          globalThis.fetch = prevFetch
+        }
+      }
+
+      return 'credentials isolation + SSE streaming + multi-turn/vision + agy auto-fallback + v1.5.1 UX verified'
     } finally {
       if (disposeTmp) disposeTmp()
       if (mockServer) await new Promise((r) => mockServer.close(r))

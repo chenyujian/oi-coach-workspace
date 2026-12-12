@@ -5,7 +5,45 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.5.0'
+    const APP_VERSION = '1.5.1'
+    const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.5.1',
+        date: '2026-12-12',
+        items: [
+          '✨ 采纳麒麒建议：点顶栏版本号可一键查看「更新日志」',
+          '✨ 采纳麒麒建议：聊天顶栏直接开放模型选择器（随时切换 GPT-6.3 Astra / Neon / Hydrogen）',
+          '✨ 采纳麒麒建议：修复从「排列组合 → 听课讲透」切回后找不到返回按钮的问题，一键直达原关卡',
+          '✨ 采纳麒麒建议：排列组合拆题启用专属大白话快捷栏（保留 A/B/C/D + 比喻/小例子/3 句防坑口诀）',
+          '✨ 采纳麒麒建议：提完建议弹窗不再自动关闭，连续提多条更顺手',
+          '✨ 采纳麒麒建议：「听课学知识点」支持就地慢放讲透老师课上卡住的那一步（仍严守不给 AC 代码红线）',
+        ],
+      },
+      {
+        version: 'v1.5.0',
+        date: '2026-12-12',
+        items: [
+          '🚀 接入 OpenAI GPT-6.3 Astra 直连流式主力通道（5 秒级快答严师，支持看截图，异常自动备切 agy）',
+          '🔑 同步中心新增本机 .env.local 密钥绑定与在线验证入口（绝不上传云端）',
+        ],
+      },
+      {
+        version: 'v1.4.0',
+        date: '2026-12-11',
+        items: [
+          '📝 上线服务器级「上机前自检卡」防假懂门禁（先写清数组标牌、小数字手算、分段计划，过卡再写代码）',
+          '🛑 困惑刹车常驻每轮置顶：点「没听懂」后强制换新小数字重算，不再草率放行',
+        ],
+      },
+      {
+        version: 'v1.3.0',
+        date: '2026-12-09',
+        items: [
+          '🎲 新增「排列组合」专项特训 Tab（6 关 24 题阶梯练习 + 第 7 关 12 题闭卷综合测）',
+          '⚡ 八级客观复盘升级左右分栏 + 过关自动开讲下一道错题',
+        ],
+      },
+    ]
     const PANEL_ID = 'oi-coach-board'
     const STYLE_ID = 'dsh-oi-coach-styles'
 
@@ -1062,6 +1100,7 @@ window.__ModuleLoader__.load({
       ojCreds: null,
       ojCredForm: { open: false, haobaUser: '', haobaPass: '', oiliUser: '', oiliPass: '', openaiKey: '', openaiBaseUrl: '', saving: '' },
       feedbackModal: null,
+      showChangelogModal: false,
       focusMode: typeof localStorage !== 'undefined' && localStorage.getItem('oi_focus_mode_v1') === '1',
       intakePreviewMd: false,
       replyPreviewMd: false,
@@ -1651,17 +1690,31 @@ window.__ModuleLoader__.load({
           rec.subMode === 'combo-lab-drill' && rec.comboLabId
             ? findComboQuestionById(state.data?.combinatorics, rec.comboLabId)
             : null
+        const comboConceptMatch =
+          rec.subMode === 'concept-learn' ? /第\s*([1-6])\s*关/.exec(String(rec.title || '')) : null
         const restoredReturnNav =
           quizCtx?.returnNav ||
           (rec.subMode === 'daily-modeling'
             ? { tab: 'coach', closeChat: true, label: '↩ 返回今日首页' }
             : rec.subMode === 'combo-lab-drill'
-              ? { tab: 'combinatorics', closeChat: true, label: '↩ 返回排列组合' }
-              : rec.subMode === 'gesp8-obj-review'
-                ? { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' }
-                : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
-                  ? { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' }
-                  : null)
+              ? {
+                  tab: 'combinatorics',
+                  ...(comboHit?.stageId ? { comboStageId: comboHit.stageId } : {}),
+                  closeChat: true,
+                  label: '↩ 返回排列组合',
+                }
+              : comboConceptMatch
+                ? {
+                    tab: 'combinatorics',
+                    comboStageId: `s${comboConceptMatch[1]}`,
+                    closeChat: true,
+                    label: `↩ 返回排列组合（第 ${comboConceptMatch[1]} 关）`,
+                  }
+                : rec.subMode === 'gesp8-obj-review'
+                  ? { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' }
+                  : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
+                    ? { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' }
+                    : null)
         setState({
           tab: 'coach',
           returnNav: restoredReturnNav,
@@ -3129,6 +3182,7 @@ window.__ModuleLoader__.load({
 
     function launchCombinatoricsConcept(stage) {
       if (!stage || !stage.conceptPrompt) return
+      const stageTag = String(stage.title || '').split('·')[0].trim()
       void launchCoachSession({
         presetId: 'oi-coach',
         subMode: 'concept-learn',
@@ -3136,7 +3190,12 @@ window.__ModuleLoader__.load({
         displayText: `老师，我想先从大白话把【${stage.title}】彻底听懂！`,
         previewQuery: '',
         skipProblemContext: true,
-        returnNav: { tab: 'combinatorics', closeChat: true, label: '↩ 返回排列组合' },
+        returnNav: {
+          tab: 'combinatorics',
+          comboStageId: stage.id || state.comboStageId || 's1',
+          closeChat: true,
+          label: stageTag ? `↩ 返回排列组合（${stageTag}）` : '↩ 返回排列组合',
+        },
         prompt: stage.conceptPrompt,
       })
     }
@@ -3146,6 +3205,8 @@ window.__ModuleLoader__.load({
       const hasPicked = Number.isInteger(pickedIdx) && pickedIdx >= 0 && q.options?.[pickedIdx]
       const pickedText = hasPicked ? q.options[pickedIdx] : ''
       const previewDoc = buildComboPreviewDoc(q, stageTitle, pickedIdx)
+      const stageMatch = /第\s*([1-6])\s*关/.exec(String(stageTitle || ''))
+      const resolvedStageId = stageMatch ? `s${stageMatch[1]}` : state.comboStageId || 's1'
       void launchCoachSession({
         presetId: 'oi-coach',
         subMode: 'combo-lab-drill',
@@ -3158,7 +3219,12 @@ window.__ModuleLoader__.load({
         skipProblemContext: true,
         inlinePreview: previewDoc,
         autoOpenPreview: true,
-        returnNav: { tab: 'combinatorics', closeChat: true, label: '↩ 返回排列组合' },
+        returnNav: {
+          tab: 'combinatorics',
+          comboStageId: resolvedStageId,
+          closeChat: true,
+          label: stageMatch ? `↩ 返回排列组合（第 ${stageMatch[1]} 关）` : '↩ 返回排列组合',
+        },
         prompt: [
           `教练，我在做排列组合练习题【${q.id}】：`,
           `- 题干：${q.stem}`,
@@ -3357,9 +3423,9 @@ window.__ModuleLoader__.load({
         })
         const nextItems = Array.isArray(res.items) ? res.items : state.data?.studentFeedback || []
         setState({
-          feedbackModal: null,
+          feedbackModal: { ...m, text: '', submitting: false, justSent: true },
           data: state.data ? { ...state.data, studentFeedback: nextItems } : state.data,
-          notice: { text: '🎉 建议已发给爸爸啦！合理的好点子很快就会安排升级~' },
+          notice: { text: '🎉 建议已发给爸爸啦！可继续写下一条或点右上角关闭~' },
         })
       } catch (err) {
         const msg = String(err?.message || err)
@@ -7381,7 +7447,17 @@ window.__ModuleLoader__.load({
                       '这个点在八级客观题里常怎么挖坑？',
                       '帮我总结成 3 句考场口诀',
                     ]
-                  : [
+                  : chat.subMode === 'combo-lab-drill'
+                    ? [
+                        'A',
+                        'B',
+                        'C',
+                        'D',
+                        '这一步还有点晕，换个大白话比喻讲',
+                        '听懂了！再出 1 个小例子考我',
+                        '帮我总结成 3 句防坑口诀',
+                      ]
+                    : [
                       'A',
                       'B',
                       'C',
@@ -7556,6 +7632,7 @@ window.__ModuleLoader__.load({
                             ...(nav.gesp8SubTab ? { gesp8SubTab: nav.gesp8SubTab } : {}),
                             ...(nav.gesp8PackId ? { gesp8PackId: nav.gesp8PackId } : {}),
                             ...(nav.gesp8TplId ? { gesp8TplId: nav.gesp8TplId } : {}),
+                            ...(nav.comboStageId ? { comboStageId: nav.comboStageId, comboExamActive: false } : {}),
                             ...(nav.archiveSubTab ? { archiveSubTab: nav.archiveSubTab } : {}),
                           })
                         },
@@ -7639,19 +7716,22 @@ window.__ModuleLoader__.load({
                       st.showCoachToolbox ? '🧰 工具箱 ▴' : '🧰 工具箱 ▾',
                     )
                   : null,
-                Boolean(data && !data.isWindows)
+                Boolean(data)
                   ? h(
                       'select',
                       {
+                        'aria-label': '选择教练模型',
+                        title: '选择教练模型（所有模型均遵守相同教学护栏）',
                         value: st.agyModel,
                         onChange: (e) => setState({ agyModel: e.target.value }),
                         style: {
                           borderRadius: 8,
                           border: `1px solid ${C.border}`,
                           background: C.base,
-                          color: C.sub,
+                          color: C.text,
                           padding: '5px 8px',
                           fontSize: 12,
+                          fontWeight: 600,
                         },
                       },
                       h(
@@ -7660,9 +7740,10 @@ window.__ModuleLoader__.load({
                         st.data?.openai?.ready ? '⚡ 智能主力（GPT-6.3 Astra / 自动备切）' : '⚡ 智能双档（日常快答 / 贴码深查）',
                       ),
                       h('option', { value: 'gpt-6.3-astra' }, 'GPT-6.3 Astra (OpenAI · 极速严师)'),
-                      h('option', { value: 'gemini-4-hydrogen-medium' }, 'Gemini 4 Hydrogen (Medium · 极速主力)'),
-                      h('option', { value: 'gemini-4-hydrogen-low' }, 'Gemini 4 Hydrogen (Low · 闪电快答)'),
                       h('option', { value: 'gemini-4-neon-high' }, 'Gemini 4 Neon (High · 深度查错)'),
+                      h('option', { value: 'gemini-4-hydrogen-high' }, 'Gemini 4 Hydrogen (High · 稳健)'),
+                      h('option', { value: 'gemini-4-hydrogen-medium' }, 'Gemini 4 Hydrogen (Medium · 快答)'),
+                      h('option', { value: 'gemini-4-hydrogen-low' }, 'Gemini 4 Hydrogen (Low · 闪电)'),
                       h('option', { value: 'gemini-4-argon-high' }, 'Gemini 4 Argon (High)'),
                     )
                   : null,
@@ -8298,6 +8379,62 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function ChangelogModal({ open }) {
+      if (!open) return null
+      return h(
+        'div',
+        { className: 'oi-modal-bg', onClick: () => setState({ showChangelogModal: false }) },
+        h(
+          'div',
+          { className: 'oi-modal', style: { width: 'min(560px, 94vw)', maxHeight: '82vh', display: 'flex', flexDirection: 'column' }, onClick: (e) => e.stopPropagation() },
+          h(
+            'div',
+            {
+              style: {
+                padding: '14px 20px',
+                borderBottom: `1px solid ${C.border}`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+              },
+            },
+            h('div', { style: { fontWeight: 800, fontSize: 15 } }, `📋 麒麒 OI 学习台更新日志（当前 v${APP_VERSION}）`),
+            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => setState({ showChangelogModal: false }) }, '关闭'),
+          ),
+          h(
+            'div',
+            { style: { padding: 18, display: 'grid', gap: 12, overflowY: 'auto' } },
+            ...CHANGELOG_ENTRIES.map((entry) =>
+              h(
+                'div',
+                {
+                  key: entry.version,
+                  style: {
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: C.layer,
+                    border: `1px solid ${C.border}`,
+                    display: 'grid',
+                    gap: 6,
+                  },
+                },
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+                  h('strong', { style: { fontSize: 14, color: C.accent } }, entry.version),
+                  h('span', { style: { fontSize: 12, color: C.sub } }, entry.date),
+                ),
+                ...entry.items.map((line, li) =>
+                  h('div', { key: li, style: { fontSize: 13, color: C.text, lineHeight: 1.5 } }, line),
+                ),
+              ),
+            ),
+          ),
+        ),
+      )
+    }
+
     function FeedbackModal({ modal, items }) {
       if (!modal) return null
       const cats = [
@@ -8343,6 +8480,23 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { padding: 18, display: 'grid', gap: 12, overflowY: 'auto' } },
+            modal.justSent
+              ? h(
+                  'div',
+                  {
+                    style: {
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      border: `1px solid ${C.ok}`,
+                      color: C.ok,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      background: C.layer,
+                    },
+                  },
+                  '✅ 已发给爸爸！可以继续写下一条建议，或点右上角「关闭」。',
+                )
+              : null,
             h(
               'div',
               { style: { fontSize: 13, color: C.sub, lineHeight: 1.5 } },
@@ -10599,7 +10753,17 @@ window.__ModuleLoader__.load({
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 8 } },
             h('div', { style: { fontSize: 16, fontWeight: 800, letterSpacing: '-0.01em' } }, '🏆 麒麒 OI 学习台'),
-            h('span', { className: 'oi-pill', style: { fontSize: 10.5, color: C.sub, padding: '1px 7px' } }, `v${APP_VERSION}`),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'oi-pill',
+                title: '点击查看学习台更新日志',
+                style: { fontSize: 10.5, color: C.sub, padding: '1px 8px', cursor: 'pointer', background: 'transparent' },
+                onClick: () => setState({ showChangelogModal: true }),
+              },
+              `v${APP_VERSION} 📋`,
+            ),
           ),
           h(
             'div',
@@ -10875,6 +11039,7 @@ window.__ModuleLoader__.load({
           ojCreds: st.ojCreds,
           ojCredForm: st.ojCredForm,
         }),
+        h(ChangelogModal, { open: st.showChangelogModal }),
         h(FeedbackModal, {
           modal: st.feedbackModal,
           items: st.data?.studentFeedback,
