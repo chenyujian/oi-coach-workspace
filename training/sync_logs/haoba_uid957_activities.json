@@ -1,6 +1,85 @@
 [
   {
     "domain": "cpptrain",
+    "tid": "6b1c9bf1138252a6d0e9ba9f",
+    "kind": "course",
+    "rule": "course",
+    "title": "【A】第十五课",
+    "beginAt": "2026-12-12T05:00:00.000Z",
+    "endAt": "2027-02-01T15:59:00.000Z",
+    "startAt": "2026-12-12T05:04:16.879Z",
+    "progress": 14,
+    "dateSort": "2026-12-12T06:44:32.228Z",
+    "problems": [
+      {
+        "pid": "5379",
+        "title": "无限树上的站点",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5380",
+        "title": "翻转字串",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5381",
+        "title": "一维机器人",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5382",
+        "title": "图案匹配",
+        "tags": [],
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
+      },
+      {
+        "pid": "4542",
+        "title": "投喂李十六",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "4543",
+        "title": "光路校准",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5377",
+        "title": "前缀合并",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
+  },
+  {
+    "domain": "cpptrain",
     "tid": "6b043fd14522360b5b4251ee",
     "kind": "course",
     "rule": "course",
@@ -1783,7 +1862,7 @@
     "endAt": "2026-08-31T15:59:00.000Z",
     "startAt": "2026-07-04T05:40:34.012Z",
     "progress": 50,
-    "dateSort": "2026-07-05T05:36:48.323Z",
+    "dateSort": "2026-07-04T05:40:34.012Z",
     "problems": [
       {
         "pid": "4685",
