@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-28T12:00:44.315Z",
-  "updatedAt": "2026-12-12T12:07:04.492Z",
+  "updatedAt": "2026-12-12T12:10:22.930Z",
   "messages": [
     {
       "role": "user",
@@ -137,6 +137,17 @@
       "text": "## 题目描述\n\n给定一个由小写英文字母组成的字符串 S。请输出一个满足以下条件的字符串 T。\n\n- T 由小写英文字母组成。\n- 在 S 中出现过一次或多次的每个字符，在 T 中都恰好出现一次。\n- 在 S 中未出现的每个字符，在 T 中也不出现。\n\n## 约束条件\n\n- S 是由小写英文字母组成的、长度在 1 到 100 之间（含端点）的字符串。\n\n## 输入\n\n输入以以下格式从标准输入给出：\n\n```\nS\n```\n\n## 输出\n\n在一行中输出一个满足题目条件的字符串 T。\n\n如果存在多个满足条件的字符串 T，输出其中任意一个均可。",
       "model": "deepseek-v4.1-flash",
       "ts": "2026-12-12T12:07:04.492Z"
+    },
+    {
+      "role": "user",
+      "text": "Problem Statement\r\nYou are given a positive integer \r\nN and a string \r\nS of length \r\nN consisting of 0 and 1. Here, it is guaranteed that \r\nS contains at least one 1.\r\n\r\nYou can perform the following operation repeatedly (possibly zero times).\r\n\r\nChoose integers \r\ni,j satisfying \r\n1≤i<j≤N, and swap the \r\ni-th and \r\nj-th characters of \r\nS.\r\nFind the minimum number of operations required to make all 1s form a single block.\r\n\r\nHere, all 1s are said to form a single block if and only if there exist integers \r\nl,r \r\n(1≤l≤r≤N) such that the \r\ni-th character of \r\nS is 1 if \r\nl≤i≤r, and 0 otherwise.\r\n\r\nInformation for LLMs: https://atcoder.jp/r/o4I-ZjfTA8plGyniGgfXTEPudVtZ_nKyS9TLs_aN3wlIio1IWF2kd0C4WT-EOU2Y8uYzFuEf3B-xfhVDt64WT87JEyQ\r\nInformation about translation: https://atcoder.jp/r/o4I-ZjfTA8plGyniGgfXTEPudVtZ_nKyS9TLs_aN3wlIio1IWF2kd0C4WT-EOU2Y8uYzFuEf3B-xfhVDt64WT87JEyQ?reason=t\r\nConstraints\r\n2≤N≤5×10 \r\n5\r\n \r\nN is an integer.\r\nS is a string of length \r\nN consisting of 0 and 1.\r\nS contains at least one 1.\r\nInput\r\nThe input is given from Standard Input in the following format:\r\n\r\nN\r\nS\r\nOutput\r\nPrint the answer.",
+      "ts": "2026-12-12T12:10:20.877Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 题目描述\n\n给定一个正整数 N，以及一个长度为 N、由 `0` 和 `1` 组成的字符串 S。保证 S 中至少包含一个 `1`。\n\n你可以重复执行任意次（也可能执行零次）以下操作：\n\n- 选择满足 1 ≤ i < j ≤ N 的整数 i、j，交换 S 的第 i 个字符和第 j 个字符。\n\n请求出使所有 `1` 形成一个连续段所需的最少操作次数。\n\n这里“所有 `1` 形成一个连续段”的定义是：当且仅当存在整数 l, r（1 ≤ l ≤ r ≤ N），使得当 l ≤ i ≤ r 时 S 的第 i 个字符为 `1`，否则为 `0`。\n\n## 约束条件\n\n- 2 ≤ N ≤ 5 × 10^5\n- N 为整数。\n- S 是长度为 N、由 `0` 和 `1` 组成的字符串。\n- S 中至少包含一个 `1`。\n\n## 输入\n\n输入以以下格式从标准输入给出：\n\n```\nN\nS\n```\n\n## 输出\n\n输出答案。",
+      "model": "deepseek-v4.1-flash",
+      "ts": "2026-12-12T12:10:22.930Z"
     }
   ]
 }
