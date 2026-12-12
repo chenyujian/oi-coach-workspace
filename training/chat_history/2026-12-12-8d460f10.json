@@ -1,0 +1,66 @@
+{
+  "id": "2026-12-12-8d460f10",
+  "title": "排列组合 · 第 2 关 · 捆绑法、插空法与交替排队",
+  "mode": "coach",
+  "subMode": "combo-lab-drill",
+  "comboLabId": "cb-s2-q3",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-12T02:53:35.491Z",
+  "updatedAt": "2026-12-12T02:54:20.882Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "这题我错选了「D. 60」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！",
+      "ts": "2026-12-12T02:53:35.491Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎯 第 1 关：小心把相同的球重复计算！\n\n先拿 3 个红球、2 个蓝球试试，画出所有空位：\n`□ 🔴 □ 🔴 □ 🔴 □`\n每个空位最多放 1 个蓝球，保证蓝球不相邻。\n\n🤔 如果选定了两个空位，把两个完全相同的蓝球交换位置，算不算一种新方案？为什么？",
+      "model": "gpt-6.3-astra",
+      "duration": 3.6,
+      "ts": "2026-12-12T02:53:39.121Z"
+    },
+    {
+      "role": "user",
+      "text": "C43",
+      "ts": "2026-12-12T02:53:57.965Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎯 第 1 关：组合的方向对了！但再核对一下选几个。\n\n`□ 🔴 □ 🔴 □ 🔴 □`\n\n一共有 4 个空位，要放进去的是 **2 个完全相同的蓝球**。\n\n🤔 那么应该是 C(4, ？)，一共有多少种方案？",
+      "model": "gpt-6.3-astra",
+      "duration": 3.3,
+      "ts": "2026-12-12T02:54:01.292Z"
+    },
+    {
+      "role": "user",
+      "text": "C42",
+      "ts": "2026-12-12T02:54:07.284Z"
+    },
+    {
+      "role": "assistant",
+      "text": "✅ 第 1 关通过！C(4,2) 正确！相同的蓝球只选位置，不需要排列顺序。\n\n🎯 第 2 关：独立变式挑战\n\n5 个完全相同的红球和 2 个完全相同的蓝球排成一排，要求蓝球不能相邻，共有多少种排列方案？\n\nA. 10　 B. 15　 C. 21　 D. 30\n\n麒麒，你选哪个？",
+      "model": "gpt-6.3-astra",
+      "duration": 2.6,
+      "ts": "2026-12-12T02:54:09.941Z"
+    },
+    {
+      "role": "user",
+      "text": "B",
+      "ts": "2026-12-12T02:54:18.504Z"
+    },
+    {
+      "role": "assistant",
+      "text": "✅ B，15 种，完全正确！\n\n🎉 变式已过关！这道题已为你解锁，回「排列组合」标签页重新选答原题即可通关。\n\n[[COMBO_UNLOCK:cb-s2-q3]]",
+      "model": "gpt-6.3-astra",
+      "duration": 2.4,
+      "ts": "2026-12-12T02:54:20.882Z"
+    }
+  ]
+}
