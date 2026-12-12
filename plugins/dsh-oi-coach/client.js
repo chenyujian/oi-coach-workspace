@@ -5,8 +5,18 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.5.5'
+    const APP_VERSION = '1.5.6'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.5.6',
+        date: '2026-12-12',
+        items: [
+          '🛡️ 模考真实度升级：彻底拆分「本场 180 分钟限时模考成绩」与「历史最高分合计」，历史旧题满分与场外提交不再计入本场达标；支持持久化选择替补真题并独立计分',
+          '🎯 客观卷重做错题清零按提交批次隔离：重做后再次答错旧题不再沿用上次清零标记，缓存未更新时明确提示「成绩已到，错题明细同步中」，重开旧会话不误清零新卷',
+          '🔒 闭卷复测去剧透与证据分级：孩子端开考前隐藏家长备注中的解法提示；未完成首次 OJ AC 的题禁止提前打闭卷通过卡；首次通过后按真实 AC 日期推算复测日；区分「孩子自报」与「家长确认/口述通过」',
+          '🔧 Mac 端「立即双向同步」升级为双 AI 协作安全模式：仅提交学习资料白名单，原样保留暂存区代码与未跟踪文件，遇到未发布研发提交自动暂停推送',
+        ],
+      },
       {
         version: 'v1.5.5',
         date: '2026-12-12',
@@ -1141,6 +1151,7 @@ window.__ModuleLoader__.load({
       comboBusyQid: '',
       gesp8QuizAnswers: loadSavedGesp8Quiz(),
       gesp8ObjCleared: loadSavedObjCleared(),
+      gesp8ObjClearedAttempts: {},
       retestRecords: loadSavedRetestRecords(),
       habitChecks: loadSavedHabitChecks(),
       dailyModelingRecords: loadSavedDailyModeling(),
@@ -1642,6 +1653,11 @@ window.__ModuleLoader__.load({
         const serverHasObjCleared = Boolean(
           serverObjRaw && typeof serverObjRaw === 'object' && !Array.isArray(serverObjRaw),
         )
+        const serverObjAttemptsRaw = ovRes.data?.quizProgress?.objClearedAttempts
+        const mergedObjClearedAttempts =
+          serverObjAttemptsRaw && typeof serverObjAttemptsRaw === 'object' && !Array.isArray(serverObjAttemptsRaw)
+            ? serverObjAttemptsRaw
+            : {}
         const localObjCleared = loadSavedObjCleared()
         const mergedObjCleared = serverHasObjCleared ? serverObjRaw : localObjCleared
         if (serverHasObjCleared) {
@@ -1723,6 +1739,7 @@ window.__ModuleLoader__.load({
           fallbackSolvedPids: nextFallbackPids,
           gesp8QuizAnswers: mergedQuiz,
           gesp8ObjCleared: mergedObjCleared,
+          gesp8ObjClearedAttempts: mergedObjClearedAttempts,
           retestRecords: mergedRetestRecords,
           habitChecks: mergedHabitChecks,
           dailyModelingRecords: mergedDailyModeling,
@@ -1890,6 +1907,7 @@ window.__ModuleLoader__.load({
                 const syncRes = syncObjClearedFromMessages([lastCompletedAssistant], state.problemPreview, {
                   allowReapply: true,
                   allowAutoNext: true,
+                  isLiveReply: true,
                 })
                 if (syncRes?.nextAutoQ) {
                   scheduleObjAutoNext(syncRes.nextAutoQ, rec.id || state.agyChat.chatId, state.problemPreview?.pid)
@@ -2001,6 +2019,7 @@ window.__ModuleLoader__.load({
             conversationId: rec.conversationId || null,
             previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || ''),
             skipProblemContext: Boolean(rec.skipProblemContext),
+            updatedAt: rec.updatedAt || rec.createdAt || '',
             messages: initMsgs,
             draft: '',
             activeModel: inf?.model || '',
@@ -2016,7 +2035,11 @@ window.__ModuleLoader__.load({
           void fetchProblemPreview(effectivePreview, rec.subMode === 'gesp8-obj-review')
         }
         if (rec.subMode === 'gesp8-obj-review' && !inf && state.problemPreview?.isObjective) {
-          syncObjClearedFromMessages(initMsgs, state.problemPreview, { allowReapply: false })
+          syncObjClearedFromMessages(initMsgs, state.problemPreview, {
+            allowReapply: false,
+            isLiveReply: false,
+            chatUpdatedAt: rec.updatedAt || rec.createdAt || '',
+          })
         }
       } catch (err) {
         if (/鉴权|口令|403/.test(String(err?.message || ''))) activeParentPin = ''
@@ -2216,7 +2239,7 @@ window.__ModuleLoader__.load({
         const prob = res.found ? res.problem : null
         let nextFocusQid = null
         if (prob?.isObjective && Array.isArray(prob.wrongQuestions) && prob.wrongQuestions.length > 0) {
-          const clearedMap = state.gesp8ObjCleared?.[prob.pid] || {}
+          const clearedMap = getObjClearedMapForPaper(prob)
           nextFocusQid = prob.wrongQuestions.find((num) => !clearedMap[String(num)]) ?? prob.wrongQuestions[0]
         }
         setState({
@@ -2226,7 +2249,11 @@ window.__ModuleLoader__.load({
           objShowFullPaper: false,
         })
         if (prob?.isObjective && state.agyChat?.subMode === 'gesp8-obj-review') {
-          syncObjClearedFromMessages(state.agyChat?.messages, prob, { allowReapply: false })
+          syncObjClearedFromMessages(state.agyChat?.messages, prob, {
+            allowReapply: false,
+            isLiveReply: false,
+            chatUpdatedAt: state.agyChat?.updatedAt || '',
+          })
         }
       } catch {
         setState({ problemPreview: null, showProblemPreview: false, objFocusQid: null, objShowFullPaper: false })
@@ -2609,6 +2636,7 @@ window.__ModuleLoader__.load({
           const syncRes = syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, {
             allowReapply: true,
             allowAutoNext: true,
+            isLiveReply: true,
           })
           if (syncRes?.nextAutoQ) {
             scheduleObjAutoNext(syncRes.nextAutoQ, nextChatId, state.problemPreview?.pid)
@@ -3039,16 +3067,53 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function getObjClearedMapForPaper(paperOrPv, allObjCleared = state.gesp8ObjCleared, allObjClearedAttempts = state.gesp8ObjClearedAttempts) {
+      const pidStr = String(paperOrPv?.pid || '').trim()
+      if (!pidStr) return {}
+      const submissionKey = String(paperOrPv?.submissionKey || '').trim()
+      const latestAt = String(paperOrPv?.latestAt || '').trim()
+      const activeMap = {}
+      const attemptBuckets =
+        allObjClearedAttempts && typeof allObjClearedAttempts === 'object' && allObjClearedAttempts[pidStr] && typeof allObjClearedAttempts[pidStr] === 'object'
+          ? allObjClearedAttempts[pidStr]
+          : {}
+      if (submissionKey && attemptBuckets[submissionKey] && typeof attemptBuckets[submissionKey] === 'object') {
+        for (const [qid, ts] of Object.entries(attemptBuckets[submissionKey])) {
+          if (ts) activeMap[String(qid)] = String(ts)
+        }
+      }
+      const latestMs = latestAt ? Date.parse(latestAt) : NaN
+      const legacyMap =
+        allObjCleared && typeof allObjCleared === 'object' && allObjCleared[pidStr] && typeof allObjCleared[pidStr] === 'object'
+          ? allObjCleared[pidStr]
+          : {}
+      for (const [qid, ts] of Object.entries(legacyMap)) {
+        if (!ts) continue
+        const tsMs = Date.parse(String(ts))
+        if (Number.isFinite(latestMs)) {
+          if (Number.isFinite(tsMs) && tsMs >= latestMs && !activeMap[String(qid)]) {
+            activeMap[String(qid)] = String(ts)
+          }
+        } else if (!submissionKey && !activeMap[String(qid)]) {
+          activeMap[String(qid)] = String(ts)
+        }
+      }
+      return activeMap
+    }
+
     function setObjWrongCleared(pid, qid, nextCleared, wrongQuestions = [], opts = {}) {
       const pidStr = String(pid || '').trim()
       const qNum = Number(qid)
       if (!pidStr || !Number.isInteger(qNum) || qNum <= 0) {
         return { changed: false, nextFocus: null, allCleared: false }
       }
-      const manualKey = `${pidStr}#${qNum}`
+      const submissionKey = String(opts.submissionKey || '').trim()
+      const latestAt = String(opts.latestAt || '').trim()
+      const manualKey = `${pidStr}#${submissionKey || 'latest'}#${qNum}`
       const prevAll = state.gesp8ObjCleared || {}
-      const prevPaper = { ...(prevAll[pidStr] || {}) }
-      const currentlyCleared = Boolean(prevPaper[String(qNum)])
+      const prevAttemptsAll = state.gesp8ObjClearedAttempts || {}
+      const activeBefore = getObjClearedMapForPaper({ pid: pidStr, submissionKey, latestAt }, prevAll, prevAttemptsAll)
+      const currentlyCleared = Boolean(activeBefore[String(qNum)])
       const wantCleared = Boolean(nextCleared)
       if (!wantCleared && opts.manual) {
         manuallyUnclearedKeys.add(manualKey)
@@ -3058,23 +3123,42 @@ window.__ModuleLoader__.load({
       if (currentlyCleared === wantCleared) {
         return { changed: false, nextFocus: null, allCleared: false }
       }
-      if (wantCleared) {
-        prevPaper[String(qNum)] = new Date().toISOString()
-      } else {
-        delete prevPaper[String(qNum)]
-      }
+      const nowIso = new Date().toISOString()
       const nextAll = { ...prevAll }
-      if (Object.keys(prevPaper).length > 0) nextAll[pidStr] = prevPaper
-      else delete nextAll[pidStr]
+      const nextAttemptsAll = { ...prevAttemptsAll }
+      if (submissionKey) {
+        const nextPidBuckets = { ...(nextAttemptsAll[pidStr] || {}) }
+        const nextSubBucket = { ...(nextPidBuckets[submissionKey] || {}) }
+        if (wantCleared) {
+          nextSubBucket[String(qNum)] = nowIso
+          nextPidBuckets[submissionKey] = nextSubBucket
+        } else {
+          delete nextSubBucket[String(qNum)]
+          if (Object.keys(nextSubBucket).length > 0) nextPidBuckets[submissionKey] = nextSubBucket
+          else delete nextPidBuckets[submissionKey]
+        }
+        if (Object.keys(nextPidBuckets).length > 0) nextAttemptsAll[pidStr] = nextPidBuckets
+        else delete nextAttemptsAll[pidStr]
+      } else {
+        const prevPaper = { ...(prevAll[pidStr] || {}) }
+        if (wantCleared) {
+          prevPaper[String(qNum)] = nowIso
+        } else {
+          delete prevPaper[String(qNum)]
+        }
+        if (Object.keys(prevPaper).length > 0) nextAll[pidStr] = prevPaper
+        else delete nextAll[pidStr]
+      }
 
+      const activeAfter = getObjClearedMapForPaper({ pid: pidStr, submissionKey, latestAt }, nextAll, nextAttemptsAll)
       let nextFocus = state.objFocusQid
       let remainingQ = null
       if (wantCleared && Array.isArray(wrongQuestions) && wrongQuestions.length > 0) {
         const idxNow = wrongQuestions.indexOf(qNum)
         const afterNow = idxNow >= 0 ? wrongQuestions.slice(idxNow + 1) : []
         const remaining =
-          afterNow.find((q) => !prevPaper[String(q)]) ??
-          wrongQuestions.find((q) => !prevPaper[String(q)])
+          afterNow.find((q) => !activeAfter[String(q)]) ??
+          wrongQuestions.find((q) => !activeAfter[String(q)])
         if (remaining !== undefined) {
           nextFocus = remaining
           remainingQ = remaining
@@ -3082,6 +3166,7 @@ window.__ModuleLoader__.load({
       }
       setState({
         gesp8ObjCleared: nextAll,
+        gesp8ObjClearedAttempts: nextAttemptsAll,
         objFocusQid: nextFocus,
       })
       try {
@@ -3094,8 +3179,17 @@ window.__ModuleLoader__.load({
       fetchJson(`${API}/quiz-progress`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ objClearedToggle: { pid: pidStr, qid: qNum, cleared: wantCleared } }),
-      }).catch(() => {})
+        body: JSON.stringify({
+          objClearedToggle: {
+            pid: pidStr,
+            qid: qNum,
+            cleared: wantCleared,
+            ...(submissionKey ? { submissionKey } : {}),
+          },
+        }),
+      }).catch((err) => {
+        setState({ error: `保存错题清零状态失败：${err?.message || err}` })
+      })
       return {
         changed: true,
         nextFocus: remainingQ,
@@ -3103,12 +3197,18 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function toggleObjWrongCleared(pid, qid, wrongQuestions = []) {
+    function toggleObjWrongCleared(pid, qid, wrongQuestions = [], paperOrPv = null) {
       const pidStr = String(pid || '').trim()
       const qNum = Number(qid)
       if (!pidStr || !Number.isInteger(qNum) || qNum <= 0) return
-      const currentlyCleared = Boolean(state.gesp8ObjCleared?.[pidStr]?.[String(qNum)])
-      setObjWrongCleared(pidStr, qNum, !currentlyCleared, wrongQuestions, { manual: true })
+      const refObj = paperOrPv || { pid: pidStr }
+      const clearedMap = getObjClearedMapForPaper(refObj)
+      const currentlyCleared = Boolean(clearedMap[String(qNum)])
+      setObjWrongCleared(pidStr, qNum, !currentlyCleared, wrongQuestions, {
+        manual: true,
+        submissionKey: refObj.submissionKey || '',
+        latestAt: refObj.latestAt || '',
+      })
     }
 
     function triggerObjQuestionReview(pv, qid) {
@@ -3132,6 +3232,7 @@ window.__ModuleLoader__.load({
       setTimeout(() => {
         const curChat = state.agyChat
         const curPv = state.problemPreview
+        const curCleared = curPv ? getObjClearedMapForPaper(curPv) : {}
         if (
           !curChat?.open ||
           curChat.sending ||
@@ -3140,7 +3241,7 @@ window.__ModuleLoader__.load({
           curChat.subMode !== 'gesp8-obj-review' ||
           curPv?.pid !== finishedPid ||
           state.objAutoStartNext === false ||
-          state.gesp8ObjCleared?.[finishedPid]?.[String(targetQ)] ||
+          curCleared[String(targetQ)] ||
           computeObjQuestionGate(curChat.messages || [], targetQ).reviewDone
         ) {
           return
@@ -3150,20 +3251,34 @@ window.__ModuleLoader__.load({
     }
 
     function syncObjClearedFromMessages(messages, pv, opts = {}) {
-      if (!pv?.isObjective || !pv?.pid) return { clearedQids: [], nextAutoQ: null }
+      if (!pv?.isObjective || !pv?.pid || pv?.wrongDetailPending) return { clearedQids: [], nextAutoQ: null }
       const msgs = Array.isArray(messages) ? messages : []
       const allowReapply = Boolean(opts.allowReapply)
+      const isLiveReply = Boolean(opts.isLiveReply)
+      // 严防重开旧交卷的复盘会话误把新交卷的再错题自动清零
+      if (!isLiveReply && pv.latestAt) {
+        const latestMs = Date.parse(String(pv.latestAt))
+        const chatTs = opts.chatUpdatedAt || state.agyChat?.updatedAt || ''
+        const chatMs = chatTs ? Date.parse(String(chatTs)) : NaN
+        if (Number.isFinite(latestMs) && (!Number.isFinite(chatMs) || chatMs < latestMs)) {
+          return { clearedQids: [], nextAutoQ: null }
+        }
+      }
       const wrongSet = new Set((Array.isArray(pv.wrongQuestions) ? pv.wrongQuestions : []).map((x) => Number(x)))
       const clearedQids = []
       let lastNextFocus = null
+      const subKey = String(pv.submissionKey || '').trim()
       for (const m of msgs) {
         if (!m || m.role !== 'assistant' || m.streaming) continue
         const matches = String(m.text || '').matchAll(/\[\[OBJ_CLEARED:(\d+)\]\]/g)
         for (const match of matches) {
           const qNum = Number(match[1])
           if (wrongSet.size > 0 && !wrongSet.has(qNum)) continue
-          if (!allowReapply && manuallyUnclearedKeys.has(`${pv.pid}#${qNum}`)) continue
-          const res = setObjWrongCleared(pv.pid, qNum, true, pv.wrongQuestions || [])
+          if (!allowReapply && manuallyUnclearedKeys.has(`${pv.pid}#${subKey || 'latest'}#${qNum}`)) continue
+          const res = setObjWrongCleared(pv.pid, qNum, true, pv.wrongQuestions || [], {
+            submissionKey: subKey,
+            latestAt: pv.latestAt || '',
+          })
           if (res?.changed) {
             clearedQids.push(qNum)
             lastNextFocus = res.nextFocus
@@ -3185,28 +3300,53 @@ window.__ModuleLoader__.load({
       return { clearedQids, nextAutoQ }
     }
 
-    function updateRetestRecord(retestId, nextStatus) {
+    async function updateRetestRecord(retestId, nextStatus, opts = {}) {
       const id = String(retestId || '').trim()
       if (!id) return
-      const nextAll = { ...(state.retestRecords || {}) }
+      const evidence = opts.evidence || (nextStatus === 'passed' ? 'self_report' : '')
+      const prevAll = state.retestRecords || {}
+      const nextAll = { ...prevAll }
       if (nextStatus === 'pending') {
         delete nextAll[id]
       } else {
-        nextAll[id] = { status: nextStatus, ts: new Date().toISOString() }
+        nextAll[id] = { status: nextStatus, ts: new Date().toISOString(), ...(evidence ? { evidence } : {}) }
       }
-      setState({ retestRecords: nextAll })
+      setState({ retestRecords: nextAll, error: null })
       try {
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('oi_retest_records_v1', JSON.stringify(nextAll))
+        await fetchJson(`${API}/quiz-progress`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            retestUpdate: { id, status: nextStatus, ...(evidence ? { evidence } : {}) },
+          }),
+        })
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('oi_retest_records_v1', JSON.stringify(nextAll))
+          }
+        } catch {
+          // ignore storage quota
         }
-      } catch {
-        // ignore storage quota
+      } catch (err) {
+        setState({ retestRecords: prevAll, error: err?.message || '更新复测状态失败' })
       }
-      fetchJson(`${API}/quiz-progress`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ retestUpdate: { id, status: nextStatus } }),
-      }).catch(() => {})
+    }
+
+    async function runMockSessionAction(payload, successMsg = '') {
+      setState({ busy: 'mock:session', error: null })
+      try {
+        await fetchJson(`${API}/quiz-progress`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ mockSessionAction: payload }),
+        })
+        await loadOverview()
+        if (successMsg) setState({ notice: { text: successMsg } })
+      } catch (err) {
+        setState({ error: err?.message || '更新本场模考状态失败' })
+      } finally {
+        setState({ busy: null })
+      }
     }
 
     function recordHabitCheck(habitId, action = 'check') {
@@ -5934,7 +6074,7 @@ window.__ModuleLoader__.load({
               ? Math.round(rawNum * 5) / 10
               : Math.round(rawNum * 10) / 10
             : '--')
-        const clearedMap = state.gesp8ObjCleared?.[p.pid] || {}
+        const clearedMap = getObjClearedMapForPaper(p)
         const wrongList = Array.isArray(p.wrongQuestions) ? p.wrongQuestions : []
         const firstObjQ = wrongList.find((q) => !clearedMap[String(q)]) ?? wrongList[0] ?? null
         const nextHint = buildObjReviewPromptHint(p, clearedMap)
@@ -5966,7 +6106,7 @@ window.__ModuleLoader__.load({
       paper,
       returnNav = { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' },
     ) {
-      const clearedMap = state.gesp8ObjCleared?.[paper.pid] || {}
+      const clearedMap = getObjClearedMapForPaper(paper)
       const wrongList = Array.isArray(paper.wrongQuestions) ? paper.wrongQuestions : []
       const firstObjQ = wrongList.find((q) => !clearedMap[String(q)]) ?? wrongList[0] ?? null
       const nextHint = buildObjReviewPromptHint(paper, clearedMap)
@@ -6301,11 +6441,18 @@ window.__ModuleLoader__.load({
           .filter((p) => p.attempts > 0)
           .map((p) => {
             const wrongList = Array.isArray(p.wrongQuestions) ? p.wrongQuestions : []
-            const clearedMap = st.gesp8ObjCleared?.[p.pid] || {}
-            const remainingWrong = wrongList.filter((q) => !clearedMap[String(q)]).length
+            const clearedMap = getObjClearedMapForPaper(p, st.gesp8ObjCleared, st.gesp8ObjClearedAttempts)
+            const remainingWrong = p.wrongDetailPending
+              ? 0
+              : wrongList.filter((q) => !clearedMap[String(q)]).length
             return { kind: 'obj-paper', paper: p, wrongList, remainingWrong }
           })
-          .filter((x) => x.remainingWrong > 0 || (x.wrongList.length === 0 && x.paper.scaledBest !== null && x.paper.scaledBest < 44))
+          .filter(
+            (x) =>
+              x.remainingWrong > 0 ||
+              x.paper.wrongDetailPending ||
+              (x.wrongList.length === 0 && x.paper.scaledBest !== null && x.paper.scaledBest < 44),
+          )
           .sort((a, b) => {
             const mockDiff = (a.paper.isMock ? 1 : 0) - (b.paper.isMock ? 1 : 0)
             if (mockDiff !== 0) return mockDiff
@@ -6318,9 +6465,12 @@ window.__ModuleLoader__.load({
         const rawRetest = Array.isArray(data?.retestAlarm?.items) ? data.retestAlarm.items : []
         const mergedRetest = rawRetest.map((it) => {
           const ov = st.retestRecords?.[it.id]
-          const stVal = ov?.status === 'passed' || ov?.status === 'retry' ? ov.status : 'pending'
-          const ojSolved = !/客观/.test(it.title) && solvedGesp8Pids.has(String(it.pid))
-          return { ...it, status: stVal, ojSolved }
+          const rawStVal = ov?.status === 'passed' || ov?.status === 'retry' ? ov.status : 'pending'
+          const stVal = it.waitingAc && rawStVal === 'passed' ? 'pending' : rawStVal
+          const evidence = stVal === 'passed' ? String(ov?.evidence || it.evidence || 'self_report') : ''
+          const verifiedPassed = stVal === 'passed' && (evidence === 'parent_verified' || evidence === 'oral_passed')
+          const ojSolved = Boolean(it.ojSolved || (!/客观/.test(it.title) && solvedGesp8Pids.has(String(it.pid))))
+          return { ...it, status: stVal, evidence, verifiedPassed, ojSolved }
         })
         const pendingRetestItems = mergedRetest
           .filter((x) => x.status !== 'passed')
@@ -6392,10 +6542,12 @@ window.__ModuleLoader__.load({
                 ),
                 h(
                   'div',
-                  { style: { fontSize: 12, color: C.sub } },
-                  remainingWrong > 0
-                    ? `还剩 ${remainingWrong} 道错题未清零（逐道拆原题 + 变式验真 · 目标 ≥ 44/50）${focusSuffix}`
-                    : `未达到 44/50 稳过线${focusSuffix}`,
+                  { style: { fontSize: 12, color: paper.wrongDetailPending ? C.accent : C.sub } },
+                  paper.wrongDetailPending
+                    ? '⏳ 成绩已到，错题明细同步中（稍后自动刷新，也可去八级客观卷点「重拉最新分」）'
+                    : remainingWrong > 0
+                      ? `还剩 ${remainingWrong} 道错题未清零（逐道拆原题 + 变式验真 · 目标 ≥ 44/50）${focusSuffix}`
+                      : `未达到 44/50 稳过线${focusSuffix}`,
                 ),
               ),
               h(
@@ -6409,9 +6561,15 @@ window.__ModuleLoader__.load({
                     style: { padding: '5px 12px', fontSize: 12 },
                     disabled: Boolean(st.busy),
                     onClick: () =>
-                      launchObjReview(paper, { tab: 'coach', closeChat: true, label: '↩ 返回今日清单' }),
+                      paper.wrongDetailPending
+                        ? void requestOjUnlockSync(paper.pid, paper.title)
+                        : launchObjReview(paper, { tab: 'coach', closeChat: true, label: '↩ 返回今日清单' }),
                   },
-                  remainingWrong > 0 ? `🩺 慢放清零 + 变式验真（剩 ${remainingWrong} 题）` : '🩺 慢放复盘真题卷',
+                  paper.wrongDetailPending
+                    ? '🔄 同步错题明细'
+                    : remainingWrong > 0
+                      ? `🩺 慢放清零 + 变式验真（剩 ${remainingWrong} 题）`
+                      : '🩺 慢放复盘真题卷',
                 ),
                 paper.url
                   ? h(
@@ -6588,12 +6746,18 @@ window.__ModuleLoader__.load({
                     },
                   },
                   isPassed
-                    ? '✓ 闭卷已过'
+                    ? it.evidence === 'parent_verified'
+                      ? '✅ 家长确认独立通过'
+                      : it.evidence === 'oral_passed'
+                        ? '🎙️ 闭卷口述通过'
+                        : '📝 自报已完成（待核验）'
                     : it.waitingAc
                       ? '⏳ 待先首 AC'
-                      : it.dueNow
-                        ? '🔥 到期必查'
-                        : `📅 ${it.dueDate} 到期`,
+                      : it.scheduleStatus === 'unscheduled'
+                        ? '🗓️ 待安排'
+                        : it.dueNow
+                          ? '🔥 到期必查'
+                          : `📅 ${it.dueDate} 到期`,
                 ),
                 it.ojSolved && !isPassed
                   ? h(
@@ -6625,7 +6789,7 @@ window.__ModuleLoader__.load({
                       previewQuery: it.pid,
                       autoOpenPreview: true,
                       returnNav: { tab: 'coach', closeChat: true, label: '↩ 返回今日清单' },
-                      prompt: `考官好，我来对【${it.platform} #${it.pid} ${it.title}】（检验重点：${it.reason}）做闭卷独立回炉检验！请开启最严【闭卷回炉考官】模式：绝不要给我任何算法、公式或选项提示，直接出第 1 关考我！`,
+                      prompt: `考官好，我来对【${it.platform} #${it.pid} ${it.title}】做闭卷独立回炉检验！请开启最严【闭卷回炉考官】模式：绝不要给我任何算法、公式或选项提示，直接出第 1 关考我！`,
                     }),
                 },
                 '🔒 闭卷口述考官',
@@ -6638,23 +6802,44 @@ window.__ModuleLoader__.load({
                   style: { padding: '4px 10px', fontSize: 12 },
                   onClick: () => openOjUrl(it.url, `${it.pid} ${it.title}`),
                 },
-                /客观/.test(it.title) ? '🔗 去 OJ 闭卷重交' : '🔗 去 OJ 空白重写',
+                it.isObjective || /客观/.test(it.title) ? '🔗 去 OJ 闭卷重交' : '🔗 去 OJ 空白重写',
               ),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'oi-btn',
-                  style: {
-                    padding: '4px 10px',
-                    fontSize: 12,
-                    borderColor: isPassed ? C.sub : C.ok,
-                    color: isPassed ? C.sub : C.ok,
-                  },
-                  onClick: () => updateRetestRecord(it.id, isPassed ? 'pending' : 'passed'),
-                },
-                isPassed ? '↩ 重置' : '✓ 独立 AC 打卡',
-              ),
+              it.waitingAc
+                ? h(
+                    'span',
+                    { className: 'oi-pill', style: { fontSize: 11.5, color: C.sub, borderColor: C.border } },
+                    '⏳ 需先完成首次 OJ AC',
+                  )
+                : h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn',
+                      style: {
+                        padding: '4px 10px',
+                        fontSize: 12,
+                        borderColor: isPassed ? C.sub : C.ok,
+                        color: isPassed ? C.sub : C.ok,
+                      },
+                      onClick: () =>
+                        void updateRetestRecord(it.id, isPassed ? 'pending' : 'passed', {
+                          evidence: isPassed ? '' : 'self_report',
+                        }),
+                    },
+                    isPassed ? '↩ 重置' : '📝 自报已完成',
+                  ),
+              !it.waitingAc && !data?.isWindows && !it.verifiedPassed
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn',
+                      style: { padding: '4px 10px', fontSize: 12, borderColor: C.accent, color: C.accent },
+                      onClick: () => void updateRetestRecord(it.id, 'passed', { evidence: 'parent_verified' }),
+                    },
+                    '✅ 家长确认独立通过',
+                  )
+                : null,
             ),
           )
         }
@@ -7486,7 +7671,7 @@ window.__ModuleLoader__.load({
           pv && pv.statement && st.showProblemPreview
             ? (() => {
                 const objWrong = hasObjWrong ? pv.wrongQuestions : []
-                const clearedMap = hasObjWrong ? (st.gesp8ObjCleared?.[pv.pid] || {}) : {}
+                const clearedMap = hasObjWrong ? getObjClearedMapForPaper(pv, st.gesp8ObjCleared, st.gesp8ObjClearedAttempts) : {}
                 const clearedCount = objWrong.filter((q) => Boolean(clearedMap[String(q)])).length
                 const allCleared = hasObjWrong && clearedCount >= objWrong.length
                 const activeObjQ = hasObjWrong
@@ -7728,7 +7913,7 @@ window.__ModuleLoader__.load({
                                           type: 'button',
                                           className: 'oi-btn',
                                           style: { padding: '4px 10px', fontSize: 12, borderColor: C.sub, color: C.sub },
-                                          onClick: () => toggleObjWrongCleared(pv.pid, activeObjQ, objWrong),
+                                          onClick: () => toggleObjWrongCleared(pv.pid, activeObjQ, objWrong, pv),
                                         },
                                         '↩ 取消绿勾',
                                       ),
@@ -9685,45 +9870,70 @@ window.__ModuleLoader__.load({
         const t2 = progByPid.get(m.t2Pid)
         const t1EarlySolved = Boolean(t1?.solved)
         const t2EarlySolved = Boolean(t2?.solved)
-        const t1Substitute = t1EarlySolved ? pickFallbackSub(t1, usedFallbackSubs) : null
-        const t2Substitute = t2EarlySolved ? pickFallbackSub(t2, usedFallbackSubs) : null
-        const started = Boolean((obj?.attempts || 0) + (t1?.attempts || 0) + (t2?.attempts || 0) > 0)
-        const totalScore = started ? Math.round(((obj?.scaledBest || 0) + (t1?.scaled25 || 0) + (t2?.scaled25 || 0)) * 10) / 10 : null
+        const t1Familiar = Boolean((t1?.attempts || 0) > 0 || t1?.solved)
+        const t2Familiar = Boolean((t2?.attempts || 0) > 0 || t2?.solved)
+        const t1Substitute = t1Familiar ? pickFallbackSub(t1, usedFallbackSubs) : null
+        const t2Substitute = t2Familiar ? pickFallbackSub(t2, usedFallbackSubs) : null
+        const historicalStarted = Boolean((obj?.attempts || 0) + (t1?.attempts || 0) + (t2?.attempts || 0) > 0)
+        const historicalTotalScore = historicalStarted
+          ? Math.round(((obj?.scaledBest || 0) + (t1?.scaled25 || 0) + (t2?.scaled25 || 0)) * 10) / 10
+          : null
         return {
           ...m,
-          obj: { pid: m.objPid, title: obj?.title || '', url: obj?.url || '', attempts: 0, points: null, maxPoints: 50 },
+          obj: { pid: m.objPid, title: obj?.title || '', url: obj?.url || '', attempts: 0, points: null, historicalPoints: null, maxPoints: 50 },
           t1: {
             pid: m.t1Pid,
+            originalPid: m.t1Pid,
+            isSubstitute: false,
             luoguPid: t1?.luoguPid || '',
             session: t1?.session || '',
             archetype: t1?.archetype || 'B',
             title: t1?.title || '',
+            originalTitle: t1?.title || '',
             url: t1?.url || '',
             attempts: t1?.attempts || 0,
-            points: t1?.scaled25 ?? null,
+            historicalAttempts: t1?.attempts || 0,
+            points: null,
+            historicalPoints: t1?.scaled25 ?? null,
             maxPoints: 25,
-            solved: Boolean(t1?.solved),
+            solved: false,
+            historicalSolved: Boolean(t1?.solved),
+            familiar: t1Familiar,
             earlySolved: t1EarlySolved,
             substitute: t1Substitute,
           },
           t2: {
             pid: m.t2Pid,
+            originalPid: m.t2Pid,
+            isSubstitute: false,
             luoguPid: t2?.luoguPid || '',
             session: t2?.session || '',
             archetype: t2?.archetype || 'B',
             title: t2?.title || '',
+            originalTitle: t2?.title || '',
             url: t2?.url || '',
             attempts: t2?.attempts || 0,
-            points: t2?.scaled25 ?? null,
+            historicalAttempts: t2?.attempts || 0,
+            points: null,
+            historicalPoints: t2?.scaled25 ?? null,
             maxPoints: 25,
-            solved: Boolean(t2?.solved),
+            solved: false,
+            historicalSolved: Boolean(t2?.solved),
+            familiar: t2Familiar,
             earlySolved: t2EarlySolved,
             substitute: t2Substitute,
           },
+          selectedSubstitutes: {},
+          hasFamiliarConflict: t1Familiar || t2Familiar,
           hasEarlySolvedConflict: t1EarlySolved || t2EarlySolved,
-          started,
+          historicalStarted,
+          historicalCompletedAll3: false,
+          historicalTotalScore,
+          session: null,
+          started: false,
+          completedSlots: 0,
           completedAll3: false,
-          totalScore,
+          totalScore: null,
           passed80: false,
           passed85: false,
         }
@@ -10295,9 +10505,16 @@ window.__ModuleLoader__.load({
                       ...regularObjs.map((p) => {
                         const done = p.attempts > 0
                         const wrongList = Array.isArray(p.wrongQuestions) ? p.wrongQuestions : []
-                        const clearedMap = st.gesp8ObjCleared?.[p.pid] || {}
+                        const clearedMap = getObjClearedMapForPaper(p, st.gesp8ObjCleared, st.gesp8ObjClearedAttempts)
                         const clearedCnt = wrongList.filter((q) => Boolean(clearedMap[String(q)])).length
                         const remainCnt = Math.max(0, wrongList.length - clearedCnt)
+                        const hasLowerLatest =
+                          done &&
+                          p.latestScaled !== null &&
+                          p.latestScaled !== undefined &&
+                          p.scaledBest !== null &&
+                          p.latestScaled !== p.scaledBest
+                        const histCleared = Number(p.historicalClearedCount || 0)
                         return h(
                           'div',
                           {
@@ -10313,7 +10530,7 @@ window.__ModuleLoader__.load({
                           },
                           h(
                             'div',
-                            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+                            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
                             h('div', { style: { fontWeight: 700, fontSize: 13.5 } }, `${p.title}（#${p.pid}）`),
                             h(
                               'span',
@@ -10325,45 +10542,53 @@ window.__ModuleLoader__.load({
                                 },
                               },
                               done
-                                ? `${p.scaledBest}/50 分 ${p.meetsTarget ? '✓ 达标' : '· 待提分'}`
+                                ? hasLowerLatest
+                                  ? `最新 ${p.latestScaled}/50（最高 ${p.scaledBest}/50）`
+                                  : `${p.scaledBest}/50 分 ${p.meetsTarget ? '✓ 达标' : '· 待提分'}`
                                 : `推荐 ${p.week}`,
                             ),
                           ),
                           h('div', { style: { fontSize: 12, color: C.sub } }, `核心题眼：${p.focus}`),
-                          done && wrongList.length > 0
+                          done && p.wrongDetailPending
                             ? h(
                                 'div',
-                                { style: { display: 'grid', gap: 5 } },
-                                h(
-                                  'div',
-                                  { style: { fontSize: 12, fontWeight: 700, color: remainCnt === 0 ? C.ok : C.warn } },
-                                  remainCnt === 0
-                                    ? `🎉 错 ${wrongList.length} 题已全部清零（${clearedCnt}/${wrongList.length}）`
-                                    : `错 ${wrongList.length} 题 · 已清零 ${clearedCnt}/${wrongList.length} 题（还差 ${remainCnt} 题）`,
-                                ),
-                                h(
-                                  'div',
-                                  { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
-                                  ...wrongList.map((qNum) => {
-                                    const qOk = Boolean(clearedMap[String(qNum)])
-                                    return h(
-                                      'span',
-                                      {
-                                        key: `card-cap-${p.pid}-${qNum}`,
-                                        className: 'oi-pill',
-                                        style: {
-                                          fontSize: 11,
-                                          padding: '1px 6px',
-                                          color: qOk ? C.ok : C.warn,
-                                          borderColor: qOk ? C.ok : C.warn,
-                                        },
-                                      },
-                                      `${qOk ? '✓ ' : ''}#${qNum}`,
-                                    )
-                                  }),
-                                ),
+                                { style: { fontSize: 12, fontWeight: 700, color: C.accent } },
+                                '⏳ 成绩已到，错题明细同步中（请稍候或点「重拉最新分」）',
                               )
-                            : null,
+                            : done && wrongList.length > 0
+                              ? h(
+                                  'div',
+                                  { style: { display: 'grid', gap: 5 } },
+                                  h(
+                                    'div',
+                                    { style: { fontSize: 12, fontWeight: 700, color: remainCnt === 0 ? C.ok : C.warn } },
+                                    remainCnt === 0
+                                      ? `🎉 本次错 ${wrongList.length} 题已全部清零（${clearedCnt}/${wrongList.length}）`
+                                      : `本次错 ${wrongList.length} 题 · 已清零 ${clearedCnt}/${wrongList.length} 题（还差 ${remainCnt} 题${histCleared > 0 ? `，历史已复盘 ${histCleared} 题` : ''}）`,
+                                  ),
+                                  h(
+                                    'div',
+                                    { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                                    ...wrongList.map((qNum) => {
+                                      const qOk = Boolean(clearedMap[String(qNum)])
+                                      return h(
+                                        'span',
+                                        {
+                                          key: `card-cap-${p.pid}-${qNum}`,
+                                          className: 'oi-pill',
+                                          style: {
+                                            fontSize: 11,
+                                            padding: '1px 6px',
+                                            color: qOk ? C.ok : C.warn,
+                                            borderColor: qOk ? C.ok : C.warn,
+                                          },
+                                        },
+                                        `${qOk ? '✓ ' : ''}#${qNum}`,
+                                      )
+                                    }),
+                                  ),
+                                )
+                              : null,
                           h(
                             'div',
                             { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
@@ -10435,8 +10660,14 @@ window.__ModuleLoader__.load({
                         '① 0~40 分钟：细算做完 25 道客观题（草稿纸列式验算，稳拿 ≥ 44/50 分） → ② 40~95 分钟：拿下编程 T1 满分（25/25 分，必查 long long 与边界） → ③ 95~115 分钟：编程 T2 先写稳 50%~60% 高档子任务保底代码（先兜住 12.5~15 分，此时总分已跨过 80 分！） → ④ 115~170 分钟：全力冲击 T2 100% 正解 → ⑤ 最后 10 分钟：检查头文件、返回值、数组大小，确保全卷零 CE！',
                       ),
                     ),
-                    ...mockSuites.map((m) =>
-                      h(
+                    ...mockSuites.map((m) => {
+                      const hasSess = Boolean(m.session)
+                      const doneSlots = Number(m.completedSlots || 0)
+                      const familiarSlots = [
+                        { slotKey: 't1', sl: m.t1 },
+                        { slotKey: 't2', sl: m.t2 },
+                      ].filter(({ sl }) => sl?.familiar || sl?.earlySolved)
+                      return h(
                         'div',
                         {
                           key: m.id,
@@ -10454,23 +10685,73 @@ window.__ModuleLoader__.load({
                             'div',
                             { style: { display: 'grid', gap: 3 } },
                             h('div', { style: { fontWeight: 800, fontSize: 16 } }, m.title),
-                            h('div', { style: { fontSize: 12.5, color: C.sub } }, `${m.week} · 自动汇总信奥李拜天三项最高分折算为 100 分制标准卷`),
+                            h(
+                              'div',
+                              { style: { fontSize: 12.5, color: C.sub } },
+                              `${m.week} · 本场限时仅统计开考窗口内有效提交（平时旧题与场外提交不计入）`,
+                            ),
+                            m.historicalTotalScore !== null && m.historicalTotalScore !== undefined
+                              ? h(
+                                  'div',
+                                  { style: { fontSize: 12, color: C.sub } },
+                                  `📊 历史最高分合计：${m.historicalTotalScore} / 100 分（含平时练习旧记录，不代表限时模考达标）`,
+                                )
+                              : null,
                           ),
                           h(
                             'div',
-                            {
-                              style: {
-                                fontSize: 22,
-                                fontWeight: 800,
-                                color: m.passed85 ? C.ok : m.passed80 ? C.accent : m.started ? C.warn : C.sub,
+                            { style: { display: 'grid', gap: 6, justifyItems: 'end' } },
+                            h(
+                              'div',
+                              {
+                                style: {
+                                  fontSize: 20,
+                                  fontWeight: 800,
+                                  color: m.passed85 ? C.ok : m.passed80 ? C.accent : hasSess ? C.warn : C.sub,
+                                },
                               },
-                            },
-                            m.totalScore !== null
-                              ? `${m.totalScore} / 100 分 ${m.passed85 ? '🏆 稳超安全线' : m.passed80 ? '✅ 跨过 80 免初赛线' : '· 继续补完三项'}`
-                              : '🔒 待限时开启（-- / 100 分）',
+                              !hasSess
+                                ? '🔒 尚未开启本场限时模考'
+                                : m.completedAll3
+                                  ? `${m.totalScore} / 100 分 ${m.passed85 ? '🏆 本场限时稳超安全线' : m.passed80 ? '✅ 本场限时跨过 80 免初赛线' : '· 本场待提分'}`
+                                  : `⏱️ 本场已完成 ${doneSlots}/3 项（${m.totalScore ?? 0} / 100 分 · 未完成）`,
+                            ),
+                            h(
+                              'div',
+                              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                              !hasSess
+                                ? h(
+                                    'button',
+                                    {
+                                      type: 'button',
+                                      className: 'oi-btn oi-btn-primary',
+                                      disabled: !!st.busy,
+                                      onClick: () =>
+                                        void runMockSessionAction(
+                                          { action: 'start', mockId: m.id, durationMinutes: 180 },
+                                          `已开启【${m.title}】180 分钟限时计分窗口`,
+                                        ),
+                                    },
+                                    '🎯 开启 180 分钟本场模考',
+                                  )
+                                : h(
+                                    'button',
+                                    {
+                                      type: 'button',
+                                      className: 'oi-btn',
+                                      disabled: !!st.busy,
+                                      onClick: () =>
+                                        void runMockSessionAction(
+                                          { action: m.session.status === 'finished' ? 'reset' : 'finish', mockId: m.id },
+                                          m.session.status === 'finished' ? '已重置本场模考记录' : '已封存本场模考成绩',
+                                        ),
+                                    },
+                                    m.session.status === 'finished' ? '↩ 重置本场' : '🏁 结束本场模考',
+                                  ),
+                            ),
                           ),
                         ),
-                        m.hasEarlySolvedConflict
+                        (m.hasFamiliarConflict || m.hasEarlySolvedConflict) && familiarSlots.length > 0
                           ? h(
                               'div',
                               {
@@ -10491,30 +10772,55 @@ window.__ModuleLoader__.load({
                               h(
                                 'div',
                                 { style: { color: C.text } },
-                                h('span', { style: { fontWeight: 800, color: C.warn } }, '⚠️ 模考真实度保护：'),
-                                ...[m.t1, m.t2]
-                                  .filter((sl) => sl?.earlySolved)
-                                  .map((sl) =>
-                                    `本卷【#${sl.pid} ${sl.title}】已在日常作业中提前 AC！限时合卷模考时，建议改做同考点未刷真题${sl.substitute ? `【#${sl.substitute.pid} [${sl.substitute.session}] ${sl.substitute.title}】` : ''}替补计分，防熟题估分虚高。`,
-                                  ),
+                                h('span', { style: { fontWeight: 800, color: C.warn } }, '⚠️ 模考真实度保护（熟题提醒）：'),
+                                ...familiarSlots.map(({ sl }) =>
+                                  `原题【#${sl.originalPid || sl.pid} ${sl.originalTitle || sl.title}】${sl.earlySolved ? '已在日常作业中提前 AC' : '平时已接触过（属熟题）'}！建议改用未刷替补题${sl.substitute ? `【#${sl.substitute.pid} [${sl.substitute.session}] ${sl.substitute.title}】` : ''}计入本场模考。`,
+                                ),
                               ),
                               h(
                                 'div',
                                 { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                                ...[m.t1, m.t2]
-                                  .filter((sl) => sl?.earlySolved && sl?.substitute)
-                                  .map((sl) =>
-                                    h(
-                                      'button',
-                                      {
-                                        key: sl.substitute.pid,
-                                        type: 'button',
-                                        className: 'oi-btn',
-                                        onClick: () => openOjUrl(sl.substitute.url, `${sl.substitute.pid} ${sl.substitute.title}`),
-                                      },
-                                      `🔗 打开替补真题 #${sl.substitute.pid} ${sl.substitute.title}`,
-                                    ),
-                                  ),
+                                ...familiarSlots
+                                  .filter(({ sl }) => sl?.substitute)
+                                  .flatMap(({ slotKey, sl }) => {
+                                    const usingSub = m.selectedSubstitutes?.[slotKey] === sl.substitute.pid
+                                    return [
+                                      h(
+                                        'button',
+                                        {
+                                          key: `pick-sub-${slotKey}-${sl.substitute.pid}`,
+                                          type: 'button',
+                                          className: usingSub ? 'oi-btn oi-btn-primary' : 'oi-btn',
+                                          disabled: !!st.busy,
+                                          onClick: () =>
+                                            void runMockSessionAction(
+                                              {
+                                                action: 'select_substitute',
+                                                mockId: m.id,
+                                                slot: slotKey,
+                                                pid: usingSub ? null : sl.substitute.pid,
+                                              },
+                                              usingSub
+                                                ? `已恢复原题 #${sl.originalPid || sl.pid}`
+                                                : `已锁定替补真题 #${sl.substitute.pid} 计入本场模考`,
+                                            ),
+                                        },
+                                        usingSub
+                                          ? `✓ 本场已换替补 #${sl.substitute.pid}（点此恢复）`
+                                          : `🔁 选为本场替补 #${sl.substitute.pid}`,
+                                      ),
+                                      h(
+                                        'button',
+                                        {
+                                          key: `open-sub-${slotKey}-${sl.substitute.pid}`,
+                                          type: 'button',
+                                          className: 'oi-btn',
+                                          onClick: () => openOjUrl(sl.substitute.url, `${sl.substitute.pid} ${sl.substitute.title}`),
+                                        },
+                                        `🔗 打开替补 #${sl.substitute.pid} ${sl.substitute.title}`,
+                                      ),
+                                    ]
+                                  }),
                               ),
                             )
                           : null,
@@ -10523,14 +10829,15 @@ window.__ModuleLoader__.load({
                           { className: 'oi-grid-3' },
                           ...[
                             { role: '上半场 · 客观卷（50分）', item: m.obj, isObj: true },
-                            { role: '下半场 · 编程 T1（25分）', item: m.t1, isObj: false },
-                            { role: '下半场 · 编程 T2（25分）', item: m.t2, isObj: false },
+                            { role: `下半场 · 编程 T1（25分）${m.t1?.isSubstitute ? ' · 替补' : ''}`, item: m.t1, isObj: false },
+                            { role: `下半场 · 编程 T2（25分）${m.t2?.isSubstitute ? ' · 替补' : ''}`, item: m.t2, isObj: false },
                           ].map(({ role, item, isObj }) => {
-                            const hasSub = (item?.attempts || 0) > 0
+                            const hasSessionScore = hasSess && item?.points !== null && item?.points !== undefined
+                            const hasHistorical = item?.historicalPoints !== null && item?.historicalPoints !== undefined
                             return h(
                               'div',
                               {
-                                key: item.pid,
+                                key: `${m.id}-${role}-${item.pid}`,
                                 style: {
                                   padding: '12px 14px',
                                   borderRadius: 10,
@@ -10544,9 +10851,20 @@ window.__ModuleLoader__.load({
                               h('div', { style: { fontWeight: 800, fontSize: 14 } }, `#${item.pid} ${item.title}`),
                               h(
                                 'div',
-                                { style: { fontSize: 13, fontWeight: 700, color: hasSub ? C.ok : C.sub } },
-                                hasSub ? `当前折算：${item.points} / ${item.maxPoints} 分` : `未交卷（满分 ${item.maxPoints} 分）`,
+                                { style: { fontSize: 13, fontWeight: 700, color: hasSessionScore ? C.ok : C.sub } },
+                                hasSess
+                                  ? hasSessionScore
+                                    ? `本场得分：${item.points} / ${item.maxPoints} 分`
+                                    : `本场尚未提交（满分 ${item.maxPoints} 分）`
+                                  : `未开考（满分 ${item.maxPoints} 分）`,
                               ),
+                              hasHistorical && !item.isSubstitute
+                                ? h(
+                                    'div',
+                                    { style: { fontSize: 11.5, color: C.sub } },
+                                    `历史练习最高：${item.historicalPoints} / ${item.maxPoints} 分（不计入本场）`,
+                                  )
+                                : null,
                               h(
                                 'div',
                                 { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
@@ -10554,12 +10872,12 @@ window.__ModuleLoader__.load({
                                   'button',
                                   {
                                     type: 'button',
-                                    className: hasSub ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                                    className: hasSessionScore ? 'oi-btn' : 'oi-btn oi-btn-primary',
                                     onClick: () => openOjUrl(item.url, `${item.pid} ${item.title}`),
                                   },
-                                  hasSub ? '🔗 查看/重交' : '🔗 开启模考作答',
+                                  hasSessionScore ? '🔗 查看/重交' : '🔗 开启模考作答',
                                 ),
-                                hasSub
+                                hasSessionScore || hasHistorical
                                   ? h(
                                       'button',
                                       {
@@ -10571,7 +10889,10 @@ window.__ModuleLoader__.load({
                                                 pid: item.pid,
                                                 title: item.title,
                                                 session: m.title.slice(8, 15),
-                                                scaledBest: item.points,
+                                                scaledBest: item.historicalPoints ?? item.points,
+                                                submissionKey: item.submissionKey || '',
+                                                latestAt: item.latestAt || '',
+                                                wrongDetailPending: Boolean(item.wrongDetailPending),
                                                 wrongQuestions: item.wrongQuestions,
                                                 wrongChoices: item.wrongChoices,
                                               })
@@ -10592,8 +10913,8 @@ window.__ModuleLoader__.load({
                             )
                           }),
                         ),
-                      ),
-                    ),
+                      )
+                    }),
                   )
                 : h(
                     'div',

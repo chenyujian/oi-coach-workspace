@@ -69,6 +69,10 @@ def save_cache(key: str, payload: dict) -> None:
             for keep_k in ("title_zh", "statement_zh", "vocab"):
                 if not payload.get(keep_k) and prev.get(keep_k):
                     payload = {**payload, keep_k: prev[keep_k]}
+            if payload.get("is_objective") and not payload.get("latest_record_id"):
+                for obj_k in ("latest_record_id", "latest_judge_at", "wrong_questions", "wrong_choices"):
+                    if obj_k not in payload and prev.get(obj_k):
+                        payload = {**payload, obj_k: prev[obj_k]}
         except Exception:
             pass
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -192,6 +196,8 @@ def cache_haoba_problems(pids: list[str]) -> int:
             latest_code = ""
             latest_verdict = ""
             latest_score = None
+            latest_record_id = ""
+            latest_judge_at = ""
             traj = "→".join(fh.status_name(x.get("status")) for x in precs[-8:])
             if precs:
                 last = precs[-1]
@@ -206,6 +212,8 @@ def cache_haoba_problems(pids: list[str]) -> int:
                         rdata = client.get_json(f"/d/{rec_dom}/record/{rid}{rec_q}")
                         rdoc = rdata.get("rdoc") or {}
                         latest_code = str(rdoc.get("code") or "")[:3500]
+                        latest_record_id = str(rid)
+                        latest_judge_at = str(last.get("judgeAt") or "")
                     except Exception:
                         pass
 
@@ -220,6 +228,8 @@ def cache_haoba_problems(pids: list[str]) -> int:
                 "trajectory": traj,
                 "latest_verdict": latest_verdict,
                 "latest_score": latest_score,
+                **({"latest_record_id": latest_record_id} if latest_record_id else {}),
+                **({"latest_judge_at": latest_judge_at} if latest_judge_at else {}),
                 "latest_code": latest_code,
             }
             save_cache(f"haoba_{pid_s}", payload)
@@ -278,6 +288,8 @@ def cache_oilibaitian_problems(pids: list[str]) -> int:
             latest_code = ""
             latest_verdict = ""
             latest_score = None
+            latest_record_id = ""
+            latest_judge_at = ""
             wrong_qids: list[int] = []
             traj = "→".join(fo.status_name(x.get("status")) for x in precs[-8:])
             if precs:
@@ -301,6 +313,8 @@ def cache_oilibaitian_problems(pids: list[str]) -> int:
                                         else (raw_id if isinstance(raw_id, int) and raw_id > 0 else idx_tc)
                                     )
                                     wrong_qids.append(int(qid))
+                        latest_record_id = str(rid)
+                        latest_judge_at = str(last.get("judgeAt") or "")
                     except Exception:
                         pass
 
@@ -337,6 +351,8 @@ def cache_oilibaitian_problems(pids: list[str]) -> int:
                 "trajectory": traj,
                 "latest_verdict": latest_verdict,
                 "latest_score": latest_score,
+                **({"latest_record_id": latest_record_id} if latest_record_id else {}),
+                **({"latest_judge_at": latest_judge_at} if latest_judge_at else {}),
                 "latest_code": latest_code,
                 **({"max_score": max_score} if is_obj and max_score is not None else {}),
                 **({"wrong_questions": sorted_wrong_qids} if is_obj and sorted_wrong_qids else {}),

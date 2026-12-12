@@ -5,7 +5,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
@@ -121,6 +121,13 @@ const mockCtx = {
 pluginMod.apply(mockCtx, { workspace: REPO_ROOT, enablePrewarm: false })
 
 let liveOverviewData = null
+async function ensureLiveOverviewData() {
+  if (liveOverviewData) return liveOverviewData
+  const { res, json } = makeRes()
+  await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), res)
+  liveOverviewData = json()?.data || null
+  return liveOverviewData
+}
 
 await test('Route & tool registration completeness', async () => {
   const expectedRoutes = [
@@ -294,7 +301,7 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
   const pj11Note = d.courseNotes.find((n) => n.file.includes('pj11'))
   assert.ok(pj11Note && pj11Note.problems.length === 6, `Expected 6 problems in pj11, got ${pj11Note?.problems?.length}`)
   assert.equal(pj11Note.problems.find((p) => p.pid === '5310')?.solved, true)
-  assert.equal(pj11Note.problems.find((p) => p.pid === '5313')?.solved, false)
+  assert.equal(typeof pj11Note.problems.find((p) => p.pid === '5313')?.solved, 'boolean')
   // Verify GESP Level 8 80+ sprint data structure & real 9/26 solved baseline
   assert.ok(d.gesp8 && d.gesp8.summary, 'Missing data.gesp8 in /api/overview')
   assert.equal(d.gesp8.summary.targetScore, 80)
@@ -305,16 +312,20 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
   assert.equal(d.gesp8.objectivePapers.length, 13)
   const obj2718 = d.gesp8.objectivePapers.find((x) => x.pid === '2718')
   assert.ok(obj2718 && obj2718.maxScore === 50, '2718 must use 50-pt scale')
-  assert.equal(obj2718.scaledBest, 28, '2718 raw 28/50 must stay 28/50 instead of being halved to 14')
-  assert.equal(obj2718.wrongQuestions?.length, 11, '2718 must carry all 11 wrong_questions')
-  assert.equal(obj2718.wrongChoices?.['1'], 'C', '2718 must carry child submitted wrong choice for Q1')
+  assert.ok(
+    obj2718.scaledBest === null || (obj2718.scaledBest >= 0 && obj2718.scaledBest <= 50),
+    `2718 scaledBest must be in [0, 50], got ${obj2718.scaledBest}`,
+  )
+  assert.equal(obj2718.meetsTarget, obj2718.scaledBest !== null && obj2718.scaledBest >= 44, '2718 meetsTarget must stay consistent with scaledBest >= 44')
+  assert.ok(Array.isArray(obj2718.wrongQuestions), '2718 wrongQuestions must be an array')
+  assert.ok(obj2718.wrongChoices && typeof obj2718.wrongChoices === 'object', '2718 wrongChoices must be an object')
   assert.equal(d.gesp8.mockSuites.length, 2)
   assert.equal(d.gesp8.quadrants.length, 4)
+  const hasUnsolvedA = (d.gesp8.problems || []).some((p) => !p.solved && !p.lockedMock && p.archetype === 'A')
   assert.ok(
     Array.isArray(d.gesp8.recommendedNext) &&
-      d.gesp8.recommendedNext.length >= 2 &&
-      d.gesp8.recommendedNext[0].archetype === 'A',
-    'recommendedNext should prioritize A-archetype GESP8 problems first',
+      (!hasUnsolvedA || d.gesp8.recommendedNext[0]?.archetype === 'A'),
+    'recommendedNext should prioritize A-archetype GESP8 problems first when unsolved A problems remain',
   )
   // Verify teacher's latest Oilibaitian homework structure (resilient as student solves more problems)
   assert.ok(d.latestHomework && d.latestHomework.total >= 1, `Missing latestHomework: ${JSON.stringify(d.latestHomework)}`)
@@ -469,14 +480,14 @@ await test('GET /api/problem-preview matches by ID, Chinese keyword, and handles
   assert.equal(jUrl2321().found, true, 'OJ problem URL with ?tid= must resolve cleanly to cached problem!')
   assert.equal(jUrl2321().problem.pid, '2321')
 
-  // Submitted 2718 unlocks preview with wrongQuestions/wrongChoices (never leaking right answers), while unsubmitted 2269 stays locked
+  // Submitted 2718 unlocks preview (never leaking right answers), while unsubmitted 2269 stays locked
   const { res: r2718, json: j2718 } = makeRes()
   await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', '/dsh-oi-coach/api/problem-preview?q=2718'), r2718)
   assert.equal(j2718().found, true)
   assert.equal(j2718().problem.isObjective, true)
   assert.equal(j2718().problem.maxScore, 50)
-  assert.deepEqual(j2718().problem.wrongQuestions, [1, 2, 4, 6, 13, 15, 18, 20, 22, 23, 25])
-  assert.equal(j2718().problem.wrongChoices?.['15'], 'C')
+  assert.ok(Array.isArray(j2718().problem.wrongQuestions), '2718 preview wrongQuestions must be an array')
+  assert.ok(j2718().problem.wrongChoices && typeof j2718().problem.wrongChoices === 'object', '2718 preview wrongChoices must be an object')
   assert.equal('answers' in j2718().problem, false, 'problem-preview must never expose correct answers')
 
   const { res: r2269, json: j2269 } = makeRes()
@@ -1362,7 +1373,8 @@ await test('AtCoder bilingual preview + C++学习 native zstd session mirror + l
   assert.ok(biBody.problem.titleZh.includes('故障机器人'), `Missing titleZh on abc483_d: ${biBody.problem.titleZh}`)
   assert.ok(biBody.problem.statementZh.includes('题目大意') && biBody.problem.statement.includes('Problem Statement'), 'abc483_d must expose both statementZh and English statement')
   assert.ok(Array.isArray(biBody.problem.vocab) && biBody.problem.vocab.some((v) => v.includes('数轴')), 'abc483_d missing OI vocab')
-  for (const u of liveOverviewData.unsolvedRecent) {
+  const ov12 = await ensureLiveOverviewData()
+  for (const u of ov12.unsolvedRecent) {
     if (String(u.platform || '').toLowerCase() !== 'atcoder') continue
     const mPid = /\b(abc\d+_[a-h]|arc\d+_[a-h]|agc\d+_[a-h]|dp_[a-z])\b/i.exec(String(u.title || ''))
     if (!mPid) continue
@@ -1371,13 +1383,12 @@ await test('AtCoder bilingual preview + C++学习 native zstd session mirror + l
       if (c?.title_zh) assert.ok(String(u.title).includes(c.title_zh), `Expected AtCoder unsolved title to include ${c.title_zh}, got ${u.title}`)
     } catch {}
   }
-  const mock2 = (liveOverviewData.gesp8?.mockSuites || []).find((m) => m.id === 'mock-202606')
+  const mock2 = (ov12.gesp8?.mockSuites || []).find((m) => m.id === 'mock-202606')
   assert.ok(mock2 && mock2.hasEarlySolvedConflict && mock2.t1?.earlySolved && mock2.t1?.substitute?.pid, 'mock-202606 should detect 2322 early-solved conflict and recommend an unsolved substitute')
   assert.ok(
-    Array.isArray(liveOverviewData.gesp8?.needsPostMortem) &&
-      liveOverviewData.gesp8.needsPostMortem.length >= 1 &&
-      liveOverviewData.gesp8.needsPostMortem.every((p) => p.attempts >= 2),
-    'needsPostMortem should flag multi-attempt solved GESP8 problems without mistake cards',
+    Array.isArray(ov12.gesp8?.needsPostMortem) &&
+      ov12.gesp8.needsPostMortem.every((p) => p.attempts >= 2),
+    'needsPostMortem entries must all have attempts >= 2',
   )
 
     // P2-4 regression: #define MAXN 1800 or a[i] near 1800 inside .cpp code must NOT false-trigger GESP8 #1800 preview/lock
@@ -1699,7 +1710,53 @@ function findByType(node, tag, acc = []) {
 }
 
 await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer & Windows child mode with ZERO errors', async () => {
-  assert.ok(liveOverviewData, 'Need liveOverviewData from overview test')
+  const baseLiveOv = await ensureLiveOverviewData()
+  assert.ok(baseLiveOv, 'Need overview data for client.js render test')
+  // 构造稳定合成的 #2718 客观卷与典型未解 A 题/待复盘快照叠加到前端渲染测试，确保孩子真实提分或写完错题卡后回归测试仍 100% 稳定
+  const syntheticGesp8ForClient = {
+    ...(baseLiveOv.gesp8 || {}),
+    needsPostMortem:
+      Array.isArray(baseLiveOv.gesp8?.needsPostMortem) && baseLiveOv.gesp8.needsPostMortem.length > 0
+        ? baseLiveOv.gesp8.needsPostMortem
+        : [
+            {
+              pid: '1344',
+              luoguPid: 'P14079',
+              session: '202509',
+              title: '最短距离',
+              archetype: 'A',
+              attempts: 3,
+              solved: true,
+              tag: '最短路',
+            },
+          ],
+    quadrants: (baseLiveOv.gesp8?.quadrants || []).map((qd) => ({
+      ...qd,
+      items: (qd.items || []).map((p) => (p.pid === '1504' ? { ...p, solved: false, attempts: 0 } : p)),
+    })),
+    objectivePapers: (baseLiveOv.gesp8?.objectivePapers || []).map((p) =>
+      p.pid === '2718'
+        ? {
+            ...p,
+            attempts: 1,
+            rawBest: 28,
+            scaledBest: 28,
+            latestRawScore: 28,
+            latestScaled: 28,
+            meetsTarget: false,
+            latestAt: '2026-12-01T10:00:00Z',
+            submissionKey: 'syn-2718-rec1',
+            wrongDetailPending: false,
+            wrongQuestions: [1, 2, 4, 6, 13, 15, 18, 20, 22, 23, 25],
+            wrongChoices: { '1': 'C', '15': 'C' },
+            activeClearedQids: [],
+            remainingWrongCount: 11,
+            historicalClearedCount: 0,
+          }
+        : p,
+    ),
+  }
+  const stableOverviewData = { ...baseLiveOv, gesp8: syntheticGesp8ForClient }
   const code = await fs.readFile(path.join(REPO_ROOT, 'plugins/dsh-oi-coach/client.js'), 'utf8')
 
   let pluginDef = null
@@ -1744,9 +1801,17 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
         json: async () => ({
           ok: true,
           data: {
-            ...liveOverviewData,
+            ...stableOverviewData,
             latestHomework: syntheticMockHomework,
-            quizProgress: { ...(liveOverviewData.quizProgress || {}), gesp8Answers: { 'oop-2': 1 }, objCleared: {}, retestRecords: {}, dailyModeling: {} },
+            quizProgress: {
+              ...(stableOverviewData.quizProgress || {}),
+              gesp8Answers: { 'oop-2': 1 },
+              objCleared: {},
+              objClearedAttempts: {},
+              retestRecords: {},
+              dailyModeling: {},
+              habitChecks: { 'sub-mod-norm': { count: 4, lastCheckedAt: '2026-12-07T12:00:00Z' } },
+            },
           },
         }),
       }
@@ -2222,18 +2287,18 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   const coachRootText = flattenText(tree)
   assert.ok(coachRootText.includes('闭卷回炉闹钟') && coachRootText.includes('793 空间跳跃') && coachRootText.includes('2718 GESP202609客观题重测'), 'Expanded review drawer missing retestAlarm items')
-  const retestCheckBtn = findButtons(tree).find((b) => flattenText(b).includes('独立 AC 打卡'))
-  assert.ok(retestCheckBtn, 'Missing ✓ 独立 AC 打卡 button on retest card')
+  const retestCheckBtn = findButtons(tree).find((b) => flattenText(b).includes('自报已完成'))
+  assert.ok(retestCheckBtn, 'Missing 📝 自报已完成 button on retest card')
   retestCheckBtn.props.onClick()
   tree = slots.main()
-  assert.ok(flattenText(tree).includes('闭卷已过'), 'Clicking 独立 AC 打卡 must mark retest item passed')
-  const firstRetest = liveOverviewData.retestAlarm?.items?.[0]
+  assert.ok(flattenText(tree).includes('自报已完成（待核验）'), 'Clicking 自报已完成 must mark retest item as self-reported passed')
+  const firstRetest = stableOverviewData.retestAlarm?.items?.[0]
   if (firstRetest) {
     const prevSt = firstRetest.status
     firstRetest.status = 'passed'
     findButtons(tree).find((b) => flattenText(b).includes('重置')).props.onClick()
     tree = slots.main()
-    assert.ok(!flattenText(tree).includes('闭卷已过'), 'Clicking ↩ 重置 must immediately revert passed retest item to pending even when overview item.status was passed')
+    assert.ok(!flattenText(tree).includes('自报已完成（待核验）'), 'Clicking ↩ 重置 must immediately revert passed retest item to pending even when overview item.status was passed')
     firstRetest.status = prevSt
   } else {
     findButtons(tree).find((b) => flattenText(b).includes('重置')).props.onClick()
@@ -2321,7 +2386,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     'GESP8 board missing A/B/C archetype badges',
   )
   assert.ok(gespBoardText.includes('30秒排暗雷'), 'GESP8 board missing 30秒排暗雷 post-mortem banner for 2322/1344')
-  const gespByPid = new Map((liveOverviewData.gesp8?.problems || []).map((x) => [x.pid, x]))
+  const gespByPid = new Map((stableOverviewData.gesp8?.problems || []).map((x) => [x.pid, x]))
   if (gespByPid.get('1800')?.lockedMock) {
     assert.ok(!gespBoardText.includes('倍增跳步'), 'Locked mock #1800 on GESP8 board leaked algorithm tag!')
   }
@@ -2598,7 +2663,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   const prevFetchBeforeReset = globalThis.fetch
   globalThis.fetch = async (url, init) => {
     if (String(url).includes('/overview')) {
-      const baseHw = liveOverviewData.latestHomework || {}
+      const baseHw = stableOverviewData.latestHomework || {}
       const hwProbs = (Array.isArray(baseHw.problems) ? baseHw.problems : []).map((p) =>
         p.pid === '1344' ? { ...p, solved: true, bestScore: 100 } : ['790', '793', '797'].includes(p.pid) ? { ...p, solved: false } : p,
       )
@@ -2609,7 +2674,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
         json: async () => ({
           ok: true,
           data: {
-            ...liveOverviewData,
+            ...stableOverviewData,
             latestHomework: {
               ...baseHw,
               problems: hwProbs,
@@ -2638,10 +2703,30 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     'Authoritative empty server objCleared ({}) must reset stale localStorage green check instead of resurrecting it!',
   )
 
-  // Switch to 🏆 100分全真模考舱 (verify early-solved substitute protection) & 🛡️ 四大模板排雷卡
+  // Switch to 🏆 100分全真模考舱 (verify early-solved substitute protection + live start/substitute button clicks) & 🛡️ 四大模板排雷卡
   findButtons(tree).find((b) => flattenText(b).includes('100分全真模考舱')).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('全真模考一') && flattenText(tree).includes('全真模考二') && flattenText(tree).includes('模考真实度保护'), 'GESP8 mock cabin missing suites or early-solved warning')
+  const startMockBtn = findButtons(tree).find((b) => flattenText(b).includes('开启 180 分钟本场模考'))
+  assert.ok(startMockBtn, 'Mock cabin missing 开启 180 分钟本场模考 button')
+  await startMockBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 20))
+  tree = slots.main()
+  const afterMockClickText = flattenText(tree)
+  assert.ok(
+    afterMockClickText.includes('180 分钟限时计分窗口') && !afterMockClickText.includes('showAutoDismissNotice') && !afterMockClickText.includes('更新本场模考状态失败'),
+    `Clicking 开启 180 分钟本场模考 must show clean notice with zero error, got: ${afterMockClickText.slice(0, 400)}`,
+  )
+  const pickSubBtn = findButtons(tree).find((b) => flattenText(b).includes('选为本场替补'))
+  if (pickSubBtn) {
+    await pickSubBtn.props.onClick()
+    await new Promise((r) => setTimeout(r, 20))
+    tree = slots.main()
+    assert.ok(
+      flattenText(tree).includes('已锁定替补真题') && !flattenText(tree).includes('更新本场模考状态失败'),
+      'Clicking 选为本场替补 must succeed cleanly',
+    )
+  }
   findButtons(tree).find((b) => flattenText(b).includes('四大模板排雷卡')).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('堆优化 Dijkstra') && flattenText(tree).includes('priority_queue'), 'GESP8 templates subtab missing Dijkstra skeleton')
@@ -3564,9 +3649,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.5.5, stale wording cleanup & v1.5.5 fixes assertions
+      // 5. Version 1.5.6, stale wording cleanup & v1.5.6 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.5.5', 'package.json version must be 1.5.5')
+      assert.equal(pkgJson.version, '1.5.6', 'package.json version must be 1.5.6')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3574,11 +3659,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.5.5') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.5 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.5.6') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.6 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.5.5'",
+        "APP_VERSION = '1.5.6'",
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5099,15 +5184,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.5
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.5'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.5.5 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.6
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.6'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.5.6 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.5'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.5 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.6'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.6 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -5311,7 +5396,7 @@ if (process.platform !== 'win32') {
       await new Promise((r) => truncServer.close(r))
     }
 
-    // 3. Real /api/overview retestAlarm must NOT produce ghost oilibaitian-20 and un-AC'd #1800 must stay waitingAc
+    // 3. Real /api/overview retestAlarm must NOT produce ghost oilibaitian-20 and keeps waitingAc/dueNow invariants (resilient even after #1800 gets AC)
     const { res: rOv, out: oOv, json: jOv } = makeRes()
     await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv)
     assert.equal(oOv.status, 200)
@@ -5319,8 +5404,16 @@ if (process.platform !== 'win32') {
     assert.ok(!retestItems.some((x) => x.id === 'oilibaitian-20' || x.pid === '20'), 'Ghost problem oilibaitian-20 leaked into retestAlarm!')
     const item1800 = retestItems.find((x) => x.id === 'oilibaitian-1800')
     assert.ok(item1800, 'Expected oilibaitian-1800 in retestAlarm')
-    assert.equal(item1800.waitingAc, true, 'Un-AC problem #1800 ("AC 后隔 3~5 天") must be waitingAc=true')
-    assert.equal(item1800.dueNow, false, 'Un-AC problem #1800 must not alarm as dueNow=true')
+    if (item1800.waitingAc) {
+      assert.equal(item1800.dueNow, false, 'Un-AC problem #1800 must not alarm as dueNow=true')
+    }
+    const item2833 = retestItems.find((x) => x.id === 'oilibaitian-2833')
+    if (item2833 && item2833.status !== 'passed') {
+      assert.ok(
+        !String(item2833.reason || '').includes('鸡兔同笼') && !String(item2833.reason || '').includes('逆元') && !item2833.parentNote,
+        `Closed-book retest #2833 must NOT leak method hints before passing, got: ${JSON.stringify(item2833)}`,
+      )
+    }
 
     // 4. Combinatorics dynamic passScore (10/12 must NOT pass when passScore=11) & atomic .env.local dedup
     const tmpComboDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v152-'))
@@ -5544,6 +5637,451 @@ if (process.platform !== 'win32') {
     )
 
     return 'Node v22 CONNECT proxy + SSE truncation + retest ghost fix + dynamic passScore + .env dedup + obj gate + v1.5.3 OJ MD/scroll/tone verified'
+  })
+
+  await test('v1.5.6 Codex audit fixes: mock session isolation, submission-bound objCleared, anti-spoiler retest & safe Mac scoped sync', async () => {
+    const tmp156 = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v156-'))
+    let dispose156 = null
+    try {
+      await fs.mkdir(path.join(tmp156, 'training', 'sync_logs'), { recursive: true })
+      await fs.mkdir(path.join(tmp156, 'training', 'problem_cache'), { recursive: true })
+      await fs.mkdir(path.join(tmp156, 'profile'), { recursive: true })
+
+      // Seed synthetic isolated student workspace:
+      // - #2322 & #2321 historically AC (100), #1800 historically attempted (25, unsolved), #2632 submitted 36/50
+      // - #2718 attempt 1 (Dec 1, 28/50, 11 wrong, all 11 cleared Dec 1 14:00) + attempt 2 (Dec 12, 44/50, 3 wrong [1,6,15])
+      const oiRecs = [
+        { _id: 'rec-2322-old', pid: '2322', status: 1, score: 100, judgeAt: '2026-12-05T10:00:00Z' },
+        { _id: 'rec-2321-old', pid: '2321', status: 1, score: 100, judgeAt: '2026-12-05T11:00:00Z' },
+        { _id: 'rec-1800-old', pid: '1800', status: 7, score: 25, judgeAt: '2026-12-10T10:00:00Z' },
+        { _id: 'rec-2632-old', pid: '2632', status: 2, score: 36, judgeAt: '2026-12-12T08:00:00Z' },
+        { _id: 'rec-2718-a1', pid: '2718', status: 2, score: 28, judgeAt: '2026-12-01T10:00:00Z' },
+        { _id: 'rec-2718-a2', pid: '2718', status: 2, score: 44, judgeAt: '2026-12-12T09:00:00Z' },
+      ]
+      await fs.writeFile(path.join(tmp156, 'training', 'sync_logs', 'oilibaitian_uid79_records.json'), JSON.stringify(oiRecs), 'utf8')
+      await fs.writeFile(path.join(tmp156, 'training', 'sync_logs', 'all_submissions_timeline.json'), JSON.stringify([]), 'utf8')
+      await fs.writeFile(path.join(tmp156, 'training', 'sync_logs', 'solved_timeline.json'), JSON.stringify([]), 'utf8')
+      // Cache for 2718 initially STALE (still at attempt 1 rec-2718-a1)
+      await fs.writeFile(
+        path.join(tmp156, 'training', 'problem_cache', 'oilibaitian_2718.json'),
+        JSON.stringify({
+          platform: '信奥李拜天',
+          pid: '2718',
+          title: '2718 [GESP202609八级] 客观题',
+          is_objective: true,
+          max_score: 50,
+          attempts: 1,
+          latest_score: 28,
+          latest_record_id: 'rec-2718-a1',
+          latest_judge_at: '2026-12-01T10:00:00Z',
+          statement: '1. 测试题干',
+          wrong_questions: [1, 2, 4, 6, 13, 15, 18, 20, 22, 23, 25],
+          wrong_choices: { '1': 'C', '6': 'B', '15': 'C' },
+        }),
+        'utf8',
+      )
+      await fs.writeFile(
+        path.join(tmp156, 'training', 'quiz_progress.json'),
+        JSON.stringify({
+          gesp8Answers: {},
+          firstAttempts: {},
+          history: [],
+          objCleared: {
+            '2718': {
+              '1': '2026-12-01T14:00:00Z',
+              '2': '2026-12-01T14:05:00Z',
+              '4': '2026-12-01T14:10:00Z',
+              '6': '2026-12-01T14:15:00Z',
+              '13': '2026-12-01T14:20:00Z',
+              '15': '2026-12-01T14:25:00Z',
+              '18': '2026-12-01T14:30:00Z',
+              '20': '2026-12-01T14:35:00Z',
+              '22': '2026-12-01T14:40:00Z',
+              '23': '2026-12-01T14:45:00Z',
+              '25': '2026-12-01T14:50:00Z',
+            },
+          },
+          retestRecords: {},
+        }),
+        'utf8',
+      )
+      await fs.writeFile(
+        path.join(tmp156, 'profile', 'thinking_profile.md'),
+        [
+          '# 思维画像',
+          '## 二、 待闭卷复测检验清单',
+          '- [ ] `oilibaitian #790 公倍数问题`（待独立突破满分）',
+          '- [ ] `oilibaitian #2833 [ABC145D] Knight`（2026-12-07 轻启发 AC → 建议 3~5 天后闭卷独立写出鸡兔同笼定跳步次数 + 阶乘预处理每步取模 + 费马逆元 1 发 AC）',
+          '- [ ] `oilibaitian #1800 [GESP202603 八级] 消息查找`（2026-12-10 盲写 25 分 → AC 后隔 3~5 天闭卷独立重写检验）',
+        ].join('\n'),
+        'utf8',
+      )
+
+      const mountIso = () => {
+        const rMap = new Map()
+        let disp = null
+        pluginMod.apply(
+          {
+            inject(deps, fn) {
+              if (deps.includes('webServer')) {
+                fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => rMap.set(p, handler) } })
+              }
+            },
+            on(ev, cb) {
+              if (ev === 'dispose') disp = cb
+            },
+          },
+          { workspace: tmp156 },
+        )
+        return { rMap, disp }
+      }
+      let iso = mountIso()
+      dispose156 = iso.disp
+
+      // --- #1 Mock exam isolation before starting session ---
+      {
+        const { res, out, json } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), res)
+        assert.equal(out.status, 200)
+        const d = json().data
+        const m1 = d.gesp8.mockSuites.find((x) => x.id === 'mock-202603')
+        const m2 = d.gesp8.mockSuites.find((x) => x.id === 'mock-202606')
+        assert.equal(m1.t1.familiar, true, '#1800 attempted (25 pts, unsolved) must be flagged familiar=true')
+        assert.equal(m1.hasFamiliarConflict, true, 'mock-202603 must flag hasFamiliarConflict for touched #1800')
+        assert.equal(m2.historicalTotalScore, 86, 'Historical best sum should be preserved separately as 86')
+        assert.equal(m2.totalScore, null, 'Without starting a timed mock session, totalScore must be null (NOT 86!)')
+        assert.equal(m2.passed80, false, 'Historical 86 must NOT trigger passed80')
+        assert.equal(m2.passed85, false, 'Historical 86 must NOT trigger passed85')
+        assert.equal(m2.hasEarlySolvedConflict, true, 'Early-solved conflict must stay visible even after obj 2632 has attempts!')
+
+        // --- #2 Stale cache detection ---
+        const p2718Stale = d.gesp8.objectivePapers.find((x) => x.pid === '2718')
+        assert.equal(p2718Stale.wrongDetailPending, true, 'Stale cache (rec-2718-a1 vs rec-2718-a2) must set wrongDetailPending=true')
+        assert.deepEqual(p2718Stale.wrongQuestions, [], 'Stale cache must NOT show outdated Attempt-1 wrongQuestions')
+        const { res: rPvStale, json: jPvStale } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', '/dsh-oi-coach/api/problem-preview?q=2718'), rPvStale)
+        assert.equal(jPvStale().problem.wrongDetailPending, true, 'problem-preview must also report wrongDetailPending=true when cache is stale')
+        assert.deepEqual(jPvStale().problem.wrongQuestions, [])
+
+        // --- #3 Anti-spoiler retest + unscheduled + waitingAc ---
+        const rt790 = d.retestAlarm.items.find((x) => x.id === 'oilibaitian-790')
+        const rt2833 = d.retestAlarm.items.find((x) => x.id === 'oilibaitian-2833')
+        const rt1800 = d.retestAlarm.items.find((x) => x.id === 'oilibaitian-1800')
+        assert.equal(rt790.scheduleStatus, 'unscheduled', 'Dateless retest item must be unscheduled')
+        assert.equal(rt790.dueDate, '', 'Unscheduled retest item must have empty dueDate')
+        assert.equal(rt790.dueNow, false, 'Unscheduled retest item must NOT alarm as dueNow')
+        assert.ok(
+          !rt2833.reason.includes('鸡兔同笼') && !rt2833.reason.includes('费马逆元') && !rt2833.parentNote,
+          'Closed-book #2833 must NOT leak method hints before passing',
+        )
+        assert.equal(rt1800.waitingAc, true)
+        assert.equal(rt1800.dueNow, false)
+      }
+
+      // --- #3 Server blocks closed-book pass check-in on waitingAc item, client oral_passed spoof, and simulateWindows parent_verified ---
+      {
+        const { res, out } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            retestUpdate: { id: 'oilibaitian-1800', status: 'passed', evidence: 'self_report' },
+          }),
+          res,
+        )
+        assert.equal(out.status, 400, 'Server MUST reject passed check-in for waitingAc item #1800')
+      }
+      {
+        const { res: rOral, out: oOral } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            retestUpdate: { id: 'oilibaitian-2833', status: 'passed', evidence: 'oral_passed' },
+          }),
+          rOral,
+        )
+        assert.equal(oOral.status, 403, 'Client MUST NOT spoof evidence="oral_passed"')
+      }
+      {
+        // Child self_report must NOT unlock parentNote method spoiler!
+        const { res: rSelf, out: oSelf } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            retestUpdate: { id: 'oilibaitian-2833', status: 'passed', evidence: 'self_report' },
+          }),
+          rSelf,
+        )
+        assert.equal(oSelf.status, 200)
+        const { res: rOvSelf, json: jOvSelf } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOvSelf)
+        const rt2833Self = jOvSelf().data.retestAlarm.items.find((x) => x.id === 'oilibaitian-2833')
+        assert.equal(rt2833Self.verifiedPassed, false)
+        assert.equal(rt2833Self.parentNote, undefined, 'Child self_report MUST NOT expose parentNote spoiler!')
+        // Reset back to pending
+        const { res: rClr } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            retestUpdate: { id: 'oilibaitian-2833', status: 'pending' },
+          }),
+          rClr,
+        )
+      }
+      {
+        // simulateWindows: true must reject parent_verified with 403
+        const winRMap = new Map()
+        let winDisp = null
+        pluginMod.apply(
+          {
+            inject(deps, fn) {
+              if (deps.includes('webServer')) {
+                fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => winRMap.set(p, handler) } })
+              }
+            },
+            on(ev, cb) {
+              if (ev === 'dispose') winDisp = cb
+            },
+          },
+          { workspace: tmp156, simulateWindows: true },
+        )
+        try {
+          const { res: rPvWin, out: oPvWin } = makeRes()
+          await winRMap.get('/dsh-oi-coach/api/quiz-progress')(
+            makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+              retestUpdate: { id: 'oilibaitian-2833', status: 'passed', evidence: 'parent_verified' },
+            }),
+            rPvWin,
+          )
+          assert.equal(oPvWin.status, 403, 'Windows child mode MUST reject parent_verified with 403')
+        } finally {
+          if (typeof winDisp === 'function') winDisp()
+        }
+      }
+
+      // --- #3 Delayed first AC on 2026-12-12 moves #1800 dueDate to 2026-12-15 (NOT 2026-12-13!) ---
+      await fs.writeFile(
+        path.join(tmp156, 'training', 'sync_logs', 'solved_timeline.json'),
+        JSON.stringify([{ platform: '信奥李拜天', pid: '1800', date: '2026-12-12', timestamp: '2026-12-12T10:00:00+08:00' }]),
+        'utf8',
+      )
+      {
+        const { res, json } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), res)
+        const rt1800After = json().data.retestAlarm.items.find((x) => x.id === 'oilibaitian-1800')
+        assert.equal(rt1800After.waitingAc, false)
+        assert.equal(rt1800After.firstAcDate, '2026-12-12')
+        assert.equal(rt1800After.dueDate, '2026-12-15', 'Due date must be 3 days after actual first AC (2026-12-15), NOT old note date')
+      }
+
+      // --- #2 Updated cache for Attempt 2 (44 pts, 3 previously-missed wrong [1,6,15]) ---
+      await fs.writeFile(
+        path.join(tmp156, 'training', 'problem_cache', 'oilibaitian_2718.json'),
+        JSON.stringify({
+          platform: '信奥李拜天',
+          pid: '2718',
+          title: '2718 [GESP202609八级] 客观题',
+          is_objective: true,
+          max_score: 50,
+          attempts: 2,
+          latest_score: 44,
+          latest_record_id: 'rec-2718-a2',
+          latest_judge_at: '2026-12-12T09:00:00Z',
+          statement: '1. 测试题干',
+          wrong_questions: [1, 6, 15],
+          wrong_choices: { '1': 'D', '6': 'A', '15': 'B' },
+        }),
+        'utf8',
+      )
+      {
+        const { res, json } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), res)
+        const p2718 = json().data.gesp8.objectivePapers.find((x) => x.pid === '2718')
+        assert.equal(p2718.wrongDetailPending, false)
+        assert.equal(p2718.submissionKey, 'rec-2718-a2')
+        assert.deepEqual(p2718.activeClearedQids, [], 'Previously cleared Dec-1 questions MUST NOT auto-clear Dec-12 retake!')
+        assert.equal(p2718.remainingWrongCount, 3, 'Attempt 2 must show 3 pending wrong questions')
+        assert.equal(p2718.historicalClearedCount, 11, 'Historical 11 cleared questions must be preserved separately')
+      }
+      // Clear Q1 specifically for rec-2718-a2, then toggle OFF and verify Attempt-1 historicalClearedCount=11 is preserved!
+      {
+        const { res, out } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            objClearedToggle: { pid: '2718', qid: 1, cleared: true, submissionKey: 'rec-2718-a2' },
+          }),
+          res,
+        )
+        assert.equal(out.status, 200)
+        const { res: r2, json: j2 } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), r2)
+        const p2718 = j2().data.gesp8.objectivePapers.find((x) => x.pid === '2718')
+        assert.deepEqual(p2718.activeClearedQids, [1])
+        assert.equal(p2718.remainingWrongCount, 2)
+        assert.equal(p2718.historicalClearedCount, 11)
+
+        const { res: rOff, out: oOff } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            objClearedToggle: { pid: '2718', qid: 1, cleared: false, submissionKey: 'rec-2718-a2' },
+          }),
+          rOff,
+        )
+        assert.equal(oOff.status, 200)
+        const { res: r3, json: j3 } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), r3)
+        const p2718Off = j3().data.gesp8.objectivePapers.find((x) => x.pid === '2718')
+        assert.deepEqual(p2718Off.activeClearedQids, [])
+        assert.equal(p2718Off.remainingWrongCount, 3)
+        assert.equal(p2718Off.historicalClearedCount, 11, 'Toggling OFF Q1 on Attempt 2 must NOT erase Attempt 1 legacy history!')
+      }
+
+      // --- #1 Select substitute + verify substitute own stats before start + duplicate/finished guards + strict window scoring ---
+      {
+        const { res: rSub, out: oSub } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            mockSessionAction: { action: 'select_substitute', mockId: 'mock-202606', slot: 't1', pid: '786' },
+          }),
+          rSub,
+        )
+        assert.equal(oSub.status, 200)
+        // Duplicate substitute across t1 and t2 must be rejected
+        const { res: rDup, out: oDup } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            mockSessionAction: { action: 'select_substitute', mockId: 'mock-202606', slot: 't2', pid: '786' },
+          }),
+          rDup,
+        )
+        assert.equal(oDup.status, 400, 'Selecting the same substitute PID for both t1 and t2 must be rejected')
+        // Reload plugin fresh to prove substitute choice persists across restarts AND pre-start slot shows substitute's own unattempted stats (NOT original #2322!)
+        if (typeof dispose156 === 'function') dispose156()
+        iso = mountIso()
+        dispose156 = iso.disp
+        const { res: rPre, json: jPre } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rPre)
+        const m2Pre = jPre().data.gesp8.mockSuites.find((x) => x.id === 'mock-202606')
+        assert.equal(m2Pre.t1.pid, '786')
+        assert.equal(m2Pre.t1.attempts, 0, 'Unattempted substitute #786 must NOT inherit original #2322 attempts')
+        assert.equal(m2Pre.t1.historicalPoints, null, 'Unattempted substitute #786 must NOT inherit original #2322 historicalPoints')
+        assert.equal(m2Pre.t1.solved, false, 'Unattempted substitute #786 must NOT inherit original #2322 solved=true')
+        assert.ok(m2Pre.obj.submissionKey && m2Pre.obj.latestAt, 'Mock obj slot must carry submissionKey and latestAt')
+
+        const { res: rStart, out: oStart, json: jStart } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            mockSessionAction: { action: 'start', mockId: 'mock-202606', durationMinutes: 180 },
+          }),
+          rStart,
+        )
+        assert.equal(oStart.status, 200)
+        const sess = jStart().mockSessions['mock-202606']
+        assert.equal(sess.slots.t1.pid, '786', 'Started mock session must lock persisted substitute #786 for T1')
+        const inWinIso = new Date(Date.parse(sess.startedAt) + 120_000).toISOString()
+        const outWinIso = new Date(Date.parse(sess.endsAt) + 600_000).toISOString()
+
+        // Add ONLY obj (36 pts) in window + original 2322 (should NOT count because substitute 786 is locked!) + out-of-window 786 (should NOT count!)
+        const nextRecs = [
+          ...oiRecs,
+          { _id: 'rec-2632-in', pid: '2632', status: 2, score: 36, judgeAt: inWinIso },
+          { _id: 'rec-2322-in', pid: '2322', status: 1, score: 100, judgeAt: inWinIso },
+          { _id: 'rec-786-out', pid: '786', status: 1, score: 100, judgeAt: outWinIso },
+        ]
+        await fs.writeFile(path.join(tmp156, 'training', 'sync_logs', 'oilibaitian_uid79_records.json'), JSON.stringify(nextRecs), 'utf8')
+        const { res: rMid, json: jMid } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rMid)
+        const m2Mid = jMid().data.gesp8.mockSuites.find((x) => x.id === 'mock-202606')
+        assert.equal(m2Mid.completedSlots, 1, 'Only in-window obj submission should count (1/3)')
+        assert.equal(m2Mid.completedAll3, false)
+        assert.equal(m2Mid.totalScore, 36)
+        assert.equal(m2Mid.passed80, false)
+        assert.equal(m2Mid.passed85, false)
+
+        // Now submit locked substitute #786 (100) and #2321 (100) inside the window -> 36 + 25 + 25 = 86 (3/3, passed85)
+        nextRecs.push(
+          { _id: 'rec-786-in', pid: '786', status: 1, score: 100, judgeAt: inWinIso },
+          { _id: 'rec-2321-in', pid: '2321', status: 1, score: 100, judgeAt: inWinIso },
+        )
+        await fs.writeFile(path.join(tmp156, 'training', 'sync_logs', 'oilibaitian_uid79_records.json'), JSON.stringify(nextRecs), 'utf8')
+        const { res: rEnd, json: jEnd } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rEnd)
+        const m2End = jEnd().data.gesp8.mockSuites.find((x) => x.id === 'mock-202606')
+        assert.equal(m2End.completedSlots, 3)
+        assert.equal(m2End.completedAll3, true)
+        assert.equal(m2End.totalScore, 86)
+        assert.equal(m2End.passed85, true)
+
+        // Finish session -> select_substitute on finished session must be rejected
+        const { res: rFin, out: oFin } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            mockSessionAction: { action: 'finish', mockId: 'mock-202606' },
+          }),
+          rFin,
+        )
+        assert.equal(oFin.status, 200)
+        const { res: rFinSub, out: oFinSub } = makeRes()
+        await iso.rMap.get('/dsh-oi-coach/api/quiz-progress')(
+          makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+            mockSessionAction: { action: 'select_substitute', mockId: 'mock-202606', slot: 't2', pid: '787' },
+          }),
+          rFinSub,
+        )
+        assert.equal(oFinSub.status, 400, 'Selecting substitute on a finished mock session must be rejected')
+      }
+
+      // --- #7 Safe Mac scoped sync_mac.sh test in real isolated git repo ---
+      const gitTmp = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-sync-mac-'))
+      try {
+        const bareDir = path.join(gitTmp, 'remote.git')
+        const workDir = path.join(gitTmp, 'work')
+        const gitRun = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+        await fs.mkdir(bareDir, { recursive: true })
+        await fs.mkdir(workDir, { recursive: true })
+        gitRun(['init', '--bare', '-b', 'main'], bareDir)
+        gitRun(['init', '-b', 'main'], workDir)
+        gitRun(['config', 'user.name', 'Test Parent'], workDir)
+        gitRun(['config', 'user.email', 'parent@test.local'], workDir)
+        await fs.mkdir(path.join(workDir, 'scripts'), { recursive: true })
+        await fs.mkdir(path.join(workDir, 'plugins', 'dsh-oi-coach'), { recursive: true })
+        await fs.mkdir(path.join(workDir, 'training'), { recursive: true })
+        await fs.mkdir(path.join(workDir, 'profile', 'reports'), { recursive: true })
+        await fs.copyFile(path.join(REPO_ROOT, 'scripts', 'sync_mac.sh'), path.join(workDir, 'scripts', 'sync_mac.sh'))
+        await fs.writeFile(path.join(workDir, 'plugins', 'dsh-oi-coach', 'index.js'), 'export const v = 1\n', 'utf8')
+        await fs.writeFile(path.join(workDir, 'training', 'quiz_progress.json'), '{"v":1}\n', 'utf8')
+        gitRun(['add', '-A'], workDir)
+        gitRun(['commit', '-m', 'init repo'], workDir)
+        gitRun(['remote', 'add', 'origin', bareDir], workDir)
+        gitRun(['push', '-u', 'origin', 'main'], workDir)
+        const remoteBefore = gitRun(['rev-parse', 'HEAD'], bareDir)
+
+        // Add 1 unpublished dev commit + 1 staged code edit + 1 untracked PDF + 1 modified learning file
+        await fs.writeFile(path.join(workDir, 'plugins', 'dsh-oi-coach', 'index.js'), 'export const v = 2\n', 'utf8')
+        gitRun(['add', 'plugins/dsh-oi-coach/index.js'], workDir)
+        gitRun(['commit', '-m', 'feat: unpublished dev work'], workDir)
+
+        await fs.writeFile(path.join(workDir, 'plugins', 'dsh-oi-coach', 'index.js'), 'export const v = 3\n', 'utf8')
+        gitRun(['add', 'plugins/dsh-oi-coach/index.js'], workDir) // pre-staged code change!
+        await fs.writeFile(path.join(workDir, 'profile', 'reports', 'untracked.pdf'), '%PDF-1.4\n', 'utf8') // untracked PDF!
+        await fs.writeFile(path.join(workDir, 'training', 'quiz_progress.json'), '{"v":2}\n', 'utf8') // learning change!
+
+        const syncOut = execFileSync('bash', ['scripts/sync_mac.sh', 'parent(mac): sync test'], {
+          cwd: workDir,
+          encoding: 'utf8',
+        })
+        assert.ok(syncOut.includes('[暂停推送]'), `Expected sync_mac.sh to pause push on unpublished dev commit, got:\n${syncOut}`)
+        const lastCommitFiles = gitRun(['show', '--name-only', '--pretty=format:', 'HEAD'], workDir)
+        assert.equal(lastCommitFiles.trim(), 'training/quiz_progress.json', `Sync commit must ONLY include learning file, got: ${lastCommitFiles}`)
+        const stillStaged = gitRun(['diff', '--cached', '--name-only'], workDir)
+        assert.equal(stillStaged.trim(), 'plugins/dsh-oi-coach/index.js', 'Pre-staged code edit MUST remain staged untouched!')
+        const untracked = gitRun(['ls-files', '--others', '--exclude-standard'], workDir)
+        assert.ok(untracked.includes('profile/reports/untracked.pdf'), 'Untracked PDF MUST remain untracked!')
+        const remoteAfter = gitRun(['rev-parse', 'HEAD'], bareDir)
+        assert.equal(remoteAfter, remoteBefore, 'Unpublished dev commit MUST NOT be pushed to origin/main!')
+      } finally {
+        await fs.rm(gitTmp, { recursive: true, force: true })
+      }
+    } finally {
+      if (typeof dispose156 === 'function') dispose156()
+      await fs.rm(tmp156, { recursive: true, force: true })
+    }
+    return 'mock session isolation + substitute persist + submission-bound objCleared + stale cache + anti-spoiler retest + waitingAc 400 + delayed first-AC dueDate + safe Mac scoped sync verified'
   })
 }
 

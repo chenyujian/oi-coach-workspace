@@ -1840,7 +1840,107 @@ const GESP8_MOCK_PID_SET = new Set([
   ...GESP8_MOCK_DEFS.flatMap((m) => [m.objPid, m.t1Pid, m.t2Pid]),
 ])
 
-function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assignedPidSet = new Set(), objCacheByPid = new Map()) {
+function parseIsoMs(ts) {
+  if (!ts) return NaN
+  const ms = Date.parse(String(ts))
+  return Number.isFinite(ms) ? ms : NaN
+}
+
+export function computeObjCacheSyncState(recs, cached) {
+  const sorted = [...(Array.isArray(recs) ? recs : [])].sort((a, b) =>
+    String(a?.judgeAt || '').localeCompare(String(b?.judgeAt || '')),
+  )
+  const latestRec = sorted.length > 0 ? sorted[sorted.length - 1] : null
+  const latestRecordId = latestRec?._id ? String(latestRec._id) : ''
+  const latestAt = latestRec?.judgeAt ? String(latestRec.judgeAt) : ''
+  const latestRawScore = latestRec && latestRec.score !== undefined && latestRec.score !== null ? Number(latestRec.score) : null
+  const submissionKey = latestRecordId || (latestAt ? `at:${latestAt}` : sorted.length > 0 ? `cnt:${sorted.length}` : '')
+  if (sorted.length === 0) {
+    return { latestRec, latestRecordId, latestAt, latestRawScore, submissionKey, cacheSynced: true, wrongDetailPending: false }
+  }
+  if (!cached || typeof cached !== 'object') {
+    return { latestRec, latestRecordId, latestAt, latestRawScore, submissionKey, cacheSynced: false, wrongDetailPending: true }
+  }
+  let cacheSynced = false
+  if (cached.latest_record_id && latestRecordId) {
+    cacheSynced = String(cached.latest_record_id) === latestRecordId
+  } else if (cached.latest_judge_at && latestAt) {
+    cacheSynced = String(cached.latest_judge_at) === latestAt
+  } else {
+    const cachedAttempts = Number(cached.attempts || 0)
+    const scoreMatches =
+      cached.latest_score === undefined ||
+      cached.latest_score === null ||
+      latestRawScore === null ||
+      Number(cached.latest_score) === latestRawScore
+    cacheSynced = cachedAttempts >= sorted.length && scoreMatches
+  }
+  return {
+    latestRec,
+    latestRecordId,
+    latestAt,
+    latestRawScore,
+    submissionKey,
+    cacheSynced,
+    wrongDetailPending: !cacheSynced,
+  }
+}
+
+export function resolveObjClearedForSubmission(pid, submissionKey, latestAt, objCleared = {}, objClearedAttempts = {}) {
+  const pidStr = String(pid || '').trim()
+  const activeMap = {}
+  const attemptBuckets =
+    objClearedAttempts && typeof objClearedAttempts === 'object' && objClearedAttempts[pidStr] && typeof objClearedAttempts[pidStr] === 'object'
+      ? objClearedAttempts[pidStr]
+      : {}
+  const exactBucket =
+    submissionKey && attemptBuckets[submissionKey] && typeof attemptBuckets[submissionKey] === 'object'
+      ? attemptBuckets[submissionKey]
+      : null
+  if (exactBucket) {
+    for (const [qid, ts] of Object.entries(exactBucket)) {
+      if (ts) activeMap[String(qid)] = String(ts)
+    }
+  }
+  const latestMs = parseIsoMs(latestAt)
+  const legacyMap =
+    objCleared && typeof objCleared === 'object' && objCleared[pidStr] && typeof objCleared[pidStr] === 'object'
+      ? objCleared[pidStr]
+      : {}
+  const historicalQids = new Set()
+  for (const [bKey, bMap] of Object.entries(attemptBuckets)) {
+    if (bKey === submissionKey || !bMap || typeof bMap !== 'object') continue
+    for (const [qid, ts] of Object.entries(bMap)) {
+      if (ts) historicalQids.add(String(qid))
+    }
+  }
+  for (const [qid, ts] of Object.entries(legacyMap)) {
+    if (!ts) continue
+    const tsMs = parseIsoMs(ts)
+    if (Number.isFinite(latestMs)) {
+      if (Number.isFinite(tsMs) && tsMs >= latestMs) {
+        if (!activeMap[String(qid)]) activeMap[String(qid)] = String(ts)
+      } else {
+        historicalQids.add(String(qid))
+      }
+    } else if (!submissionKey && !activeMap[String(qid)]) {
+      activeMap[String(qid)] = String(ts)
+    }
+  }
+  return {
+    activeMap,
+    historicalCount: historicalQids.size,
+  }
+}
+
+export function buildGesp8SprintStats(
+  oiRecords,
+  solvedList,
+  mistakeCards = [],
+  assignedPidSet = new Set(),
+  objCacheByPid = new Map(),
+  quizProgress = null,
+) {
   const recsByPid = new Map()
   for (const r of Array.isArray(oiRecords) ? oiRecords : []) {
     const pid = String(r?.pid || '')
@@ -1894,12 +1994,20 @@ function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assigne
     const maxScore = cached?.max_score ?? item.maxScore ?? 50
     const rawBest = recs.length > 0 ? Math.max(...recs.map((r) => Number(r?.score) || 0)) : null
     const scaledBest = scaleObjectiveTo50(rawBest, maxScore)
-    const latestAt = recs.length > 0
-      ? recs.map((r) => String(r?.judgeAt || '')).sort().at(-1) || null
-      : null
+    const syncMeta = computeObjCacheSyncState(recs, cached)
+    const latestScaled = scaleObjectiveTo50(syncMeta.latestRawScore, maxScore)
     const wrongQuestions =
-      recs.length > 0 && Array.isArray(cached?.wrong_questions) ? cached.wrong_questions : []
+      recs.length > 0 && syncMeta.cacheSynced && Array.isArray(cached?.wrong_questions) ? cached.wrong_questions : []
     const wrongChoices = pickWrongChoices(wrongQuestions, cached)
+    const clearInfo = resolveObjClearedForSubmission(
+      item.pid,
+      syncMeta.submissionKey,
+      syncMeta.latestAt,
+      quizProgress?.objCleared || {},
+      quizProgress?.objClearedAttempts || {},
+    )
+    const activeClearedQids = wrongQuestions.filter((q) => Boolean(clearInfo.activeMap[String(q)]))
+    const remainingWrongCount = Math.max(0, wrongQuestions.length - activeClearedQids.length)
     const enriched = {
       ...item,
       maxScore,
@@ -1907,10 +2015,18 @@ function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assigne
       attempts: recs.length,
       rawBest,
       scaledBest,
+      latestRawScore: syncMeta.latestRawScore,
+      latestScaled,
+      latestRecordId: syncMeta.latestRecordId,
+      submissionKey: syncMeta.submissionKey,
+      wrongDetailPending: syncMeta.wrongDetailPending,
       meetsTarget: scaledBest !== null && scaledBest >= 44,
-      latestAt,
+      latestAt: syncMeta.latestAt || null,
       wrongQuestions,
       wrongChoices,
+      activeClearedQids,
+      remainingWrongCount,
+      historicalClearedCount: clearInfo.historicalCount,
     }
     objByPid.set(item.pid, enriched)
     return enriched
@@ -1940,7 +2056,43 @@ function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assigne
     }
   }
 
+  const evalTimedSlot = (pid, isObjSlot, startedMs, endsMs) => {
+    const pRecs = (recsByPid.get(String(pid)) || []).filter((r) => {
+      const t = parseIsoMs(r?.judgeAt)
+      return Number.isFinite(t) && t >= startedMs && t <= endsMs
+    })
+    if (pRecs.length === 0) {
+      return { attempts: 0, points: null, rawBest: null, completed: false, solved: false, latestJudgeAt: null }
+    }
+    const rawBest = Math.max(...pRecs.map((r) => Number(r?.score) || 0))
+    const latestJudgeAt = pRecs.map((r) => String(r?.judgeAt || '')).sort().at(-1) || null
+    if (isObjSlot) {
+      const objMeta = objByPid.get(String(pid))
+      const maxScore = objMeta?.maxScore ?? 50
+      return {
+        attempts: pRecs.length,
+        points: scaleObjectiveTo50(rawBest, maxScore),
+        rawBest,
+        completed: true,
+        solved: false,
+        latestJudgeAt,
+      }
+    }
+    const solvedInWindow = pRecs.some((r) => Number(r?.status) === 1 || Number(r?.score) >= 100)
+    const effectiveRaw = solvedInWindow ? 100 : rawBest
+    return {
+      attempts: pRecs.length,
+      points: Math.round(effectiveRaw * 2.5) / 10,
+      rawBest: effectiveRaw,
+      completed: true,
+      solved: solvedInWindow,
+      latestJudgeAt,
+    }
+  }
+
   const usedSubPids = new Set()
+  const savedMockSessions =
+    quizProgress && typeof quizProgress.mockSessions === 'object' && quizProgress.mockSessions ? quizProgress.mockSessions : {}
   const mockSuites = GESP8_MOCK_DEFS.map((m) => {
     const obj = objByPid.get(m.objPid)
     const t1 = progByPid.get(m.t1Pid)
@@ -1948,16 +2100,85 @@ function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assigne
     const objPts = obj?.scaledBest ?? null
     const t1Pts = t1?.scaled25 ?? null
     const t2Pts = t2?.scaled25 ?? null
-    const objUntouched = (obj?.attempts || 0) === 0
-    const t1EarlySolved = Boolean(objUntouched && t1?.solved)
-    const t2EarlySolved = Boolean(objUntouched && t2?.solved)
-    const t1Substitute = t1EarlySolved ? pickSubstituteFor(t1, usedSubPids) : null
-    const t2Substitute = t2EarlySolved ? pickSubstituteFor(t2, usedSubPids) : null
-    const started = Boolean((obj?.attempts || 0) + (t1?.attempts || 0) + (t2?.attempts || 0) > 0)
-    const completedAll3 = objPts !== null && t1Pts !== null && t2Pts !== null
-    const totalScore = started
+    const t1Familiar = Boolean((t1?.attempts || 0) > 0 || t1?.solved)
+    const t2Familiar = Boolean((t2?.attempts || 0) > 0 || t2?.solved)
+    const t1EarlySolved = Boolean(t1?.solved)
+    const t2EarlySolved = Boolean(t2?.solved)
+    const t1Substitute = t1Familiar ? pickSubstituteFor(t1, usedSubPids) : null
+    const t2Substitute = t2Familiar ? pickSubstituteFor(t2, usedSubPids) : null
+    const savedSess = savedMockSessions[m.id] && typeof savedMockSessions[m.id] === 'object' ? savedMockSessions[m.id] : null
+    const selectedSubstitutes = {
+      ...(savedSess?.selectedSubstitutes?.t1 && progByPid.has(String(savedSess.selectedSubstitutes.t1))
+        ? { t1: String(savedSess.selectedSubstitutes.t1) }
+        : {}),
+      ...(savedSess?.selectedSubstitutes?.t2 && progByPid.has(String(savedSess.selectedSubstitutes.t2))
+        ? { t2: String(savedSess.selectedSubstitutes.t2) }
+        : {}),
+    }
+    const historicalStarted = Boolean((obj?.attempts || 0) + (t1?.attempts || 0) + (t2?.attempts || 0) > 0)
+    const historicalCompletedAll3 = objPts !== null && t1Pts !== null && t2Pts !== null
+    const historicalTotalScore = historicalStarted
       ? Math.round(((objPts || 0) + (t1Pts || 0) + (t2Pts || 0)) * 10) / 10
       : null
+
+    let session = null
+    const startedMs = parseIsoMs(savedSess?.startedAt)
+    const endsMs = parseIsoMs(savedSess?.endsAt)
+    if (Number.isFinite(startedMs) && Number.isFinite(endsMs) && endsMs >= startedMs) {
+      const slotObjPid = String(savedSess?.slots?.obj?.pid || m.objPid)
+      const slotT1Pid = String(savedSess?.slots?.t1?.pid || selectedSubstitutes.t1 || m.t1Pid)
+      const slotT2Pid = String(savedSess?.slots?.t2?.pid || selectedSubstitutes.t2 || m.t2Pid)
+      const objEval = evalTimedSlot(slotObjPid, true, startedMs, endsMs)
+      const t1Eval = evalTimedSlot(slotT1Pid, false, startedMs, endsMs)
+      const t2Eval = evalTimedSlot(slotT2Pid, false, startedMs, endsMs)
+      const completedSlots = [objEval, t1Eval, t2Eval].filter((x) => x.completed).length
+      const completedAll3 = completedSlots === 3
+      const sessionTotalScore =
+        completedSlots > 0
+          ? Math.round(((objEval.points || 0) + (t1Eval.points || 0) + (t2Eval.points || 0)) * 10) / 10
+          : null
+      const t1Meta = progByPid.get(slotT1Pid) || t1
+      const t2Meta = progByPid.get(slotT2Pid) || t2
+      session = {
+        startedAt: String(savedSess.startedAt),
+        endsAt: String(savedSess.endsAt),
+        status: savedSess.status === 'finished' ? 'finished' : 'active',
+        completedSlots,
+        completedAll3,
+        totalScore: sessionTotalScore,
+        passed80: completedAll3 && sessionTotalScore !== null && sessionTotalScore >= 80,
+        passed85: completedAll3 && sessionTotalScore !== null && sessionTotalScore >= 85,
+        slots: {
+          obj: { pid: slotObjPid, title: obj?.title || '', url: obj?.url || '', maxPoints: 50, ...objEval },
+          t1: {
+            pid: slotT1Pid,
+            originalPid: m.t1Pid,
+            isSubstitute: slotT1Pid !== m.t1Pid,
+            title: t1Meta?.title || '',
+            session: t1Meta?.session || '',
+            url: t1Meta?.url || '',
+            maxPoints: 25,
+            ...t1Eval,
+          },
+          t2: {
+            pid: slotT2Pid,
+            originalPid: m.t2Pid,
+            isSubstitute: slotT2Pid !== m.t2Pid,
+            title: t2Meta?.title || '',
+            session: t2Meta?.session || '',
+            url: t2Meta?.url || '',
+            maxPoints: 25,
+            ...t2Eval,
+          },
+        },
+      }
+    }
+
+    const activeT1Pid = session?.slots?.t1?.pid || selectedSubstitutes.t1 || m.t1Pid
+    const activeT2Pid = session?.slots?.t2?.pid || selectedSubstitutes.t2 || m.t2Pid
+    const activeT1Prob = progByPid.get(activeT1Pid) || t1
+    const activeT2Prob = progByPid.get(activeT2Pid) || t2
+
     return {
       ...m,
       obj: {
@@ -1965,45 +2186,71 @@ function buildGesp8SprintStats(oiRecords, solvedList, mistakeCards = [], assigne
         title: obj?.title || '',
         url: obj?.url || '',
         attempts: obj?.attempts || 0,
-        points: objPts,
+        points: session ? session.slots.obj.points : null,
+        historicalPoints: objPts,
+        latestPoints: obj?.latestScaled ?? null,
         maxPoints: 50,
+        submissionKey: obj?.submissionKey || '',
+        latestAt: obj?.latestAt || '',
         wrongQuestions: obj?.wrongQuestions || [],
         wrongChoices: obj?.wrongChoices || {},
+        wrongDetailPending: Boolean(obj?.wrongDetailPending),
       },
       t1: {
-        pid: m.t1Pid,
-        luoguPid: t1?.luoguPid || '',
-        session: t1?.session || '',
-        archetype: t1?.archetype || 'B',
-        title: t1?.title || '',
-        url: t1?.url || '',
-        attempts: t1?.attempts || 0,
-        points: t1Pts,
+        pid: activeT1Prob?.pid || m.t1Pid,
+        originalPid: m.t1Pid,
+        isSubstitute: activeT1Pid !== m.t1Pid,
+        luoguPid: activeT1Prob?.luoguPid || '',
+        session: activeT1Prob?.session || '',
+        archetype: activeT1Prob?.archetype || 'B',
+        title: activeT1Prob?.title || '',
+        originalTitle: t1?.title || '',
+        url: activeT1Prob?.url || '',
+        attempts: session ? session.slots.t1.attempts : (activeT1Prob?.attempts || 0),
+        historicalAttempts: activeT1Prob?.attempts || 0,
+        points: session ? session.slots.t1.points : null,
+        historicalPoints: activeT1Prob?.scaled25 ?? null,
         maxPoints: 25,
-        solved: Boolean(t1?.solved),
+        solved: session ? session.slots.t1.solved : Boolean(activeT1Prob?.solved),
+        historicalSolved: Boolean(activeT1Prob?.solved),
+        familiar: t1Familiar,
         earlySolved: t1EarlySolved,
         substitute: t1Substitute,
       },
       t2: {
-        pid: m.t2Pid,
-        luoguPid: t2?.luoguPid || '',
-        session: t2?.session || '',
-        archetype: t2?.archetype || 'B',
-        title: t2?.title || '',
-        url: t2?.url || '',
-        attempts: t2?.attempts || 0,
-        points: t2Pts,
+        pid: activeT2Prob?.pid || m.t2Pid,
+        originalPid: m.t2Pid,
+        isSubstitute: activeT2Pid !== m.t2Pid,
+        luoguPid: activeT2Prob?.luoguPid || '',
+        session: activeT2Prob?.session || '',
+        archetype: activeT2Prob?.archetype || 'B',
+        title: activeT2Prob?.title || '',
+        originalTitle: t2?.title || '',
+        url: activeT2Prob?.url || '',
+        attempts: session ? session.slots.t2.attempts : (activeT2Prob?.attempts || 0),
+        historicalAttempts: activeT2Prob?.attempts || 0,
+        points: session ? session.slots.t2.points : null,
+        historicalPoints: activeT2Prob?.scaled25 ?? null,
         maxPoints: 25,
-        solved: Boolean(t2?.solved),
+        solved: session ? session.slots.t2.solved : Boolean(activeT2Prob?.solved),
+        historicalSolved: Boolean(activeT2Prob?.solved),
+        familiar: t2Familiar,
         earlySolved: t2EarlySolved,
         substitute: t2Substitute,
       },
+      selectedSubstitutes,
+      hasFamiliarConflict: t1Familiar || t2Familiar,
       hasEarlySolvedConflict: t1EarlySolved || t2EarlySolved,
-      started,
-      completedAll3,
-      totalScore,
-      passed80: completedAll3 && totalScore !== null && totalScore >= 80,
-      passed85: completedAll3 && totalScore !== null && totalScore >= 85,
+      historicalStarted,
+      historicalCompletedAll3,
+      historicalTotalScore,
+      session,
+      started: Boolean(session),
+      completedSlots: session ? session.completedSlots : 0,
+      completedAll3: Boolean(session?.completedAll3),
+      totalScore: session ? session.totalScore : null,
+      passed80: Boolean(session?.passed80),
+      passed85: Boolean(session?.passed85),
     }
   })
 
@@ -2168,6 +2415,10 @@ async function buildLatestOiliHomework(workspace, oiActivities, oiRecords, gesp8
       isObjective,
       maxScore: isObjective ? (objHit?.maxScore ?? cached?.max_score ?? 50) : null,
       scaledBest,
+      latestScaled: isObjective ? (objHit?.latestScaled ?? null) : null,
+      submissionKey: isObjective ? (objHit?.submissionKey || '') : '',
+      latestAt: isObjective ? (objHit?.latestAt || null) : null,
+      wrongDetailPending: isObjective ? Boolean(objHit?.wrongDetailPending) : false,
       wrongQuestions: isObjective ? (objHit?.wrongQuestions || []) : [],
       wrongChoices: isObjective ? (objHit?.wrongChoices || {}) : {},
       archetype: gHit?.archetype || '',
@@ -3741,12 +3992,14 @@ export function apply(ctx, config) {
       }),
     )
     data.courseNotes = courseNotes
-    data.gesp8 = buildGesp8SprintStats(oiRecords || [], solved || [], mistakeCards || [], assignedHomeworkPids, objCacheByPid)
+    data.gesp8 = buildGesp8SprintStats(oiRecords || [], solved || [], mistakeCards || [], assignedHomeworkPids, objCacheByPid, quizProg || null)
     const hwInfo = await buildLatestOiliHomework(workspace, oiActivities || [], oiRecords || [], data.gesp8)
     data.latestHomework = hwInfo.latestHomework
     data.quizProgress = quizProg || null
     data.studentFeedback = Array.isArray(feedbackDoc?.items) ? feedbackDoc.items : []
-    data.retestAlarm = await buildRetestAlarmData(workspace, quizProg?.retestRecords || {}, solved || [])
+    data.retestAlarm = await buildRetestAlarmData(workspace, quizProg?.retestRecords || {}, solved || [], {
+      objectivePapers: data.gesp8?.objectivePapers || [],
+    })
     data.codingHabits = await buildCodingHabitsData(workspace, quizProg?.habitChecks || {})
     data.dailyModeling = await buildDailyModelingData(workspace, quizProg?.dailyModeling || {})
     data.combinatorics = await buildCombinatoricsData(workspace, quizProg?.combinatorics || {})
@@ -4080,11 +4333,19 @@ export function apply(ctx, config) {
               const newHead = String((await execGit(['rev-parse', 'HEAD'], 8_000).catch(() => ({ stdout: '' }))).stdout || '').trim()
               await detectPulledPluginChanges(oldHead, newHead)
             }
-            syncState.behindCount = 0
-            syncState.aheadCount = 0
+            const revCounts = existsSync(path.join(workspace, '.git'))
+              ? String((await execGit(['rev-list', '--left-right', '--count', 'HEAD...origin/main'], 8_000).catch(() => ({ stdout: '' }))).stdout || '').trim()
+              : ''
+            const [aheadStr, behindStr] = revCounts.split(/\s+/)
+            syncState.aheadCount = Number.isFinite(Number(aheadStr)) ? Number(aheadStr) : 0
+            syncState.behindCount = Number.isFinite(Number(behindStr)) ? Number(behindStr) : 0
             syncState.lastSyncAt = new Date().toISOString()
-            syncState.lastResult = 'ok'
-            syncState.lastMessage = '手动双向同步已完成'
+            const combinedOut = [out.stdout, out.stderr].filter(Boolean).join('\n')
+            const deferredLine = combinedOut
+              .split(/\r?\n/)
+              .find((l) => /\[(暂停推送|暂缓拉取与推送|跳过同步)\]/.test(l))
+            syncState.lastResult = deferredLine ? 'deferred' : 'ok'
+            syncState.lastMessage = deferredLine ? deferredLine.trim() : '学习资料安全同步已完成'
             return out
           } finally {
             syncState.running = false
@@ -5353,15 +5614,27 @@ export function apply(ctx, config) {
       if (archMeta && !isStrictMinimalCtx) {
         lines.push(`- 内部教学节奏指引（第 1 轮仍必须先拿 N=3~4 小数字破冰，严禁首轮向孩子剧透算法名）：${archMeta.guide}`)
       }
-      if (!isStrictMinimalCtx && Array.isArray(matched.wrong_questions) && matched.wrong_questions.length > 0) {
-        const wrongChoiceMap = pickWrongChoices(matched.wrong_questions, matched)
-        const items = matched.wrong_questions.map((q) => {
-          const ch = wrongChoiceMap[String(q)]
-          return ch ? `第 ${q} 题（当时误选 ${formatObjChoiceLabel(q, ch)}）` : `第 ${q} 题`
-        })
-        lines.push(
-          `- 孩子最近一次交卷答错的小题（共 ${matched.wrong_questions.length} 道，严禁剧透正确选项或一次性给答案表，每轮只带 1 道慢放拆解）：${items.join('、')}`,
-        )
+      if (!isStrictMinimalCtx && isObj) {
+        let objWrongPendingForCtx = false
+        if (String(matched.platform || '').includes('李拜天') && matched.pid) {
+          const oiRecsCtx = await readJsonFile(path.join(workspace, 'training', 'sync_logs', 'oilibaitian_uid79_records.json'))
+          const pRecsCtx = (Array.isArray(oiRecsCtx) ? oiRecsCtx : []).filter((r) => String(r?.pid || '') === String(matched.pid))
+          if (pRecsCtx.length > 0) {
+            objWrongPendingForCtx = computeObjCacheSyncState(pRecsCtx, matched).wrongDetailPending
+          }
+        }
+        if (objWrongPendingForCtx) {
+          lines.push('- 本套客观卷已有最新一次提交，错题明细正在同步缓存中；在明细未同步前，请勿引用旧交卷的错题清单，可先按孩子点名的具体小题展开慢放。')
+        } else if (Array.isArray(matched.wrong_questions) && matched.wrong_questions.length > 0) {
+          const wrongChoiceMap = pickWrongChoices(matched.wrong_questions, matched)
+          const items = matched.wrong_questions.map((q) => {
+            const ch = wrongChoiceMap[String(q)]
+            return ch ? `第 ${q} 题（当时误选 ${formatObjChoiceLabel(q, ch)}）` : `第 ${q} 题`
+          })
+          lines.push(
+            `- 孩子最近一次交卷答错的小题（共 ${matched.wrong_questions.length} 道，严禁剧透正确选项或一次性给答案表，每轮只带 1 道慢放拆解）：${items.join('、')}`,
+          )
+        }
       }
       if (matched.statement_zh) {
         lines.push('- 中文题意与样例对照：')
@@ -6088,7 +6361,7 @@ export function apply(ctx, config) {
     return localDateStamp(d)
   }
 
-  async function buildRetestAlarmData(wsDir, retestRecords = {}, solvedList = []) {
+  async function buildRetestAlarmData(wsDir, retestRecords = {}, solvedList = [], opts = {}) {
     try {
       const raw = await fs.readFile(path.join(wsDir, 'profile', 'thinking_profile.md'), 'utf8')
       const lines = raw.split(/\r?\n/)
@@ -6097,6 +6370,7 @@ export function apply(ctx, config) {
       const seenIds = new Set()
       const todayStr = localDateStamp()
       const solvedKeySet = new Set()
+      const solvedDateMap = new Map()
       for (const s of Array.isArray(solvedList) ? solvedList : []) {
         const p = String(s?.platform || '').toLowerCase()
         const pid = String(s?.pid || '').replace(/^#/, '').trim().toLowerCase()
@@ -6108,7 +6382,20 @@ export function apply(ctx, config) {
             : p.includes('luogu') || p.includes('洛谷')
               ? 'luogu'
               : 'oilibaitian'
-        solvedKeySet.add(`${pKey}-${pid}`)
+        const key = `${pKey}-${pid}`
+        solvedKeySet.add(key)
+        const sDate = /^\d{4}-\d{2}-\d{2}$/.test(String(s?.date || ''))
+          ? String(s.date)
+          : /^\d{4}-\d{2}-\d{2}/.test(String(s?.timestamp || ''))
+            ? String(s.timestamp).slice(0, 10)
+            : ''
+        if (sDate && (!solvedDateMap.has(key) || sDate < solvedDateMap.get(key))) {
+          solvedDateMap.set(key, sDate)
+        }
+      }
+      const objPaperMap = new Map()
+      for (const op of Array.isArray(opts?.objectivePapers) ? opts.objectivePapers : []) {
+        if (op?.pid) objPaperMap.set(String(op.pid), op)
       }
 
       const resolveOjTarget = (platKey, pidStr) => {
@@ -6145,24 +6432,23 @@ export function apply(ctx, config) {
         const sourceDate = allDates.length > 0 ? allDates[allDates.length - 1] : ''
         const mExplicitMd = /(?:待|于)\s*(\d{1,2})-(\d{1,2})\s*(?:闭卷|重测|复测)/.exec(notePart)
         const requiresFirstAc = /AC\s*后/.test(notePart)
-        let computedDue = ''
+        let baseComputedDue = ''
         if (mExplicitMd && sourceDate) {
           let yr = Number(sourceDate.slice(0, 4))
           const mm = String(mExplicitMd[1]).padStart(2, '0')
           const dd = String(mExplicitMd[2]).padStart(2, '0')
-          computedDue = `${yr}-${mm}-${dd}`
-          if (computedDue < sourceDate) {
-            computedDue = `${yr + 1}-${mm}-${dd}`
+          baseComputedDue = `${yr}-${mm}-${dd}`
+          if (baseComputedDue < sourceDate) {
+            baseComputedDue = `${yr + 1}-${mm}-${dd}`
           }
         } else if (sourceDate) {
           const delta = /隔日/.test(notePart) ? 1 : 3
-          computedDue = addLocalDays(sourceDate, delta)
-        } else {
-          computedDue = todayStr
+          baseComputedDue = addLocalDays(sourceDate, delta)
         }
         const mReason = /[（(]([^）)]+)[）)]\s*$/.exec(body)
-        let reason = mReason ? mReason[1].replace(/\d{4}-\d{2}-\d{2}\s*/g, '').replace(/被抬过线\s*AC\s*→\s*/g, '').trim() : '隔日闭卷独立检验'
-        if (reason.length > 52) reason = reason.slice(0, 50) + '…'
+        const rawParentNote = mReason
+          ? mReason[1].replace(/\d{4}-\d{2}-\d{2}\s*/g, '').replace(/被抬过线\s*AC\s*→\s*/g, '').trim()
+          : ''
 
         const codeSpans = [...headPart.matchAll(/`([^`]+)`/g)].map((x) => x[1].trim())
         let inheritedPlat = 'oilibaitian'
@@ -6188,38 +6474,95 @@ export function apply(ctx, config) {
           const id = `${platTok}-${pidTok}`.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48)
           if (seenIds.has(id)) continue
           seenIds.add(id)
+          const title = nameParts.join(' ') || `#${pidTok}`
+          const ojSolved = solvedKeySet.has(id)
+          const firstAcDate = solvedDateMap.get(id) || ''
           const rec = retestRecords && typeof retestRecords[id] === 'object' ? retestRecords[id] : null
-          const status = rec?.status === 'passed' || rec?.status === 'retry' ? rec.status : 'pending'
-          const waitingAc = Boolean(requiresFirstAc && status !== 'passed' && !solvedKeySet.has(id))
+          const rawStatus = rec?.status === 'passed' || rec?.status === 'retry' ? rec.status : 'pending'
+          const waitingAc = Boolean(requiresFirstAc && !ojSolved)
+          const status = waitingAc && rawStatus === 'passed' ? 'pending' : rawStatus
+          const evidence = status === 'passed' ? String(rec?.evidence || 'self_report') : ''
+          const verifiedPassed = status === 'passed' && (evidence === 'parent_verified' || evidence === 'oral_passed')
+
+          let computedDue = baseComputedDue
+          let scheduleStatus = 'scheduled'
+          if (waitingAc) {
+            computedDue = ''
+            scheduleStatus = 'waiting_ac'
+          } else if (requiresFirstAc && firstAcDate) {
+            computedDue = addLocalDays(firstAcDate, 3)
+            scheduleStatus = 'scheduled'
+          } else if (!computedDue) {
+            scheduleStatus = 'unscheduled'
+          }
           const dueDate = waitingAc ? '' : computedDue
-          const dueNow = waitingAc ? false : dueDate <= todayStr
+          const dueNow = Boolean(!waitingAc && scheduleStatus === 'scheduled' && dueDate && dueDate <= todayStr)
+          const isObjRetest = Boolean(/客观/.test(title) || objPaperMap.has(pidTok) || GESP8_OBJ_PID_SET.has(pidTok))
+          const objPaper = objPaperMap.get(pidTok) || null
+          const taskType = isObjRetest ? 'objective_retest' : 'coding_retest'
+          // 孩子端闭卷开考前绝不暴露家长备注中的算法/公式剧透，仅给中性任务标签
+          let reason = waitingAc
+            ? '待先完成首次 OJ AC，通过后隔 3 天开启闭卷复测'
+            : isObjRetest
+              ? '客观卷闭卷重交与再错复查'
+              : scheduleStatus === 'unscheduled'
+                ? '待安排闭卷独立重写检验'
+                : '闭卷独立重写检验（不看提示，空白文件独立推写）'
+          if (isObjRetest && objPaper && objPaper.attempts > 0) {
+            const scoreLabel = objPaper.latestScaled !== null ? `最新 ${objPaper.latestScaled}/50 分` : ''
+            const wrongLabel = objPaper.wrongDetailPending
+              ? '错题明细同步中'
+              : `待复盘 ${objPaper.remainingWrongCount || 0} 题`
+            reason = `客观卷闭卷重交 · ${[scoreLabel, wrongLabel].filter(Boolean).join(' · ')}`
+          }
           parsed.push({
             id,
             platform: oj.platform,
             pid: pidTok,
-            title: nameParts.join(' ') || `#${pidTok}`,
+            title,
+            taskType,
+            isObjective: isObjRetest,
             reason,
+            ...((opts?.includeParentNotes || verifiedPassed) && rawParentNote ? { parentNote: rawParentNote } : {}),
             sourceDate,
+            firstAcDate,
             dueDate,
             dueNow,
+            scheduleStatus,
             waitingAc,
+            ojSolved,
             status,
-            passedAt: status === 'passed' ? rec.ts || '' : '',
+            evidence,
+            verifiedPassed,
+            passedAt: status === 'passed' ? rec?.ts || '' : '',
+            ...(objPaper
+              ? {
+                  objSummary: {
+                    attempts: objPaper.attempts,
+                    latestScaled: objPaper.latestScaled,
+                    scaledBest: objPaper.scaledBest,
+                    remainingWrongCount: objPaper.remainingWrongCount,
+                    wrongDetailPending: objPaper.wrongDetailPending,
+                  },
+                }
+              : {}),
             url: oj.url,
           })
         }
       }
       const dueCount = parsed.filter((x) => x.status !== 'passed' && !x.waitingAc && x.dueNow).length
       const passedCount = parsed.filter((x) => x.status === 'passed').length
+      const verifiedPassedCount = parsed.filter((x) => x.verifiedPassed).length
       return {
         items: parsed,
         totalCount: parsed.length,
         pendingCount: parsed.length - passedCount,
         dueCount,
         passedCount,
+        verifiedPassedCount,
       }
     } catch {
-      return { items: [], totalCount: 0, pendingCount: 0, dueCount: 0, passedCount: 0 }
+      return { items: [], totalCount: 0, pendingCount: 0, dueCount: 0, passedCount: 0, verifiedPassedCount: 0 }
     }
   }
 
@@ -6255,7 +6598,9 @@ export function apply(ctx, config) {
             currentActive.action = trimmed.replace(/^-\s+\*\*教练专项动作\*\*[：:]\s*/, '').replace(/\*\*/g, '')
           }
         } else if (/^-\s+\[\s\]\s+/.test(trimmed)) {
-          retestItems.push(trimmed.replace(/^-\s+\[\s\]\s+/, '').replace(/`/g, '').slice(0, 76))
+          // 仅注入中性题名与平台，绝不把括号中的解法/公式备注带入教练开场上下文，防止闭卷复测提前剧透
+          const neutralHead = trimmed.replace(/^-\s+\[\s\]\s+/, '').split(/[（(]/)[0].replace(/`/g, '').trim()
+          if (neutralHead) retestItems.push(neutralHead.slice(0, 64))
         }
       }
 
@@ -6784,13 +7129,14 @@ export function apply(ctx, config) {
                             '- 这是一道历史卡壳/被半抬过线/隔月遗忘的复测题！你此刻是**严格考官（不是辅导教练）**：**严禁给任何算法提示、状态定义提示、公式暗示、扫描方向或代码！**',
                             '- 哪怕孩子说“忘了”“提示一点点”“直接告诉我怎么做”，也必须温和而坚定拒绝：“这是闭卷回炉检验！提示了就算伪懂，我们宁可暂停明天画图再想，今天绝不放水。”',
                             '- 如果是编程题，每轮只考 1 关（共 3 关）：第 1 关让他在演草纸画小图并口述“为什么状态可以瘦身/数学目标是什么”；第 2 关让他亲手写出关键关系式/转移；第 3 关让他自报 1 个最容易错的边界坑！3 关全过后再顺手出 1 题极简【同骨换皮口述小变式】。',
-                            '- 如果是客观题重测（例如提示中写了重点抽查圆排列、堆排序稳定性等），每轮只出 1 道**改换具体数字的新题**让孩子闭卷口算作答（绝不给现成公式或提示），连续考过他点名要查的弱项再放行。',
+                            '- 如果是客观题重测（例如薄弱的排列组合、算法复杂度或基础概念考点），每轮只出 1 道**改换具体数字的新题**让孩子闭卷口算作答（绝不给现成公式或提示），连续考过他点名要查的弱项再放行。',
                           ]
                         : subMode === 'stress-gen'
                           ? [
                               '【专项模式 · 仅生成 N ≤ 5 随机对拍造数器 gen.cpp（严禁给正解或解题逻辑！）】',
                               '- 孩子遇到连续 WA 或想做本地暴力对拍。**红线：绝对禁止输出正解 std.cpp、绝不允许写出本题的核心解题算法代码，也不替他写暴力代码！**',
                               '- 你只准输出两样东西：① 一份 15~25 行、严格符合上方原题输入格式的纯 `mt19937` 极小随机造数器 `gen.cpp`（把 `N` 控制在 `2~5`、数值在 `1~6`）；② Windows / macOS 的 3 行命令行循环对拍命令（`fc` 或 `diff`），鼓励孩子自己花 3 分钟写 5 行必对暴力 `brute.cpp` 抓出第一个反例！',
+                              '- 本模式免走第 ① 步小例子反问或 A/B/C 选择题，本轮直接输出上述 `gen.cpp` 与对拍命令即可（严禁夹带任何本题解题算法或暴力实现）。',
                             ]
                           : []
           const trapSourceCode = /#include\s*<|\bint\s+main\s*\(/.test(userMsg)
@@ -7447,9 +7793,17 @@ export function apply(ctx, config) {
         : matched?.title || noteHit?.problemTitle || mPid || q
       const unlockedObj = Boolean(isObjPaper && liveAttempts > 0)
       const catalogObj = isObjPaper ? GESP8_OBJ_CATALOG.find((x) => x.pid === mPid) : null
+      let objSyncMeta = null
+      if (unlockedObj && isOili && mPid) {
+        const oiRecs = await readJsonFile(path.join(workspace, 'training', 'sync_logs', 'oilibaitian_uid79_records.json'))
+        const pRecs = (Array.isArray(oiRecs) ? oiRecs : []).filter((r) => String(r?.pid || '') === mPid)
+        objSyncMeta = computeObjCacheSyncState(pRecs, matched)
+      }
+      const objWrongDetailPending = Boolean(objSyncMeta?.wrongDetailPending)
       const objWrongQuestions =
-        unlockedObj && Array.isArray(matched?.wrong_questions) ? matched.wrong_questions : []
-      const objWrongChoices = unlockedObj ? pickWrongChoices(objWrongQuestions, matched) : {}
+        unlockedObj && !objWrongDetailPending && Array.isArray(matched?.wrong_questions) ? matched.wrong_questions : []
+      const objWrongChoices = unlockedObj && !objWrongDetailPending ? pickWrongChoices(objWrongQuestions, matched) : {}
+      const objMaxScore = isObjPaper ? (matched?.max_score ?? catalogObj?.maxScore ?? 50) : null
       return sendJson(
         res,
         {
@@ -7467,7 +7821,11 @@ export function apply(ctx, config) {
             vocab: Array.isArray(matched?.vocab) ? matched.vocab : [],
             hasCode: Boolean(matched?.latest_code && !isObjPaper),
             isObjective: isObjPaper,
-            maxScore: isObjPaper ? (matched?.max_score ?? catalogObj?.maxScore ?? 50) : null,
+            maxScore: objMaxScore,
+            latestScaled: unlockedObj && objSyncMeta ? scaleObjectiveTo50(objSyncMeta.latestRawScore, objMaxScore || 50) : null,
+            latestAt: unlockedObj && objSyncMeta ? objSyncMeta.latestAt : '',
+            submissionKey: unlockedObj && objSyncMeta ? objSyncMeta.submissionKey : '',
+            wrongDetailPending: objWrongDetailPending,
             wrongQuestions: objWrongQuestions,
             wrongChoices: objWrongChoices,
             lockedMock: Boolean(isMockProtected && liveAttempts === 0),
@@ -7739,9 +8097,13 @@ export function apply(ctx, config) {
         if (!/^\d{1,8}$/.test(tPid) || !Number.isInteger(tQid) || tQid < 1 || tQid > 50) {
           return sendJson(res, { ok: false, error: '非法 objClearedToggle 题号（pid 须为数字，qid 须为 1~50 整数）' }, 400)
         }
+        if (toggle.submissionKey !== undefined && typeof toggle.submissionKey !== 'string') {
+          return sendJson(res, { ok: false, error: '非法 objClearedToggle submissionKey 类型' }, 400)
+        }
       }
 
       const PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+      const VALID_RETEST_EVIDENCE = new Set(['self_report', 'oral_passed', 'oj_submission', 'parent_verified'])
       const retestUp = body?.retestUpdate
       if (retestUp !== undefined) {
         if (!isPlainObj(retestUp)) {
@@ -7754,6 +8116,44 @@ export function apply(ctx, config) {
         }
         if (retestUp.note !== undefined && typeof retestUp.note !== 'string') {
           return sendJson(res, { ok: false, error: '非法 retestUpdate note 类型' }, 400)
+        }
+        if (retestUp.evidence !== undefined) {
+          const rEv = String(retestUp.evidence || '').trim()
+          if (!VALID_RETEST_EVIDENCE.has(rEv)) {
+            return sendJson(res, { ok: false, error: '非法 retestUpdate evidence 类型' }, 400)
+          }
+          if (rEv === 'parent_verified' && isChildPlatform) {
+            return sendJson(res, { ok: false, error: '仅家长端可标记「家长确认独立通过」' }, 403)
+          }
+          if (rEv === 'oral_passed') {
+            return sendJson(res, { ok: false, error: '「闭卷口述通过」仅可由闭卷考官验收通过后由服务端自动记录' }, 403)
+          }
+        }
+      }
+
+      const mockAct = body?.mockSessionAction
+      const GESP8_PROG_PID_SET = new Set(GESP8_PROG_CATALOG.map((p) => String(p.pid)))
+      if (mockAct !== undefined) {
+        if (!isPlainObj(mockAct)) {
+          return sendJson(res, { ok: false, error: '非法 mockSessionAction 参数' }, 400)
+        }
+        const mActName = String(mockAct.action || '').trim()
+        const mId = String(mockAct.mockId || '').trim()
+        if (!['select_substitute', 'start', 'finish', 'reset'].includes(mActName)) {
+          return sendJson(res, { ok: false, error: '非法 mockSessionAction action' }, 400)
+        }
+        if (!GESP8_MOCK_DEFS.some((d) => d.id === mId)) {
+          return sendJson(res, { ok: false, error: `未知模考场次：${mId}` }, 400)
+        }
+        if (mActName === 'select_substitute') {
+          const slot = String(mockAct.slot || '').trim()
+          const pid = mockAct.pid === null || mockAct.pid === '' ? '' : String(mockAct.pid || '').trim()
+          if (slot !== 't1' && slot !== 't2') {
+            return sendJson(res, { ok: false, error: '非法替补槽位（仅支持 t1 / t2）' }, 400)
+          }
+          if (pid && !GESP8_PROG_PID_SET.has(pid)) {
+            return sendJson(res, { ok: false, error: `未知八级替补题号：${pid}` }, 400)
+          }
         }
       }
 
@@ -7781,6 +8181,20 @@ export function apply(ctx, config) {
         }
       }
 
+      // 服务端强校：未完成首次 OJ AC 的复测项（waitingAc）严禁直接打闭卷通过卡
+      if (retestUp !== undefined && String(retestUp.status || '').trim() === 'passed') {
+        const liveSolved = (await readJsonFile(path.join(workspace, 'training', 'sync_logs', 'solved_timeline.json'))) || []
+        const liveAlarm = await buildRetestAlarmData(workspace, {}, Array.isArray(liveSolved) ? liveSolved : [])
+        const targetRetest = (liveAlarm.items || []).find((x) => x.id === String(retestUp.id || '').trim())
+        if (targetRetest && targetRetest.waitingAc) {
+          return sendJson(
+            res,
+            { ok: false, error: `【${targetRetest.title}】尚未完成首次 OJ AC，请先首过后再安排闭卷复测打卡` },
+            400,
+          )
+        }
+      }
+
       const runUpdate = async () => {
         const progPath = path.join(workspace, 'training', 'quiz_progress.json')
         await fs.mkdir(path.dirname(progPath), { recursive: true })
@@ -7789,6 +8203,8 @@ export function apply(ctx, config) {
           firstAttempts: {},
           history: [],
           objCleared: {},
+          objClearedAttempts: {},
+          mockSessions: {},
           retestRecords: {},
           habitChecks: {},
           dailyModeling: {},
@@ -7818,6 +8234,26 @@ export function apply(ctx, config) {
           if (Object.keys(nextMap).length > 0) cleanObjCleared[pid] = nextMap
         }
 
+        const cleanObjClearedAttempts = {}
+        const seedObjAttempts = isPlainObj(existing.objClearedAttempts) ? existing.objClearedAttempts : {}
+        for (const [pid, byAttempt] of Object.entries(seedObjAttempts).slice(0, 100)) {
+          if (!/^\d{1,8}$/.test(pid) || !isPlainObj(byAttempt)) continue
+          const nextByAttempt = {}
+          for (const [subKey, qmap] of Object.entries(byAttempt).slice(0, 40)) {
+            const cleanSubKey = String(subKey || '').trim().slice(0, 80)
+            if (!cleanSubKey || PROTO_KEYS.has(cleanSubKey) || !isPlainObj(qmap)) continue
+            const nextQmap = {}
+            for (const [qid, ts] of Object.entries(qmap)) {
+              const nq = Number(qid)
+              if (Number.isInteger(nq) && nq >= 1 && nq <= 50 && ts) {
+                nextQmap[String(nq)] = String(ts).slice(0, 40)
+              }
+            }
+            if (Object.keys(nextQmap).length > 0) nextByAttempt[cleanSubKey] = nextQmap
+          }
+          if (Object.keys(nextByAttempt).length > 0) cleanObjClearedAttempts[pid] = nextByAttempt
+        }
+
         if (isPlainObj(body?.objCleared)) {
           for (const [pid, qmap] of Object.entries(body.objCleared).slice(0, 100)) {
             const nextMap = { ...(cleanObjCleared[pid] || {}) }
@@ -7833,14 +8269,128 @@ export function apply(ctx, config) {
         if (toggle !== undefined) {
           const tPid = String(toggle.pid || '').trim()
           const tQid = Number(toggle.qid)
-          const nextMap = { ...(cleanObjCleared[tPid] || {}) }
-          if (toggle.cleared) {
-            nextMap[String(tQid)] = nowIso
-            cleanObjCleared[tPid] = nextMap
+          const tSubKey = String(toggle.submissionKey || '').trim().slice(0, 80)
+          if (tSubKey && !PROTO_KEYS.has(tSubKey)) {
+            if (toggle.cleared) {
+              cleanObjClearedAttempts[tPid] = { ...(cleanObjClearedAttempts[tPid] || {}) }
+              cleanObjClearedAttempts[tPid][tSubKey] = { ...(cleanObjClearedAttempts[tPid][tSubKey] || {}), [String(tQid)]: nowIso }
+            } else if (cleanObjClearedAttempts[tPid]?.[tSubKey]) {
+              const nextSub = { ...cleanObjClearedAttempts[tPid][tSubKey] }
+              delete nextSub[String(tQid)]
+              if (Object.keys(nextSub).length > 0) cleanObjClearedAttempts[tPid][tSubKey] = nextSub
+              else delete cleanObjClearedAttempts[tPid][tSubKey]
+              if (Object.keys(cleanObjClearedAttempts[tPid]).length === 0) delete cleanObjClearedAttempts[tPid]
+            }
           } else {
-            delete nextMap[String(tQid)]
-            if (Object.keys(nextMap).length > 0) cleanObjCleared[tPid] = nextMap
-            else delete cleanObjCleared[tPid]
+            const nextMap = { ...(cleanObjCleared[tPid] || {}) }
+            if (toggle.cleared) {
+              nextMap[String(tQid)] = nowIso
+              cleanObjCleared[tPid] = nextMap
+            } else {
+              delete nextMap[String(tQid)]
+              if (Object.keys(nextMap).length > 0) cleanObjCleared[tPid] = nextMap
+              else delete cleanObjCleared[tPid]
+            }
+          }
+        }
+
+        const cleanMockSessions = {}
+        const seedMocks = isPlainObj(existing.mockSessions) ? existing.mockSessions : {}
+        for (const [mid, mVal] of Object.entries(seedMocks).slice(0, 20)) {
+          if (PROTO_KEYS.has(mid) || !GESP8_MOCK_DEFS.some((d) => d.id === mid) || !isPlainObj(mVal)) continue
+          const entry = {}
+          if (isPlainObj(mVal.selectedSubstitutes)) {
+            const subs = {}
+            for (const sl of ['t1', 't2']) {
+              const spid = String(mVal.selectedSubstitutes[sl] || '').trim()
+              if (spid && GESP8_PROG_PID_SET.has(spid)) subs[sl] = spid
+            }
+            if (Object.keys(subs).length > 0) entry.selectedSubstitutes = subs
+          }
+          if (mVal.startedAt && mVal.endsAt && Number.isFinite(parseIsoMs(mVal.startedAt)) && Number.isFinite(parseIsoMs(mVal.endsAt))) {
+            entry.startedAt = String(mVal.startedAt).slice(0, 40)
+            entry.endsAt = String(mVal.endsAt).slice(0, 40)
+            entry.status = mVal.status === 'finished' ? 'finished' : 'active'
+            if (mVal.finishedAt) entry.finishedAt = String(mVal.finishedAt).slice(0, 40)
+            if (isPlainObj(mVal.slots)) {
+              const def = GESP8_MOCK_DEFS.find((d) => d.id === mid)
+              entry.slots = {
+                obj: { pid: String(mVal.slots.obj?.pid || def.objPid) },
+                t1: { pid: String(mVal.slots.t1?.pid || def.t1Pid) },
+                t2: { pid: String(mVal.slots.t2?.pid || def.t2Pid) },
+              }
+            }
+          }
+          if (Object.keys(entry).length > 0) cleanMockSessions[mid] = entry
+        }
+
+        if (mockAct !== undefined) {
+          const mActName = String(mockAct.action || '').trim()
+          const mId = String(mockAct.mockId || '').trim()
+          const def = GESP8_MOCK_DEFS.find((d) => d.id === mId)
+          if (mActName === 'reset') {
+            delete cleanMockSessions[mId]
+          } else if (mActName === 'select_substitute') {
+            const slot = String(mockAct.slot || '').trim()
+            const otherSlot = slot === 't1' ? 't2' : 't1'
+            const pid = mockAct.pid === null || mockAct.pid === '' ? '' : String(mockAct.pid || '').trim()
+            const cur = { ...(cleanMockSessions[mId] || {}) }
+            if (cur.status === 'finished') {
+              throw new Error('本场模考已封存，如需更换替补题请先点「重置本场」')
+            }
+            const nextSubs = { ...(cur.selectedSubstitutes || {}) }
+            const origPid = slot === 't1' ? def.t1Pid : def.t2Pid
+            const otherActivePid = nextSubs[otherSlot] || (otherSlot === 't1' ? def.t1Pid : def.t2Pid)
+            if (pid && pid === otherActivePid) {
+              throw new Error(`替补题 #${pid} 已被另一道编程槽位占用，不能重复选择`)
+            }
+            if (!pid || pid === origPid) delete nextSubs[slot]
+            else nextSubs[slot] = pid
+            if (Object.keys(nextSubs).length > 0) cur.selectedSubstitutes = nextSubs
+            else delete cur.selectedSubstitutes
+            if (cur.slots && cur.status === 'active') {
+              cur.slots = { ...cur.slots, [slot]: { pid: nextSubs[slot] || origPid } }
+            }
+            if (Object.keys(cur).length > 0) cleanMockSessions[mId] = cur
+            else delete cleanMockSessions[mId]
+          } else if (mActName === 'start') {
+            const cur = { ...(cleanMockSessions[mId] || {}) }
+            const subs = { ...(cur.selectedSubstitutes || {}) }
+            if (mockAct.t1Pid && GESP8_PROG_PID_SET.has(String(mockAct.t1Pid))) {
+              if (String(mockAct.t1Pid) === def.t1Pid) delete subs.t1
+              else subs.t1 = String(mockAct.t1Pid)
+            }
+            if (mockAct.t2Pid && GESP8_PROG_PID_SET.has(String(mockAct.t2Pid))) {
+              if (String(mockAct.t2Pid) === def.t2Pid) delete subs.t2
+              else subs.t2 = String(mockAct.t2Pid)
+            }
+            const durMin = Math.max(30, Math.min(240, Number(mockAct.durationMinutes || 180) || 180))
+            const startMs = Date.now()
+            const startedAt = new Date(startMs).toISOString()
+            const endsAt = new Date(startMs + durMin * 60_000).toISOString()
+            cleanMockSessions[mId] = {
+              ...(Object.keys(subs).length > 0 ? { selectedSubstitutes: subs } : {}),
+              startedAt,
+              endsAt,
+              status: 'active',
+              slots: {
+                obj: { pid: def.objPid },
+                t1: { pid: subs.t1 || def.t1Pid },
+                t2: { pid: subs.t2 || def.t2Pid },
+              },
+            }
+          } else if (mActName === 'finish') {
+            const cur = cleanMockSessions[mId]
+            if (cur && cur.startedAt) {
+              const plannedEndMs = parseIsoMs(cur.endsAt)
+              const nowMs = Date.now()
+              cleanMockSessions[mId] = {
+                ...cur,
+                status: 'finished',
+                finishedAt: nowIso,
+                endsAt: Number.isFinite(plannedEndMs) && plannedEndMs < nowMs ? cur.endsAt : nowIso,
+              }
+            }
           }
         }
 
@@ -7849,9 +8399,15 @@ export function apply(ctx, config) {
         for (const [rid, recVal] of Object.entries(seedRetest).slice(0, 200)) {
           if (PROTO_KEYS.has(rid) || !/^[a-z0-9_-]{2,48}$/i.test(rid) || !isPlainObj(recVal)) continue
           if (recVal.status === 'passed' || recVal.status === 'retry') {
+            const evVal = VALID_RETEST_EVIDENCE.has(String(recVal.evidence || ''))
+              ? String(recVal.evidence)
+              : recVal.status === 'passed'
+                ? 'self_report'
+                : ''
             cleanRetestRecords[rid] = {
               status: recVal.status,
               ts: String(recVal.ts || nowIso).slice(0, 40),
+              ...(evVal ? { evidence: evVal } : {}),
               ...(recVal.note ? { note: String(recVal.note).slice(0, 120) } : {}),
             }
           }
@@ -7862,9 +8418,15 @@ export function apply(ctx, config) {
           if (rStatus === 'pending') {
             delete cleanRetestRecords[rId]
           } else {
+            const evVal = VALID_RETEST_EVIDENCE.has(String(retestUp.evidence || '').trim())
+              ? String(retestUp.evidence).trim()
+              : rStatus === 'passed'
+                ? 'self_report'
+                : ''
             cleanRetestRecords[rId] = {
               status: rStatus,
               ts: nowIso,
+              ...(evVal ? { evidence: evVal } : {}),
               ...(retestUp.note ? { note: String(retestUp.note).slice(0, 120) } : {}),
             }
           }
@@ -7938,6 +8500,8 @@ export function apply(ctx, config) {
           firstAttempts,
           history,
           objCleared: cleanObjCleared,
+          objClearedAttempts: cleanObjClearedAttempts,
+          mockSessions: cleanMockSessions,
           retestRecords: cleanRetestRecords,
           habitChecks: cleanHabitChecks,
           dailyModeling: cleanDailyModeling,
@@ -7949,6 +8513,8 @@ export function apply(ctx, config) {
           ok: true,
           count: Object.keys(cleanAnswers).length,
           objCleared: cleanObjCleared,
+          objClearedAttempts: cleanObjClearedAttempts,
+          mockSessions: cleanMockSessions,
           retestRecords: cleanRetestRecords,
           habitChecks: cleanHabitChecks,
           dailyModeling: cleanDailyModeling,
