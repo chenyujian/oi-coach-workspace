@@ -1,6 +1,16 @@
 {
-  "updatedAt": "2026-12-12T06:32:33.037Z",
+  "updatedAt": "2026-12-12T07:32:20.311Z",
   "items": [
+    {
+      "id": "fb-1797060740311-e1d36f",
+      "ts": "2026-12-12T07:32:20.311Z",
+      "category": "feature",
+      "text": "我感觉这个ChatGPT都没思考，你是不是应该把它的思考档位调成High？",
+      "pageTab": "coach",
+      "activeTitle": "听课学知识点 · 题目描述 桌上从左到右摆着 n n",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1797057153038-da5908",
       "ts": "2026-12-12T06:32:33.037Z",
