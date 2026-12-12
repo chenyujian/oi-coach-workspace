@@ -1,0 +1,212 @@
+{
+  "version": "1.0.0",
+  "title": "看图读式｜几何与二次式（第 1 关试水）",
+  "subtitle": "先看图分清题目要算哪个量，再把图形语言对齐到数值和表达式（首版仅 3 张卡，约 5～8 分钟）",
+  "retestDelayDays": 3,
+  "stage": {
+    "id": "stage-1",
+    "title": "第 1 关 · 同一张图，三种量",
+    "description": "面对同一张网格图，先分清「沿格线走」「拉直线连」和「每向右 1 格的高度变化」。"
+  },
+  "pilotCards": [
+    {
+      "id": "gq-s1-c1",
+      "order": 1,
+      "kind": "grid_path",
+      "prompt": "图上有起点 A(1, 1) 和终点 B(5, 4)。机器人只能沿着网格线水平或竖直走，从 A 走到 B 至少要走多少格？（可以在图上点选格点画出一条最短走法，再填答案）",
+      "unitLabel": "格",
+      "inputPlaceholder": "输入最少步数，例如 7",
+      "grid": {
+        "xMin": 0,
+        "xMax": 6,
+        "yMin": 0,
+        "yMax": 6,
+        "unitText": "1 格 = 1 单位（横纵比例 1:1）",
+        "points": [
+          { "label": "A", "role": "start", "x": 1, "y": 1, "tag": "起点 A(1, 1)" },
+          { "label": "B", "role": "end", "x": 5, "y": 4, "tag": "终点 B(5, 4)" }
+        ],
+        "drawStyle": "polyline"
+      },
+      "answer": {
+        "expectedNumber": 7,
+        "tolerance": 1e-6,
+        "wrongQuantityValues": [5],
+        "singleAxisValues": [3, 4],
+        "explanation": "从 A(1, 1) 到 B(5, 4)，沿格线横向必须走 |5 - 1| = 4 格，纵向必须走 |4 - 1| = 3 格，合计至少 4 + 3 = 7 格。",
+        "coachGuide": "本题考察沿格线最短路径（横向差 + 纵向差）。若孩子填了 5，说明把沿格线走混成了两点直线距离；先让他在图上顺着格线数出横走几格、竖走几格，不要先抛专业名词。"
+      }
+    },
+    {
+      "id": "gq-s1-c2",
+      "order": 2,
+      "kind": "grid_segment",
+      "prompt": "还是同样的两点 A(1, 1) 和 B(5, 4)。这次不用绕格线，直接在 A 和 B 之间拉一根绷直的细线，这根细线长多少个单位？（可点选 A、B 预览连线，再填答案）",
+      "unitLabel": "单位",
+      "inputPlaceholder": "输入直线长度，例如 5",
+      "allowStuckCalcNote": true,
+      "grid": {
+        "xMin": 0,
+        "xMax": 6,
+        "yMin": 0,
+        "yMax": 6,
+        "unitText": "1 格 = 1 单位（横纵比例 1:1）",
+        "points": [
+          { "label": "A", "role": "start", "x": 1, "y": 1, "tag": "起点 A(1, 1)" },
+          { "label": "B", "role": "end", "x": 5, "y": 4, "tag": "终点 B(5, 4)" }
+        ],
+        "drawStyle": "segment"
+      },
+      "answer": {
+        "expectedNumber": 5,
+        "tolerance": 1e-6,
+        "wrongQuantityValues": [7],
+        "singleAxisValues": [3, 4],
+        "forgotSqrtValues": [25],
+        "explanation": "A(1, 1) 到 B(5, 4) 横向差 4、纵向差 3，绷直的细线是直角三角形的斜边，长度为 √(4² + 3²) = √25 = 5 个单位。",
+        "coachGuide": "本题对比同一对点上的直线长度与格线步数。若孩子填 7，先回到图上对比「绕直角拐弯走」和「斜着拉直」哪条更短；若孩子知道是直线但填 25 或不会算，说明图形理解对了，只补 3-4-5 直角边平方和开方，不扯多余概念。"
+      }
+    },
+    {
+      "id": "gq-s1-c3",
+      "order": 3,
+      "kind": "slope_dual",
+      "prompt": "从起点 C(1, 5) 沿着直线走到终点 D(5, 3)，平均每向右走 1 格，高度怎么变化？（先选方向并填每向右 1 格的变化量，支持分数或小数；再核对下方算式）",
+      "unitLabel": "格 / 每右移1格",
+      "inputPlaceholder": "支持分数或小数，如 1/2 或 -0.5",
+      "exprPrompt": "下面哪个算式正确表达了「从 C(1, 5) 到 D(5, 3)，平均每向右走 1 格的高度变化」？",
+      "exprOptions": [
+        "(3 - 5) / (5 - 1)",
+        "(5 - 3) / (5 - 1)",
+        "(5 - 1) / (3 - 5)",
+        "(3 - 5) + (5 - 1)"
+      ],
+      "grid": {
+        "xMin": 0,
+        "xMax": 6,
+        "yMin": 0,
+        "yMax": 6,
+        "unitText": "1 格 = 1 单位（横纵比例 1:1）",
+        "points": [
+          { "label": "C", "role": "start", "x": 1, "y": 5, "tag": "起点 C(1, 5)" },
+          { "label": "D", "role": "end", "x": 5, "y": 3, "tag": "终点 D(5, 3)" }
+        ],
+        "fixedSegment": { "x1": 1, "y1": 5, "x2": 5, "y2": 3 },
+        "drawStyle": "slope"
+      },
+      "answer": {
+        "expectedNumber": -0.5,
+        "expectedDirection": "down",
+        "expectedExprIdx": 0,
+        "tolerance": 1e-6,
+        "signFlipExprIdx": 1,
+        "axisSwapExprIdx": 2,
+        "wrongQuantityExprIdx": 3,
+        "explanation": "从 C(1, 5) 到 D(5, 3)，向右走了 5 - 1 = 4 格，高度从 5 降到 3（变化 3 - 5 = -2 格），平均每向右 1 格下降 0.5 格（即 -1/2），对应算式为 (3 - 5) / (5 - 1)（分子和分母都用终点减起点）。",
+        "coachGuide": "本题查两点：①向右走时高度是下降（负变化）；②算式里分子和分母必须同方向相减（终点减起点）。若孩子算对了下降 0.5 但选错算式，只对比 (3-5)/(5-1) 和 (5-3)/(5-1) 谁是负数，不背术语。"
+      }
+    }
+  ],
+  "retestCards": [
+    {
+      "id": "gq-r1-c1",
+      "order": 1,
+      "targets": ["gq-s1-c1", "gq-s1-c2"],
+      "kind": "grid_segment",
+      "prompt": "【隔日换图复测】图上有起点 P(-2, 4) 和终点 Q(3, -8)。在 P 和 Q 之间拉一根绷直的细线，这根细线长多少个单位？",
+      "unitLabel": "单位",
+      "inputPlaceholder": "输入直线长度",
+      "allowStuckCalcNote": true,
+      "grid": {
+        "xMin": -4,
+        "xMax": 5,
+        "yMin": -9,
+        "yMax": 5,
+        "unitText": "1 格 = 1 单位（横纵比例 1:1）",
+        "points": [
+          { "label": "P", "role": "start", "x": -2, "y": 4, "tag": "起点 P(-2, 4)" },
+          { "label": "Q", "role": "end", "x": 3, "y": -8, "tag": "终点 Q(3, -8)" }
+        ],
+        "drawStyle": "segment"
+      },
+      "answer": {
+        "expectedNumber": 13,
+        "tolerance": 1e-6,
+        "wrongQuantityValues": [17],
+        "singleAxisValues": [5, 12],
+        "forgotSqrtValues": [169],
+        "explanation": "P(-2, 4) 到 Q(3, -8) 横向差 |3 - (-2)| = 5 格，纵向差 |-8 - 4| = 12 格，直线长度为 √(5² + 12²) = √169 = 13 个单位（沿格线走才是 17 格）。",
+        "coachGuide": "延迟复测换成了 5-12-13 与负坐标，验证是否真的分清直线与格线，以及跨 0 轴算差值。"
+      }
+    },
+    {
+      "id": "gq-r1-c2",
+      "order": 2,
+      "targets": ["gq-s1-c1"],
+      "kind": "grid_path",
+      "prompt": "【隔日换图复测】图上有起点 P(-2, 4) 和终点 Q(1, 0)。机器人只能沿格线水平或竖直走，从 P 走到 Q 至少要走多少格？",
+      "unitLabel": "格",
+      "inputPlaceholder": "输入最少步数",
+      "grid": {
+        "xMin": -4,
+        "xMax": 3,
+        "yMin": -1,
+        "yMax": 5,
+        "unitText": "1 格 = 1 单位（横纵比例 1:1）",
+        "points": [
+          { "label": "P", "role": "start", "x": -2, "y": 4, "tag": "起点 P(-2, 4)" },
+          { "label": "Q", "role": "end", "x": 1, "y": 0, "tag": "终点 Q(1, 0)" }
+        ],
+        "drawStyle": "polyline"
+      },
+      "answer": {
+        "expectedNumber": 7,
+        "tolerance": 1e-6,
+        "wrongQuantityValues": [5],
+        "singleAxisValues": [3, 4],
+        "explanation": "从 P(-2, 4) 到 Q(1, 0)，横向跨 0 轴走 3 格，纵向走 4 格，沿格线至少走 3 + 4 = 7 格。",
+        "coachGuide": "延迟复测考察负坐标下沿格线最少步数。"
+      }
+    },
+    {
+      "id": "gq-r1-c3",
+      "order": 3,
+      "targets": ["gq-s1-c3"],
+      "kind": "slope_dual",
+      "prompt": "【隔日换图复测】从起点 P(-2, 4) 沿直线走到终点 Q(1, 0)，平均每向右走 1 格，高度怎么变化？（先选方向并填数值，支持分数如 4/3，再核对算式）",
+      "unitLabel": "格 / 每右移1格",
+      "inputPlaceholder": "支持分数，如 4/3 或 -4/3",
+      "exprPrompt": "下面哪个算式正确表达了「从 P(-2, 4) 到 Q(1, 0)，平均每向右走 1 格的高度变化」？",
+      "exprOptions": [
+        "(1 - (-2)) / (0 - 4)",
+        "(0 - 4) / (1 - (-2))",
+        "(4 - 0) / (1 - (-2))",
+        "(0 - 4) + (1 - (-2))"
+      ],
+      "grid": {
+        "xMin": -4,
+        "xMax": 3,
+        "yMin": -1,
+        "yMax": 5,
+        "unitText": "1 格 = 1 单位（横纵比例 1:1）",
+        "points": [
+          { "label": "P", "role": "start", "x": -2, "y": 4, "tag": "起点 P(-2, 4)" },
+          { "label": "Q", "role": "end", "x": 1, "y": 0, "tag": "终点 Q(1, 0)" }
+        ],
+        "fixedSegment": { "x1": -2, "y1": 4, "x2": 1, "y2": 0 },
+        "drawStyle": "slope"
+      },
+      "answer": {
+        "expectedNumber": -1.3333333333333333,
+        "expectedDirection": "down",
+        "expectedExprIdx": 1,
+        "tolerance": 0.015,
+        "signFlipExprIdx": 2,
+        "axisSwapExprIdx": 0,
+        "wrongQuantityExprIdx": 3,
+        "explanation": "向右走了 1 - (-2) = 3 格，高度从 4 降到 0（变化 0 - 4 = -4 格），平均每向右 1 格下降 4/3 格（即 -4/3），算式为 (0 - 4) / (1 - (-2))。",
+        "coachGuide": "延迟复测把正确答案换到了选项 B，并引入负坐标减法 (1 - (-2))，重点查是否真正对齐了分子分母方向。"
+      }
+    }
+  ]
+}

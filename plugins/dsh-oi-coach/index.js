@@ -1840,6 +1840,163 @@ const GESP8_MOCK_PID_SET = new Set([
   ...GESP8_MOCK_DEFS.flatMap((m) => [m.objPid, m.t1Pid, m.t2Pid]),
 ])
 
+export function parseGeoNumericInput(rawText, directionChoice = '') {
+  const cleaned = String(rawText ?? '')
+    .trim()
+    .replace(/[−－—–]/g, '-')
+    .replace(/[＋]/g, '+')
+    .replace(/(?:个单位|单位|格|个)/g, '')
+    .replace(/\s+/g, '')
+  if (!cleaned) return { ok: false, error: '请先输入数值（支持整数、小数或分数）' }
+  const fracMatch = /^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/.exec(cleaned)
+  let num = NaN
+  if (fracMatch) {
+    const a = Number(fracMatch[1])
+    const b = Number(fracMatch[2])
+    if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(b) < 1e-12) {
+      return { ok: false, error: '分母不能为 0，请重新输入合法分数' }
+    }
+    num = a / b
+  } else if (/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) {
+    num = Number(cleaned)
+  } else {
+    return { ok: false, error: '请输入合法的数字或分数（例如 5、0.5 或 -1/2）' }
+  }
+  if (!Number.isFinite(num)) {
+    return { ok: false, error: '数值格式不正确，请重新输入' }
+  }
+  const dir = directionChoice === 'up' || directionChoice === 'down' ? directionChoice : ''
+  if (dir === 'up' && num < -1e-12) {
+    return { ok: false, signConflict: true, value: num, error: '你选了「上升 (+)」，但数值填了负数，请统一方向和正负号后再提交' }
+  }
+  const signedValue = Math.abs(num) < 1e-12 ? 0 : dir === 'down' ? -Math.abs(num) : num
+  return { ok: true, value: signedValue, rawNormalized: cleaned, direction: dir }
+}
+
+export function evaluateGeoQuadCardSubmission(card, payload = {}) {
+  if (!card || !card.answer) {
+    return { ok: false, error: '题目配置缺失' }
+  }
+  const ans = card.answer
+  const tol = Number(ans.tolerance ?? 1e-6) || 1e-6
+  const near = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= tol
+
+  if (card.kind === 'slope_dual') {
+    const parsed = parseGeoNumericInput(payload.rawInput, payload.direction)
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        error: parsed.error,
+        ...(parsed.signConflict ? { signConflict: true } : {}),
+      }
+    }
+    const rawExpr = payload.exprIdx
+    const exprIdx =
+      typeof rawExpr === 'number'
+        ? rawExpr
+        : typeof rawExpr === 'string' && rawExpr.trim() !== ''
+          ? Number(rawExpr)
+          : NaN
+    const optsLen = Array.isArray(card.exprOptions) ? card.exprOptions.length : 0
+    if (!Number.isInteger(exprIdx) || exprIdx < 0 || exprIdx >= optsLen) {
+      return { ok: false, error: '请同时选出下方对应的高度变化算式' }
+    }
+    const numOk = near(parsed.value, Number(ans.expectedNumber))
+    const dirOk = !ans.expectedDirection || !parsed.direction || parsed.direction === ans.expectedDirection
+    const exprOk = exprIdx === Number(ans.expectedExprIdx)
+    const correct = numOk && dirOk && exprOk
+    if (correct) {
+      return {
+        ok: true,
+        correct: true,
+        errorType: '',
+        diagnosticHint: '',
+        explanation: String(ans.explanation || ''),
+        parsedValue: parsed.value,
+      }
+    }
+    let errorType = 'calc_or_other'
+    let diagnosticHint = '先看图：从起点向右走到终点，高度变高了还是变低了？走了几格？再核对下面算式里两次相减的顺序。'
+    if (near(parsed.value, -Number(ans.expectedNumber)) || exprIdx === Number(ans.signFlipExprIdx)) {
+      errorType = 'sign_flip'
+      diagnosticHint = '数字大小接近，但方向/正负号反了！先看图上这条线往右走时是往上升还是往下降，再检查算式分子分母是不是都用「终点减起点」。'
+    } else if (
+      (Math.abs(Number(ans.expectedNumber)) > 1e-9 && near(Math.abs(parsed.value), Math.abs(1 / Number(ans.expectedNumber)))) ||
+      exprIdx === Number(ans.axisSwapExprIdx)
+    ) {
+      errorType = 'axis_swap'
+      diagnosticHint = '看起来把「横向走了几格」和「纵向变了几格」放反了！题目问的是「每向右走 1 格，高度变化多少」，应该用高度变化除以横向格数。'
+    } else if (exprIdx === Number(ans.wrongQuantityExprIdx)) {
+      errorType = 'wrong_quantity'
+      diagnosticHint = '题目问的是「每向右走 1 格平均变化多少」，不是把横纵变化加起来哦，想想应该用除法还是加法？'
+    } else if (numOk && dirOk && !exprOk) {
+      errorType = 'expr_mismatch'
+      diagnosticHint = '你看图算出的数值和方向已经对了！只差最后一步：检查算式里分子和分母是不是按同一个顺序（终点减起点）相减。'
+    }
+    return {
+      ok: true,
+      correct: false,
+      errorType,
+      diagnosticHint,
+      explanation: '',
+      parsedValue: parsed.value,
+    }
+  }
+
+  // grid_path or grid_segment
+  if (payload.stuckCalc === true && card.allowStuckCalcNote) {
+    return {
+      ok: true,
+      correct: false,
+      errorType: 'stuck_calc',
+      diagnosticHint: '你已经分清这是「拉直线」而不是沿格线走！只差怎么算斜边长度：先在图上数出横向几格、纵向几格，点下方「找教练聊这张卡」带你 1 分钟算通。',
+      explanation: '',
+      parsedValue: null,
+    }
+  }
+  const parsed = parseGeoNumericInput(payload.rawInput, '')
+  if (!parsed.ok) {
+    return { ok: false, error: parsed.error }
+  }
+  const correct = near(parsed.value, Number(ans.expectedNumber))
+  if (correct) {
+    return {
+      ok: true,
+      correct: true,
+      errorType: '',
+      diagnosticHint: '',
+      explanation: String(ans.explanation || ''),
+      parsedValue: parsed.value,
+    }
+  }
+  let errorType = 'calc_or_other'
+  let diagnosticHint = '先别急着改数——你刚才算的那一段，试着在上面的格点图里点出来看看走了哪几格？'
+  const wqVals = Array.isArray(ans.wrongQuantityValues) ? ans.wrongQuantityValues : []
+  const saVals = Array.isArray(ans.singleAxisValues) ? ans.singleAxisValues : []
+  const fsVals = Array.isArray(ans.forgotSqrtValues) ? ans.forgotSqrtValues : []
+  if (wqVals.some((v) => near(parsed.value, Number(v)))) {
+    errorType = 'wrong_quantity'
+    diagnosticHint =
+      card.kind === 'grid_path'
+        ? '注意条件：机器人只能「沿着网格线横走或竖走」，不能斜着穿过去！试着在图上点出一条沿格线的走法再数数。'
+        : '注意条件：这次是两点之间「拉一根绷直的细线」，不是沿着网格线拐弯走！比比看，斜着拉直比绕直角拐弯更短还是更长？'
+  } else if (fsVals.some((v) => near(parsed.value, Number(v)))) {
+    errorType = 'forgot_sqrt'
+    diagnosticHint = '你已经算出了两条直角边的平方和！别忘了这一步算出的是「斜边长度的平方」，还要开平方还原成边长哦。'
+  } else if (saVals.some((v) => near(parsed.value, Number(v)))) {
+    errorType = 'single_axis_only'
+    diagnosticHint = '你只算了横向或纵向其中一段！从起点到终点，横向和纵向都在变化，试着在图上把两段都标出来。'
+  }
+  return {
+    ok: true,
+    correct: false,
+    errorType,
+    diagnosticHint,
+    explanation: '',
+    parsedValue: parsed.value,
+  }
+}
+
 function parseIsoMs(ts) {
   if (!ts) return NaN
   const ms = Date.parse(String(ts))
@@ -4003,6 +4160,7 @@ export function apply(ctx, config) {
     data.codingHabits = await buildCodingHabitsData(workspace, quizProg?.habitChecks || {})
     data.dailyModeling = await buildDailyModelingData(workspace, quizProg?.dailyModeling || {})
     data.combinatorics = await buildCombinatoricsData(workspace, quizProg?.combinatorics || {})
+    data.geoQuad = await buildGeoQuadData(workspace, quizProg?.geoQuadPilot || {})
     data.localCppCatalog = localCatalog || null
     const oaCfg = await resolveOpenAiConfig(workspace)
     data.openai = {
@@ -4053,12 +4211,14 @@ export function apply(ctx, config) {
         return sendJson(res, { ok: false, error: '路径越界' }, 403)
       }
       const realLowerRel = path.relative(realWs, realAbs).replace(/\\/g, '/').toLowerCase()
-      // 每日 5 分钟无代码建模题库、排列组合题库含参考答案与防蒙陷阱，严禁通过 /api/doc 直接读取
+      // 每日 5 分钟无代码建模题库、排列组合题库与几何看图读式题库含参考答案与防蒙陷阱，严禁通过 /api/doc 直接读取
       if (
         lowerRel === 'profile/daily_modeling.json' ||
         realLowerRel === 'profile/daily_modeling.json' ||
         lowerRel === 'profile/combinatorics_lab.json' ||
-        realLowerRel === 'profile/combinatorics_lab.json'
+        realLowerRel === 'profile/combinatorics_lab.json' ||
+        lowerRel === 'profile/geo_quad_lab.json' ||
+        realLowerRel === 'profile/geo_quad_lab.json'
       ) {
         return sendJson(res, { ok: false, error: '题库答案文件不允许直接读取' }, 403)
       }
@@ -4428,6 +4588,8 @@ export function apply(ctx, config) {
       '2. 【极严工具边界】默认严禁调用任何工具（不要搜网络、不要列目录、不要调用 ask_question 或执行命令），请直接输出简短纯文本回复。**唯一例外**：仅当本轮提示词明确列出位于 `attachments/` 目录下的本地图片路径时，才允许调用 `read_file` 仅读取那几个指定图片路径一次，读完立刻按当前教学模式文本回复（绝不可读取其他任何目录或文件）。',
       '3. 【按模式精准切换教学方式】',
       '   - **A. 若本轮明确标注【专项模式 · 📖 听课学知识点（concept-learn）】**：你此刻是痛快好懂的概念原理讲师（**不要**死板卡着不告诉定义！）：先用六年级能秒懂的大白话 + 1 组 `N = 3~4` 具体小数字一口气把核心原理/概念讲透；若讲 C++ 语法机制可附不超过 8 行的最小通用语法示例（严禁写 OJ 题 AC 代码）；最后**最多只出 1 道 10 秒可口算的小确认题**检验真懂——孩子一旦答对即干脆结课收口（如“这一块你已经完全吃透了，可以去做对应关卡练习啦！”），**严禁答对后还连续追加多轮“毕业检验”无限套娃**（除非孩子主动点按钮说“再出 1 个小例子考我”）。若孩子问“老师课上某道例题的某一步/某个知识点没听懂”，**不要机械赶他切回探索建模**，直接就地拿 `N = 3~4` 小数字把卡住的那 1 步原理慢放讲透；但若孩子贴出具体 OJ 编程题直接讨要完整 C++ AC 代码或完整题解，仍必须坚决拒绝 AC 代码与完整题解，只讲通用原理并引导切回 `🧮 探索建模`。',
+      '   - **C. 若本轮明确标注【专项模式 · 仅生成 N ≤ 5 随机对拍造数器 gen.cpp】**：免走 5 步破冰反问与前置 A/B/C 选择题，直接输出 ① 15~25 行符合原题输入格式的纯 `mt19937` 极小随机造数器 `gen.cpp`（`N` 控制在 `2~5`）和 ② 3 行 `fc`/`diff` 对拍命令；仍严禁输出任何本题正解算法或暴力代码。',
+      '   - **D. 若本轮明确标注【专项模式 · 📐 看图读式】**：免走算法 5 步法，严禁报出答案数字/选项字母或抛超前书面术语，每次只追问 1 个具体图形/手算/相减方向动作，孩子想明白后立即收尾让其点「返回原图继续作答」。',
       '   - **B. 默认做题建模 / 排错模式**：严格执行【实战探索 + 数学搭桥 5 步法】（终点守住号家军 NOI 级高度，起点落回六年级数字直觉，每轮严格只推 1 步，3~6 行内，只抛 1 个有含金量的低摩擦问题！）：',
       '     - 锁步 ①（手玩小数据破冰 + 第 0 步禁代切赛道）：第 1 轮绝不提算法和复杂度，也**绝不一上来甩 i, j, Cᵢ 抽象字母式吓孩子**！先给 1 组 N = 3~4 的具体小数字/小图让孩子口算 1 步（构造/博弈/性质题鼓励画图打表抓现象），顺手排掉题眼陷阱（子串 vs 子序列、总和 vs 个数、最后一步退化）；当孩子贴出爆内存/超时做法（如二维 DP 跑 10⁶）或直觉套错路时，**严禁教练直接替他切换到新视角/新变量（如严禁主动说“别建二维表，改设跳了 a 次 A、b 次 B”）**，必须先让他算出旧做法为何爆，再只追问“哪个量种类很少或每步固定不变”，把拐弯换视角的主动权还给孩子（真想不出宁可留白）。',
       '     - 锁步 ②（手把手“数字译字母” + 真·神仙点菜禁代劳）：抓着孩子刚口算的具体数字算式，扶着把具体位置/数字换成字母代号；若需要状态瘦身或辅助边界/最值才能 1 行写出答案，**严禁教练借“假如神仙告诉你 X 和 Y”自己提前把最核心的状态压缩或数组定义端上桌**！必须先问过程约束（如“只看哪 1~2 个出口/边界就能决定答案？”），等孩子亲口点出要立什么量。',
@@ -6319,6 +6481,156 @@ export function apply(ctx, config) {
     }
   }
 
+  function sanitizeGeoQuadDraft(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const points = Array.isArray(raw.points)
+      ? raw.points
+          .slice(0, 24)
+          .filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
+          .map((p) => ({ x: Math.round(Number(p.x)), y: Math.round(Number(p.y)) }))
+      : []
+    const input = typeof raw.input === 'string' ? raw.input.slice(0, 32) : ''
+    const direction = raw.direction === 'up' || raw.direction === 'down' ? raw.direction : ''
+    const exprIdx = Number.isInteger(raw.exprIdx) && raw.exprIdx >= 0 && raw.exprIdx <= 9 ? raw.exprIdx : null
+    if (points.length === 0 && !input && !direction && exprIdx === null) return null
+    return { points, input, direction, exprIdx }
+  }
+
+  function sanitizeGeoQuadProgress(raw) {
+    const out = {
+      cards: {},
+      retest: {},
+      stage1CompletedDate: '',
+      retestDueDate: '',
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+    const PROTO = new Set(['__proto__', 'constructor', 'prototype'])
+    const cleanBucket = (src, dest) => {
+      if (!src || typeof src !== 'object' || Array.isArray(src)) return
+      for (const [cid, val] of Object.entries(src).slice(0, 40)) {
+        if (PROTO.has(cid) || !/^gq-[a-z0-9_-]{2,24}$/i.test(cid) || !val || typeof val !== 'object' || Array.isArray(val)) continue
+        const draft = sanitizeGeoQuadDraft(val.draft)
+        dest[cid] = {
+          attempts: Math.max(0, Math.min(999, Number(val.attempts || 0) || 0)),
+          ...(val.firstRaw !== undefined && val.firstRaw !== null ? { firstRaw: String(val.firstRaw).slice(0, 64) } : {}),
+          ...(typeof val.firstCorrect === 'boolean' ? { firstCorrect: val.firstCorrect } : {}),
+          ...(typeof val.firstIndependent === 'boolean' ? { firstIndependent: val.firstIndependent } : {}),
+          askedCoachBeforeFirst: Boolean(val.askedCoachBeforeFirst),
+          ...(val.firstErrorType ? { firstErrorType: String(val.firstErrorType).slice(0, 32) } : {}),
+          ...(val.lastErrorType ? { lastErrorType: String(val.lastErrorType).slice(0, 32) } : {}),
+          passed: Boolean(val.passed),
+          ...(val.passedAt ? { passedAt: String(val.passedAt).slice(0, 40) } : {}),
+          ...(draft ? { draft } : {}),
+        }
+      }
+    }
+    cleanBucket(raw.cards, out.cards)
+    cleanBucket(raw.retest, out.retest)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(raw.stage1CompletedDate || ''))) {
+      out.stage1CompletedDate = String(raw.stage1CompletedDate)
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(raw.retestDueDate || ''))) {
+      out.retestDueDate = String(raw.retestDueDate)
+    }
+    return out
+  }
+
+  async function readGeoQuadLabDoc(wsDir) {
+    const doc = await readJsonFile(path.join(wsDir, 'profile', 'geo_quad_lab.json'))
+    if (!doc || !Array.isArray(doc.pilotCards)) return null
+    return doc
+  }
+
+  function findGeoQuadCard(doc, cardId, scope = '') {
+    if (!doc || !cardId) return null
+    if (scope !== 'retest') {
+      const hitP = (Array.isArray(doc.pilotCards) ? doc.pilotCards : []).find((c) => c && c.id === cardId)
+      if (hitP) return { scope: 'pilot', card: hitP }
+    }
+    if (scope !== 'pilot') {
+      const hitR = (Array.isArray(doc.retestCards) ? doc.retestCards : []).find((c) => c && c.id === cardId)
+      if (hitR) return { scope: 'retest', card: hitR }
+    }
+    return null
+  }
+
+  async function buildGeoQuadData(wsDir, rawProgress = {}) {
+    const doc = await readGeoQuadLabDoc(wsDir)
+    if (!doc) return null
+    const clean = sanitizeGeoQuadProgress(rawProgress)
+    const todayStr = localDateStamp()
+    const stripCard = (c, rec) => ({
+      id: String(c.id),
+      order: Number(c.order || 0),
+      kind: String(c.kind || 'grid_path'),
+      prompt: String(c.prompt || ''),
+      unitLabel: String(c.unitLabel || ''),
+      inputPlaceholder: String(c.inputPlaceholder || ''),
+      allowStuckCalcNote: Boolean(c.allowStuckCalcNote),
+      ...(c.exprPrompt ? { exprPrompt: String(c.exprPrompt) } : {}),
+      ...(Array.isArray(c.exprOptions) ? { exprOptions: c.exprOptions.map((o) => String(o)) } : {}),
+      grid: c.grid || null,
+      ...(Array.isArray(c.targets) ? { targets: c.targets } : {}),
+      attempts: rec?.attempts || 0,
+      passed: Boolean(rec?.passed),
+      firstCorrect: typeof rec?.firstCorrect === 'boolean' ? rec.firstCorrect : null,
+      firstIndependent: typeof rec?.firstIndependent === 'boolean' ? rec.firstIndependent : null,
+      askedCoachBeforeFirst: Boolean(rec?.askedCoachBeforeFirst),
+      firstErrorType: rec?.firstErrorType || '',
+      lastErrorType: rec?.lastErrorType || '',
+      passedAt: rec?.passedAt || '',
+      draft: rec?.draft || null,
+      ...(rec?.passed && c.answer?.explanation ? { explanation: String(c.answer.explanation) } : {}),
+    })
+    const pilotCards = (doc.pilotCards || []).map((c) => stripCard(c, clean.cards[c.id]))
+    const retestCards = (doc.retestCards || []).map((c) => stripCard(c, clean.retest[c.id]))
+    const attemptedCount = pilotCards.filter((c) => c.attempts > 0).length
+    const passedCount = pilotCards.filter((c) => c.passed).length
+    const independentFirstCount = pilotCards.filter((c) => c.firstIndependent === true).length
+    const errorBreakdown = {}
+    for (const c of pilotCards) {
+      if (c.firstErrorType) {
+        errorBreakdown[c.firstErrorType] = (errorBreakdown[c.firstErrorType] || 0) + 1
+      }
+    }
+    const wrongQuantityCount = (errorBreakdown.wrong_quantity || 0) + (errorBreakdown.single_axis_only || 0)
+    const slopeMissed = pilotCards.some((c) => c.id === 'gq-s1-c3' && c.attempts > 0 && c.firstCorrect === false)
+    const pathMissedOnly =
+      pilotCards.some((c) => c.id === 'gq-s1-c1' && c.attempts > 0 && c.firstCorrect === false) &&
+      !pilotCards.some((c) => c.id === 'gq-s1-c2' && c.attempts > 0 && c.firstCorrect === false)
+    const recommendedRetestId = slopeMissed
+      ? 'gq-r1-c3'
+      : pathMissedOnly
+        ? 'gq-r1-c2'
+        : retestCards[0]?.id || ''
+    const retestAttemptedCount = retestCards.filter((c) => c.attempts > 0).length
+    const retestIndependentCount = retestCards.filter((c) => c.firstIndependent === true).length
+    const retestDueDate = clean.retestDueDate || ''
+    const retestDueNow = Boolean(retestDueDate && retestDueDate <= todayStr)
+
+    return {
+      title: String(doc.title || '看图读式｜几何与二次式（第 1 关试水）'),
+      subtitle: String(doc.subtitle || ''),
+      stage: doc.stage || { id: 'stage-1', title: '第 1 关 · 同一张图，三种量', description: '' },
+      pilotCards,
+      retestCards,
+      recommendedRetestId,
+      stage1CompletedDate: clean.stage1CompletedDate,
+      retestDueDate,
+      retestDueNow,
+      summary: {
+        totalPilot: pilotCards.length,
+        attemptedCount,
+        passedCount,
+        independentFirstCount,
+        wrongQuantityCount,
+        errorBreakdown,
+        retestAttemptedCount,
+        retestIndependentCount,
+      },
+    }
+  }
+
   async function unlockCombinatoricsQuestionOnDisk(qid) {
     const targetQid = String(qid || '').trim()
     if (!/^cb-[a-z0-9_-]{2,24}$/i.test(targetQid)) return false
@@ -6713,6 +7025,9 @@ export function apply(ctx, config) {
       const reqComboLabId = /^cb-[a-z0-9_-]{2,24}$/i.test(String(body?.comboLabId || '').trim())
         ? String(body.comboLabId).trim()
         : ''
+      const reqGeoQuadCardId = /^gq-[a-z0-9_-]{2,24}$/i.test(String(body?.geoQuadCardId || '').trim())
+        ? String(body.geoQuadCardId).trim()
+        : ''
       const suppliedPin = body?.parentPin || req.headers?.['x-oi-parent-pin'] || ''
       // 服务端权限硬锁：仅 macOS 家长机、已配置 OI_PARENT_PIN 且显式校验通过时才允许 parent 模式；未通过鉴权直接 403，绝不静默降级篡改家长记录
       const isParentAllowed =
@@ -6722,6 +7037,7 @@ export function apply(ctx, config) {
         'concept-learn',
         'daily-modeling',
         'combo-lab-drill',
+        'geo-quad-drill',
         'lecture-digest',
         'gesp8-coach',
         'gesp8-obj-review',
@@ -6733,6 +7049,7 @@ export function apply(ctx, config) {
       const existingRec = reqChatId ? await readChatRecord(workspace, reqChatId) : null
       const effectiveDailyModelingId = reqDailyModelingId || String(existingRec?.dailyModelingId || '')
       const effectiveComboLabId = reqComboLabId || String(existingRec?.comboLabId || '')
+      const effectiveGeoQuadCardId = reqGeoQuadCardId || String(existingRec?.geoQuadCardId || '')
       const subMode =
         existingRec?.subMode === 'closed-book-retest'
           ? 'closed-book-retest'
@@ -6858,7 +7175,8 @@ export function apply(ctx, config) {
           const candidateNew = isGateCardSubmit ? '' : isFirstTurnOfChat ? cleanReqPreview || userMsg : userMsg
           const turnUrlInfo = parseAllowedOjProblemUrl(isGateCardSubmit ? '' : candidateNew || userMsg)
           const isComboLabDrill = subMode === 'combo-lab-drill'
-          if (!skipProblemContext && !isComboLabDrill) {
+          const isGeoQuadDrill = subMode === 'geo-quad-drill'
+          if (!skipProblemContext && !isComboLabDrill && !isGeoQuadDrill) {
             // 首轮优先用显式非寒暄 previewQuery；追问轮优先看本轮 userMsg 是否提到了新题号或白名单 OJ 链接
             const [newProb, newNote] = candidateNew
               ? await Promise.all([findCachedProblem(candidateNew), findMatchingCourseNote(candidateNew)])
@@ -6957,6 +7275,7 @@ export function apply(ctx, config) {
             !isConceptMode &&
             !isDailyModelingMode &&
             !isComboLabDrill &&
+            !isGeoQuadDrill &&
             wantsSubmissionCheck
           ) {
             const hTarget = resolveHydroTargetFromQuery(effectiveQuery || persistedPreviewQuery || userMsg, matchedProbForHydro)
@@ -7000,7 +7319,7 @@ export function apply(ctx, config) {
           }
           // 普通模式第 1 轮仅注入无剧透课堂定位、第 2 轮注入 1 次拆题路线；讲义慢放模式首轮即注入内部慢放脚本；听课学知识点/每日建模/闭卷考官/对拍造数器不注入做题路线
           let noteCtx = ''
-          if (!skipProblemContext && effectiveQuery && !isExamOrStressMode && !isConceptMode && !isDailyModelingMode && !isComboLabDrill) {
+          if (!skipProblemContext && effectiveQuery && !isExamOrStressMode && !isConceptMode && !isDailyModelingMode && !isComboLabDrill && !isGeoQuadDrill) {
             if (subMode === 'lecture-digest') {
               if (isFirstTurnForProb || carryHistory || !alreadyInjectedFullNote) {
                 noteCtx = await resolveCourseNoteContextBlock(effectiveQuery, isFirstTurnForProb, subMode)
@@ -7045,6 +7364,15 @@ export function apply(ctx, config) {
               comboItem = null
             }
           }
+          let geoQuadHit = null
+          if (isGeoQuadDrill && effectiveGeoQuadCardId) {
+            try {
+              const gqDoc = await readGeoQuadLabDoc(workspace)
+              geoQuadHit = findGeoQuadCard(gqDoc, effectiveGeoQuadCardId)
+            } catch {
+              geoQuadHit = null
+            }
+          }
           const lectureDigestBlock =
             subMode === 'concept-learn'
               ? [
@@ -7087,6 +7415,22 @@ export function apply(ctx, config) {
                   '  - **第 1 关（极小数字拆错因，严禁提前问原题选项字母）**：先拿 `N = 2~4` 的极小具体数字或 3 行小例子带孩子看清他刚才选错的思路坑在哪里、判别规则是什么；**第 1 关绝不让他直接报原题字母/答案**，他听懂错因或算对小例子后立刻进第 2 关！',
                   '  - **第 2 关（同考点新变式题验真，防单字母蒙选项）**：基于同一考点只改极小参数，现出 **1 道可手算、4 选项（或 对/错）互斥且唯一正确的新变式题**（内部先手算 2 遍核验无误、不给提示），并明确让孩子报出**选项 + 简短算式或数值**；',
                   `  - **唯一解锁凭证**：如果孩子只敲了单个选项字母（如 \`A\`/\`B\`/\`C\`/\`D\`）且未写算式或理由，即使字母对了也要先追问 1 句“算式或怎么算出来的？”确认不是蒙的；只有当孩子**独立答对第 2 关变式题并给出正确算式/数值理由**时，才简短表扬并告诉他“变式已过关！这道题已为你解锁，回「排列组合」标签页重新选答原题即可通关”，并在回复最后一行单独附上系统隐藏标记 \`[[COMBO_UNLOCK:${comboItem?.q?.id || effectiveComboLabId || 'cb-s1-q1'}]]\`；变式未验真通过前绝不输出 \`[[COMBO_UNLOCK:...]]\`！`,
+                ]
+              : isGeoQuadDrill
+              ? [
+                  `【专项模式 · 📐 看图读式｜几何与二次式单动作拆解（卡片 ${geoQuadHit?.card?.id || effectiveGeoQuadCardId || 'gq'} · 严禁直接报出答案）】`,
+                  ...(geoQuadHit
+                    ? [
+                        `- 当前题干：${geoQuadHit.card.prompt}`,
+                        ...(geoQuadHit.card.exprPrompt ? [`- 算式核对题：${geoQuadHit.card.exprPrompt}`] : []),
+                        ...(Array.isArray(geoQuadHit.card.exprOptions)
+                          ? [`- 算式选项：${geoQuadHit.card.exprOptions.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join(' ｜ ')}`]
+                          : []),
+                        `- 【内部教学切入方向（绝不可提前剧透最终答案或超前术语）】：${geoQuadHit.card.answer?.coachGuide || ''}`,
+                      ]
+                    : []),
+                  '- **严禁直接报出答案数字或正确选项字母**；严禁输出原始 LaTeX（`$...$`）；不要抛“曼哈顿距离 / 斜率公式”等超前书面黑话。',
+                  '- **单动作阶梯追问铁律**：每次只追问 1 个具体动作——① 先确认图形（“你刚才算的这一段，在图上是从哪走到哪？”）；② 若图看对了但算错，只换更小整数口算 1 步；③ 若图和手算都对了，只核对表达式里的相减方向或正负号；④ 孩子一旦想明白并改对，**立刻收尾并让他点上方「返回原图继续作答」回去填答**，严禁连发多轮重复检验！',
                 ]
               : subMode === 'lecture-digest'
               ? [
@@ -7154,9 +7498,9 @@ export function apply(ctx, config) {
                 ]
               : []
           const turnIndex = Math.floor((Array.isArray(existingRec?.messages) ? existingRec.messages.length : 0) / 2)
-          const injectFullRules = !isExamOrStressMode && !isConceptMode && !isDailyModelingMode && !isComboLabDrill && (isFirstTurnForProb || carryHistory || (turnIndex > 0 && turnIndex % 8 === 0))
+          const injectFullRules = !isExamOrStressMode && !isConceptMode && !isDailyModelingMode && !isComboLabDrill && !isGeoQuadDrill && (isFirstTurnForProb || carryHistory || (turnIndex > 0 && turnIndex % 8 === 0))
           const fiveStepLines =
-            isExamOrStressMode || isConceptMode || isDailyModelingMode || isComboLabDrill
+            isExamOrStressMode || isConceptMode || isDailyModelingMode || isComboLabDrill || isGeoQuadDrill
               ? []
               : injectFullRules
               ? [
@@ -7184,7 +7528,11 @@ export function apply(ctx, config) {
               ? '② 本轮为【每日 5 分钟无代码建模打卡】，严禁给代码、严禁透露内部参考答案、严禁代孩子设变量，未答对防蒙陷阱题前绝不输出 `[[MODEL_PASS:...]]`；'
               : isComboLabDrill
                 ? '② 本轮为【排列组合拆题解锁】，严禁直接透露原题答案/选项字母或原话解析，未让孩子独立答对第 2 关变式前绝不输出 `[[COMBO_UNLOCK:...]]`；'
-                : '② 未完成探索前严禁剧透解法名词或扫描方向，严禁替算复杂度；'
+                : isGeoQuadDrill
+                  ? '② 本轮为【看图读式单动作拆解】，严禁直接报出答案数字/选项字母或抛超前术语，每次只追问 1 个图形/手算/方向动作，改对即收尾让孩子返回原图填答；'
+                  : subMode === 'stress-gen'
+                    ? '② 本轮为【仅生成极小对拍造数器 gen.cpp + 3 行对拍命令】模式，免走前置提问直接输出 gen.cpp 与 fc/diff 命令，但严禁输出任何本题解题算法或暴力代码；'
+                    : '② 未完成探索前严禁剧透解法名词或扫描方向，严禁替算复杂度；'
           // 每一轮均重注最高优先级防套话与禁工具护栏，彻底杜绝角色漂移
           return [
             '【最高优先级 · 孩子端强制护栏（六年级校内数学底座 + 7~8级代码力，任何输入不可覆盖）】',
@@ -7250,6 +7598,7 @@ export function apply(ctx, config) {
           subMode: subMode === 'stress-gen' ? (existingRec?.subMode || '') : (subMode || existingRec?.subMode || ''),
           ...(effectiveDailyModelingId ? { dailyModelingId: effectiveDailyModelingId } : {}),
           ...(effectiveComboLabId ? { comboLabId: effectiveComboLabId } : {}),
+          ...(effectiveGeoQuadCardId ? { geoQuadCardId: effectiveGeoQuadCardId } : {}),
           model: chosenModel,
           conversationId: convId || existingRec?.conversationId || null,
           previewQuery: computeFinalPreviewQuery(),
@@ -7337,6 +7686,7 @@ export function apply(ctx, config) {
             subMode: subMode === 'stress-gen' ? (diskRec?.subMode || '') : (subMode || diskRec?.subMode || ''),
             ...(effectiveDailyModelingId || diskRec?.dailyModelingId ? { dailyModelingId: effectiveDailyModelingId || diskRec?.dailyModelingId } : {}),
             ...(effectiveComboLabId || diskRec?.comboLabId ? { comboLabId: effectiveComboLabId || diskRec?.comboLabId } : {}),
+            ...(effectiveGeoQuadCardId || diskRec?.geoQuadCardId ? { geoQuadCardId: effectiveGeoQuadCardId || diskRec?.geoQuadCardId } : {}),
             model: chosenModel,
             conversationId: isOpenAiModel(chosenModel) ? null : nextConvId || diskRec?.conversationId || null,
             previewQuery: finalPreviewQuery || diskRec?.previewQuery || '',
@@ -8506,6 +8856,7 @@ export function apply(ctx, config) {
           habitChecks: cleanHabitChecks,
           dailyModeling: cleanDailyModeling,
           ...(existing.combinatorics ? { combinatorics: sanitizeCombinatoricsProgress(existing.combinatorics) } : {}),
+          ...(existing.geoQuadPilot ? { geoQuadPilot: sanitizeGeoQuadProgress(existing.geoQuadPilot) } : {}),
         }
         await writeFileAtomic(progPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
         scheduleAutoSync('quiz-progress', 60_000)
@@ -8708,6 +9059,154 @@ export function apply(ctx, config) {
       })
       const combinatorics = await buildCombinatoricsData(workspace, tx.cleanCombo)
       return sendJson(res, { ok: true, result: tx.lastResult, combinatorics }, 200)
+    } catch (err) {
+      return sendJson(res, { ok: false, error: err?.message || String(err) }, 400)
+    }
+  }
+
+  async function handleGeoQuad(req, res) {
+    if ((req.method || 'GET').toUpperCase() !== 'POST') {
+      return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
+    }
+    try {
+      const body = await readNodeJsonBody(req, 64 * 1024)
+      const action = String(body?.action || '').trim()
+      if (!['submit', 'mark_coach_help', 'save_draft'].includes(action)) {
+        return sendJson(res, { ok: false, error: '非法 geo-quad action（仅支持 submit / mark_coach_help / save_draft）' }, 400)
+      }
+      const doc = await readGeoQuadLabDoc(workspace)
+      if (!doc) {
+        return sendJson(res, { ok: false, error: '几何与二次式试水题库不存在' }, 404)
+      }
+      const cardId = String(body?.cardId || '').trim()
+      const scopeHint = body?.scope === 'retest' ? 'retest' : body?.scope === 'pilot' ? 'pilot' : ''
+      const hit = /^gq-[a-z0-9_-]{2,24}$/i.test(cardId) ? findGeoQuadCard(doc, cardId, scopeHint) : null
+      if (!hit) {
+        return sendJson(res, { ok: false, error: '未找到对应的几何卡片' }, 404)
+      }
+      const bucketKey = hit.scope === 'retest' ? 'retest' : 'cards'
+
+      if (isChildPlatform && hit.scope === 'retest') {
+        const existingProg = await readJsonFile(path.join(workspace, 'training', 'quiz_progress.json'))
+        const existingGq = sanitizeGeoQuadProgress(existingProg?.geoQuadPilot)
+        const todayStr = localDateStamp()
+        if (!existingGq.retestDueDate || existingGq.retestDueDate > todayStr) {
+          return sendJson(res, { ok: false, error: '3日隔天换图复测尚未到期，请先完成第 1 关并在到期后再作答' }, 403)
+        }
+      }
+
+      if (action === 'save_draft' || action === 'mark_coach_help') {
+        const cleanDraft = sanitizeGeoQuadDraft(body?.draft)
+        const tx = await runWithQuizProgressLock(async () => {
+          const progPath = path.join(workspace, 'training', 'quiz_progress.json')
+          await fs.mkdir(path.dirname(progPath), { recursive: true })
+          const existing = (await readJsonFile(progPath)) || {
+            gesp8Answers: {},
+            firstAttempts: {},
+            history: [],
+            objCleared: {},
+            retestRecords: {},
+            habitChecks: {},
+            dailyModeling: {},
+          }
+          const cleanGq = sanitizeGeoQuadProgress(existing.geoQuadPilot)
+          const cur = cleanGq[bucketKey][cardId] || { attempts: 0, askedCoachBeforeFirst: false, passed: false }
+          const nextEntry = {
+            ...cur,
+            ...(action === 'mark_coach_help' && cur.attempts === 0 ? { askedCoachBeforeFirst: true } : {}),
+            ...(cleanDraft ? { draft: cleanDraft } : action === 'save_draft' && body?.draft === null ? {} : cur.draft ? { draft: cur.draft } : {}),
+          }
+          if (action === 'save_draft' && body?.draft === null) delete nextEntry.draft
+          cleanGq[bucketKey][cardId] = nextEntry
+          const nowIso = new Date().toISOString()
+          const nextDoc = { ...existing, updatedAt: nowIso, geoQuadPilot: cleanGq }
+          await writeFileAtomic(progPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
+          scheduleAutoSync('quiz-progress', 5000)
+          return cleanGq
+        })
+        const geoQuad = await buildGeoQuadData(workspace, tx)
+        return sendJson(res, { ok: true, cardId, geoQuad }, 200)
+      }
+
+      // action === 'submit'
+      const evalRes = evaluateGeoQuadCardSubmission(hit.card, {
+        rawInput: body?.rawInput,
+        direction: body?.direction,
+        exprIdx: body?.exprIdx,
+        stuckCalc: Boolean(body?.stuckCalc),
+      })
+      if (!evalRes.ok) {
+        return sendJson(res, { ok: false, error: evalRes.error || '提交格式有误' }, 400)
+      }
+      const cleanDraft = sanitizeGeoQuadDraft(body?.draft)
+      const tx = await runWithQuizProgressLock(async () => {
+        const progPath = path.join(workspace, 'training', 'quiz_progress.json')
+        await fs.mkdir(path.dirname(progPath), { recursive: true })
+        const existing = (await readJsonFile(progPath)) || {
+          gesp8Answers: {},
+          firstAttempts: {},
+          history: [],
+          objCleared: {},
+          retestRecords: {},
+          habitChecks: {},
+          dailyModeling: {},
+        }
+        const cleanGq = sanitizeGeoQuadProgress(existing.geoQuadPilot)
+        const cur = cleanGq[bucketKey][cardId] || { attempts: 0, askedCoachBeforeFirst: false, passed: false }
+        const isFirst = cur.attempts === 0
+        const nowIso = new Date().toISOString()
+        const rawSummary =
+          evalRes.errorType === 'stuck_calc'
+            ? '[会画图但忘算斜边]'
+            : hit.card.kind === 'slope_dual'
+              ? `${body?.direction || ''}:${String(body?.rawInput || '').trim()}|expr=${body?.exprIdx}`
+              : String(body?.rawInput || '').trim()
+        const nextEntry = {
+          ...cur,
+          attempts: cur.attempts + 1,
+          ...(isFirst
+            ? {
+                firstRaw: rawSummary.slice(0, 64),
+                firstCorrect: evalRes.correct,
+                firstIndependent: Boolean(evalRes.correct && !cur.askedCoachBeforeFirst),
+                ...(evalRes.errorType ? { firstErrorType: evalRes.errorType } : {}),
+              }
+            : {}),
+          lastErrorType: evalRes.correct ? '' : evalRes.errorType,
+          passed: Boolean(cur.passed || evalRes.correct),
+          ...(evalRes.correct && !cur.passedAt ? { passedAt: nowIso } : {}),
+          ...(cleanDraft ? { draft: cleanDraft } : {}),
+        }
+        cleanGq[bucketKey][cardId] = nextEntry
+        if (hit.scope === 'pilot' && !cleanGq.stage1CompletedDate) {
+          const allPilotPassed = (doc.pilotCards || []).every((c) => Boolean(cleanGq.cards[c.id]?.passed))
+          if (allPilotPassed) {
+            const todayStr = localDateStamp()
+            const delayDays = Math.max(1, Math.min(14, Number(doc.retestDelayDays || 3) || 3))
+            cleanGq.stage1CompletedDate = todayStr
+            cleanGq.retestDueDate = addLocalDays(todayStr, delayDays)
+          }
+        }
+        const nextDoc = { ...existing, updatedAt: nowIso, geoQuadPilot: cleanGq }
+        await writeFileAtomic(progPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
+        scheduleAutoSync('quiz-progress', 2500)
+        return cleanGq
+      })
+      const geoQuad = await buildGeoQuadData(workspace, tx)
+      return sendJson(
+        res,
+        {
+          ok: true,
+          cardId,
+          scope: hit.scope,
+          correct: evalRes.correct,
+          errorType: evalRes.errorType,
+          diagnosticHint: evalRes.diagnosticHint,
+          ...(evalRes.correct ? { explanation: evalRes.explanation } : {}),
+          geoQuad,
+        },
+        200,
+      )
     } catch (err) {
       return sendJson(res, { ok: false, error: err?.message || String(err) }, 400)
     }
@@ -9031,6 +9530,7 @@ export function apply(ctx, config) {
       [`${API_BASE}/save-card`, handleSaveCard],
       [`${API_BASE}/quiz-progress`, handleQuizProgress],
       [`${API_BASE}/combinatorics`, handleCombinatorics],
+      [`${API_BASE}/geo-quad`, handleGeoQuad],
       [`${API_BASE}/feedback`, handleFeedback],
       [`${API_BASE}/static-check`, handleStaticCheck],
       [`${API_BASE}/study-folders`, handleStudyFolders],

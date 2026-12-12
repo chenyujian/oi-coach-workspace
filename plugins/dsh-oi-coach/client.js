@@ -5,8 +5,17 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.5.6'
+    const APP_VERSION = '1.5.7'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.5.7',
+        date: '2026-12-12',
+        items: [
+          '📐 新增「看图读式｜几何与二次式」第 1 关试水卡（藏在「🎯 八级冲刺 → 客观题 44+ 特训」内，默认折叠不占今日清单，不增加当天负担）',
+          '🎯 支持 1:1 比例交互式 SVG 网格图点选连线/撤销清除、分数与小数斜率校验、切去教练再返回原图保留草稿，以及 3～5 天后换负坐标新图延迟复测',
+          '🛡️ 严格区分「独立首答」与「求助后通过」，并按量选错/正负号/算式方向自动归类错因（题库答案服务端物理隔离）',
+        ],
+      },
       {
         version: 'v1.5.6',
         date: '2026-12-12',
@@ -1149,6 +1158,12 @@ window.__ModuleLoader__.load({
       comboExamActive: false,
       comboExamDraft: {},
       comboBusyQid: '',
+      geoQuadOpen: false,
+      geoQuadScope: 'pilot',
+      geoQuadCardId: '',
+      geoQuadDrafts: {},
+      geoQuadFeedback: {},
+      geoQuadBusy: '',
       gesp8QuizAnswers: loadSavedGesp8Quiz(),
       gesp8ObjCleared: loadSavedObjCleared(),
       gesp8ObjClearedAttempts: {},
@@ -1191,6 +1206,7 @@ window.__ModuleLoader__.load({
         subMode: '',
         dailyModelingId: '',
         comboLabId: '',
+        geoQuadCardId: '',
         codeGate: null,
         conversationId: null,
         previewQuery: '',
@@ -1990,7 +2006,20 @@ window.__ModuleLoader__.load({
                     closeChat: true,
                     label: `↩ 返回排列组合（第 ${comboConceptMatch[1]} 关）`,
                   }
-                : rec.subMode === 'gesp8-obj-review'
+                : rec.subMode === 'geo-quad-drill'
+                  ? {
+                      tab: 'gesp8',
+                      gesp8SubTab: 'objective',
+                      openGeoQuad: true,
+                      ...(rec.geoQuadCardId
+                        ? {
+                            geoQuadScope: String(rec.geoQuadCardId).startsWith('gq-r') ? 'retest' : 'pilot',
+                            geoQuadCardId: rec.geoQuadCardId,
+                          }
+                        : {}),
+                      label: '↩ 返回原图继续作答',
+                    }
+                  : rec.subMode === 'gesp8-obj-review'
                   ? { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' }
                   : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
                     ? { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' }
@@ -2015,6 +2044,7 @@ window.__ModuleLoader__.load({
             subMode: rec.subMode || '',
             dailyModelingId: rec.dailyModelingId || '',
             comboLabId: rec.comboLabId || '',
+            geoQuadCardId: rec.geoQuadCardId || '',
             codeGate: readCodeGateFromRecord(rec),
             conversationId: rec.conversationId || null,
             previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || ''),
@@ -2331,7 +2361,7 @@ window.__ModuleLoader__.load({
           ...state.agyChat,
           sending: false,
           elapsed: 0,
-          ...(clearMessages ? { open: false, chatId: null, conversationId: null, subMode: '', dailyModelingId: '', comboLabId: '', codeGate: null, previewQuery: '', messages: [], title: '', draft: '' } : {}),
+          ...(clearMessages ? { open: false, chatId: null, conversationId: null, subMode: '', dailyModelingId: '', comboLabId: '', geoQuadCardId: '', codeGate: null, previewQuery: '', messages: [], title: '', draft: '' } : {}),
         },
       })
     }
@@ -2358,6 +2388,7 @@ window.__ModuleLoader__.load({
       const subMode = reqSubMode === 'stress-gen' ? (isNew ? '' : String(prev.subMode || '')) : reqSubMode
       const dailyModelingId = opts.dailyModelingId !== undefined ? String(opts.dailyModelingId || '') : isNew ? '' : String(prev.dailyModelingId || '')
       const comboLabId = opts.comboLabId !== undefined ? String(opts.comboLabId || '') : isNew ? '' : String(prev.comboLabId || '')
+      const geoQuadCardId = opts.geoQuadCardId !== undefined ? String(opts.geoQuadCardId || '') : isNew ? '' : String(prev.geoQuadCardId || '')
       const codeGateCard = opts.codeGateCard && typeof opts.codeGateCard === 'object' ? opts.codeGateCard : null
       let parentPin = opts.parentPin || (mode === 'parent' ? activeParentPin : '')
       if (mode === 'parent' && !parentPin && !state.data?.isWindows) {
@@ -2441,6 +2472,7 @@ window.__ModuleLoader__.load({
           subMode,
           dailyModelingId,
           comboLabId,
+          geoQuadCardId,
           codeGate: isNew ? null : prev.codeGate || null,
           conversationId: convId,
           previewQuery,
@@ -2477,6 +2509,7 @@ window.__ModuleLoader__.load({
             subMode: reqSubMode || undefined,
             dailyModelingId: dailyModelingId || undefined,
             comboLabId: comboLabId || undefined,
+            geoQuadCardId: geoQuadCardId || undefined,
             codeGateCard: codeGateCard || undefined,
             parentPin: parentPin || undefined,
             ...(attachedImgs.length > 0
@@ -2681,6 +2714,7 @@ window.__ModuleLoader__.load({
       subMode = '',
       dailyModelingId = '',
       comboLabId = '',
+      geoQuadCardId = '',
       intakeMode = '',
       images = [],
       returnNav = null,
@@ -2704,6 +2738,7 @@ window.__ModuleLoader__.load({
           subMode: wantsParent ? '' : subMode,
           dailyModelingId: wantsParent ? '' : dailyModelingId,
           comboLabId: wantsParent ? '' : comboLabId,
+          geoQuadCardId: wantsParent ? '' : geoQuadCardId,
           intakeMode: wantsParent ? '' : intakeMode,
           images,
           parentPin: wantsParent ? pin : undefined,
@@ -2716,6 +2751,7 @@ window.__ModuleLoader__.load({
       if (
         (Array.isArray(images) && images.length > 0) ||
         Boolean(comboLabId) ||
+        Boolean(geoQuadCardId) ||
         Boolean(dailyModelingId)
       ) {
         setState({
@@ -3347,6 +3383,349 @@ window.__ModuleLoader__.load({
       } finally {
         setState({ busy: null })
       }
+    }
+
+    function getGeoQuadDraft(card) {
+      if (!card?.id) return { points: [], input: '', direction: '', exprIdx: null }
+      const local = state.geoQuadDrafts?.[card.id]
+      const base = card.draft || {}
+      return {
+        points: Array.isArray(local?.points) ? local.points : Array.isArray(base.points) ? base.points : [],
+        input: local?.input !== undefined ? String(local.input) : String(base.input || ''),
+        direction: local?.direction !== undefined ? String(local.direction) : String(base.direction || ''),
+        exprIdx: local?.exprIdx !== undefined ? local.exprIdx : base.exprIdx ?? null,
+      }
+    }
+
+    function updateGeoQuadDraft(cardId, patch) {
+      const id = String(cardId || '').trim()
+      if (!id) return
+      const cur = state.geoQuadDrafts?.[id] || {}
+      setState({
+        geoQuadDrafts: {
+          ...(state.geoQuadDrafts || {}),
+          [id]: { ...cur, ...patch },
+        },
+      })
+    }
+
+    function toggleGeoGridPoint(card, gx, gy) {
+      if (!card?.id) return
+      const draft = getGeoQuadDraft(card)
+      const pts = Array.isArray(draft.points) ? [...draft.points] : []
+      if (card.grid?.drawStyle === 'segment') {
+        if (pts.length >= 2) {
+          updateGeoQuadDraft(card.id, { points: [{ x: gx, y: gy }] })
+        } else if (pts.length === 1 && pts[0].x === gx && pts[0].y === gy) {
+          updateGeoQuadDraft(card.id, { points: [] })
+        } else {
+          updateGeoQuadDraft(card.id, { points: [...pts, { x: gx, y: gy }] })
+        }
+        return
+      }
+      const last = pts[pts.length - 1]
+      if (last && last.x === gx && last.y === gy) {
+        pts.pop()
+      } else if (pts.length < 24) {
+        pts.push({ x: gx, y: gy })
+      }
+      updateGeoQuadDraft(card.id, { points: pts })
+    }
+
+    async function submitGeoQuadCard(card, scope = 'pilot', opts = {}) {
+      if (!card?.id || state.geoQuadBusy) return
+      const draft = getGeoQuadDraft(card)
+      setState({ geoQuadBusy: card.id, error: null })
+      try {
+        const res = await fetchJson(`${API}/geo-quad`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            action: 'submit',
+            cardId: card.id,
+            scope,
+            rawInput: draft.input,
+            direction: draft.direction,
+            exprIdx: draft.exprIdx,
+            stuckCalc: Boolean(opts.stuckCalc),
+            draft,
+          }),
+        })
+        setState({
+          geoQuadBusy: '',
+          geoQuadFeedback: {
+            ...(state.geoQuadFeedback || {}),
+            [card.id]: {
+              correct: Boolean(res.correct),
+              errorType: res.errorType || '',
+              diagnosticHint: res.diagnosticHint || '',
+              explanation: res.explanation || '',
+            },
+          },
+          ...(res.geoQuad && state.data ? { data: { ...state.data, geoQuad: res.geoQuad } } : {}),
+        })
+      } catch (err) {
+        setState({ geoQuadBusy: '', error: err?.message || '提交几何卡片失败' })
+      }
+    }
+
+    async function launchGeoQuadCoach(card, scope = 'pilot') {
+      if (!card?.id) return
+      const draft = getGeoQuadDraft(card)
+      const fb = state.geoQuadFeedback?.[card.id] || null
+      try {
+        const res = await fetchJson(`${API}/geo-quad`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            action: 'mark_coach_help',
+            cardId: card.id,
+            scope,
+            draft,
+          }),
+        })
+        if (res?.geoQuad && state.data) {
+          setState({ data: { ...state.data, geoQuad: res.geoQuad } })
+        }
+      } catch {
+        // non-blocking
+      }
+      const errNote = fb && !fb.correct && draft.input ? `（我刚才填的是 ${draft.input}${draft.direction ? `，方向选了${draft.direction === 'down' ? '下降' : '上升'}` : ''}）` : ''
+      return launchCoachSession({
+        presetId: 'oi-coach',
+        subMode: 'geo-quad-drill',
+        geoQuadCardId: card.id,
+        title: `看图读式 · 第 ${card.order} 题`,
+        displayText: `📐 请带我看看这道「看图读式」第 ${card.order} 题${errNote}`,
+        skipProblemContext: true,
+        returnNav: {
+          tab: 'gesp8',
+          gesp8SubTab: 'objective',
+          openGeoQuad: true,
+          geoQuadScope: scope,
+          geoQuadCardId: card.id,
+          label: '↩ 返回原图继续作答',
+        },
+        prompt: `教练，我在「看图读式」第 ${card.order} 题卡住了${errNote}。请按单动作追问带我回到图形看清题目要算哪个量，千万别直接告诉我答案数字或选项字母！`,
+      })
+    }
+
+    function renderGeoGridSvg(card, draft, onPointClick) {
+      const g = card?.grid
+      if (!g) return null
+      const xMin = Number(g.xMin ?? 0)
+      const xMax = Number(g.xMax ?? 6)
+      const yMin = Number(g.yMin ?? 0)
+      const yMax = Number(g.yMax ?? 6)
+      const cols = Math.max(1, xMax - xMin)
+      const rows = Math.max(1, yMax - yMin)
+      const maxSpan = Math.max(cols, rows)
+      const cell = maxSpan > 10 ? 22 : maxSpan > 7 ? 28 : 38
+      const padL = 36
+      const padR = 24
+      const padT = 22
+      const padB = 34
+      const width = padL + cols * cell + padR
+      const height = padT + rows * cell + padB
+      const toX = (x) => padL + (x - xMin) * cell
+      const toY = (y) => padT + (yMax - y) * cell
+
+      const gridLines = []
+      for (let x = xMin; x <= xMax; x++) {
+        const px = toX(x)
+        const isOrigin = x === 0
+        gridLines.push(
+          h('line', {
+            key: `vx-${x}`,
+            x1: px,
+            y1: padT,
+            x2: px,
+            y2: padT + rows * cell,
+            stroke: isOrigin ? C.text : C.border,
+            strokeWidth: isOrigin ? 1.6 : 1,
+            strokeOpacity: isOrigin ? 0.65 : 0.75,
+          }),
+        )
+        gridLines.push(
+          h(
+            'text',
+            {
+              key: `tx-${x}`,
+              x: px,
+              y: padT + rows * cell + 16,
+              textAnchor: 'middle',
+              fontSize: 11,
+              fill: C.sub,
+            },
+            String(x),
+          ),
+        )
+      }
+      for (let y = yMin; y <= yMax; y++) {
+        const py = toY(y)
+        const isOrigin = y === 0
+        gridLines.push(
+          h('line', {
+            key: `hy-${y}`,
+            x1: padL,
+            y1: py,
+            x2: padL + cols * cell,
+            y2: py,
+            stroke: isOrigin ? C.text : C.border,
+            strokeWidth: isOrigin ? 1.6 : 1,
+            strokeOpacity: isOrigin ? 0.65 : 0.75,
+          }),
+        )
+        gridLines.push(
+          h(
+            'text',
+            {
+              key: `ty-${y}`,
+              x: padL - 10,
+              y: py + 4,
+              textAnchor: 'end',
+              fontSize: 11,
+              fill: C.sub,
+            },
+            String(y),
+          ),
+        )
+      }
+
+      const overlays = []
+      if (g.fixedSegment) {
+        const fsSeg = g.fixedSegment
+        overlays.push(
+          h('line', {
+            key: 'fixed-seg',
+            x1: toX(fsSeg.x1),
+            y1: toY(fsSeg.y1),
+            x2: toX(fsSeg.x2),
+            y2: toY(fsSeg.y2),
+            stroke: C.accent,
+            strokeWidth: 2.6,
+          }),
+        )
+      }
+      const pts = Array.isArray(draft?.points) ? draft.points : []
+      if (pts.length >= 2) {
+        overlays.push(
+          h('polyline', {
+            key: 'draft-poly',
+            fill: 'none',
+            stroke: g.drawStyle === 'segment' ? C.ok : C.warn,
+            strokeWidth: 2.8,
+            strokeDasharray: g.drawStyle === 'segment' ? 'none' : '6 4',
+            points: pts.map((p) => `${toX(p.x)},${toY(p.y)}`).join(' '),
+          }),
+        )
+      }
+      for (let i = 0; i < pts.length; i++) {
+        overlays.push(
+          h('circle', {
+            key: `dp-${i}`,
+            cx: toX(pts[i].x),
+            cy: toY(pts[i].y),
+            r: 4,
+            fill: g.drawStyle === 'segment' ? C.ok : C.warn,
+          }),
+        )
+      }
+
+      const hitDots = []
+      if (g.drawStyle !== 'slope') {
+        for (let x = xMin; x <= xMax; x++) {
+          for (let y = yMin; y <= yMax; y++) {
+            hitDots.push(
+              h('circle', {
+                key: `hit-${x}-${y}`,
+                cx: toX(x),
+                cy: toY(y),
+                r: Math.max(7, Math.floor(cell * 0.3)),
+                fill: 'transparent',
+                style: { cursor: 'pointer' },
+                onClick: () => onPointClick(x, y),
+              }),
+            )
+          }
+        }
+      }
+
+      const markers = (Array.isArray(g.points) ? g.points : []).map((pt) => {
+        const cx = toX(pt.x)
+        const cy = toY(pt.y)
+        const isStart = pt.role === 'start'
+        const labelY = cy - 11 < 14 ? cy + 18 : cy - 11
+        return h(
+          'g',
+          { key: `mk-${pt.label}`, style: { pointerEvents: 'none' } },
+          isStart
+            ? h('circle', { cx, cy, r: 6.5, fill: C.accent, stroke: C.base, strokeWidth: 2 })
+            : h('rect', {
+                x: cx - 5.5,
+                y: cy - 5.5,
+                width: 11,
+                height: 11,
+                transform: `rotate(45 ${cx} ${cy})`,
+                fill: C.ok,
+                stroke: C.base,
+                strokeWidth: 2,
+              }),
+          h(
+            'text',
+            {
+              x: cx,
+              y: labelY,
+              textAnchor: 'middle',
+              fontSize: 12,
+              fontWeight: 800,
+              fill: isStart ? C.accent : C.ok,
+            },
+            `${pt.label}(${pt.x}, ${pt.y})`,
+          ),
+        )
+      })
+
+      return h(
+        'div',
+        { style: { display: 'grid', gap: 6, justifyItems: 'start' } },
+        h(
+          'svg',
+          {
+            width,
+            height,
+            viewBox: `0 0 ${width} ${height}`,
+            style: {
+              maxWidth: '100%',
+              height: 'auto',
+              background: C.base,
+              border: `1px solid ${C.border}`,
+              borderRadius: 10,
+              userSelect: 'none',
+            },
+          },
+          ...gridLines,
+          ...overlays,
+          ...hitDots,
+          ...markers,
+          h('text', { x: padL + cols * cell + 8, y: padT + rows * cell + 4, fontSize: 11, fontWeight: 700, fill: C.sub }, 'x'),
+          h('text', { x: padL - 6, y: padT - 8, fontSize: 11, fontWeight: 700, fill: C.sub }, 'y'),
+        ),
+        h(
+          'div',
+          { style: { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 11.5, color: C.sub } },
+          h('span', null, `📏 ${g.unitText || '1 格 = 1 单位（1:1 比例）'}`),
+          ...(Array.isArray(g.points)
+            ? g.points.map((pt) =>
+                h(
+                  'span',
+                  { key: `lg-${pt.label}`, style: { fontWeight: 700, color: pt.role === 'start' ? C.accent : C.ok } },
+                  `${pt.role === 'start' ? '●' : '◆'} ${pt.tag || `${pt.label}(${pt.x},${pt.y})`}`,
+                ),
+              )
+            : []),
+        ),
+      )
     }
 
     function recordHabitCheck(habitId, action = 'check') {
@@ -8342,6 +8721,7 @@ window.__ModuleLoader__.load({
                             ...(nav.gesp8PackId ? { gesp8PackId: nav.gesp8PackId } : {}),
                             ...(nav.gesp8TplId ? { gesp8TplId: nav.gesp8TplId } : {}),
                             ...(nav.comboStageId ? { comboStageId: nav.comboStageId, comboExamActive: false } : {}),
+                            ...(nav.openGeoQuad ? { geoQuadOpen: true, ...(nav.geoQuadScope ? { geoQuadScope: nav.geoQuadScope } : {}), ...(nav.geoQuadCardId ? { geoQuadCardId: nav.geoQuadCardId } : {}) } : {}),
                             ...(nav.archiveSubTab ? { archiveSubTab: nav.archiveSubTab } : {}),
                           })
                         },
@@ -8358,6 +8738,8 @@ window.__ModuleLoader__.load({
                       ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.ok, borderColor: C.ok, flexShrink: 0, fontWeight: 700 } }, '⏱️ 5分钟建模打卡')
                       : chat.subMode === 'combo-lab-drill'
                         ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent, flexShrink: 0, fontWeight: 700 } }, '🎲 排列组合拆题')
+                        : chat.subMode === 'geo-quad-drill'
+                          ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.ok, borderColor: C.ok, flexShrink: 0, fontWeight: 700 } }, '📐 看图读式拆题')
                         : null,
                   h(
                     'div',
@@ -10312,6 +10694,357 @@ window.__ModuleLoader__.load({
               ? h(
                   'div',
                   { style: { display: 'grid', gap: 18 } },
+                  // Optional Pilot Card: 📐 看图读式｜几何与二次式（第 1 关试水，默认折叠，不增加当天负担）
+                  data?.geoQuad
+                    ? (() => {
+                        const gq = data.geoQuad
+                        const gqSum = gq.summary || {}
+                        const scope = st.geoQuadScope === 'retest' ? 'retest' : 'pilot'
+                        const activeList = scope === 'retest' ? gq.retestCards || [] : gq.pilotCards || []
+                        const defaultCard =
+                          scope === 'retest'
+                            ? activeList.find((c) => c.id === gq.recommendedRetestId) || activeList[0]
+                            : activeList.find((c) => !c.passed) || activeList[0]
+                        const activeCard = activeList.find((c) => c.id === st.geoQuadCardId) || defaultCard || null
+                        const cardDraft = activeCard ? getGeoQuadDraft(activeCard) : { points: [], input: '', direction: '', exprIdx: null }
+                        const cardFb = activeCard ? st.geoQuadFeedback?.[activeCard.id] || null : null
+                        const canOpenRetest = Boolean(gq.retestDueNow || !data?.isWindows)
+                        return h(
+                          'div',
+                          {
+                            className: 'oi-card',
+                            style: {
+                              display: 'grid',
+                              gap: 12,
+                              borderColor: st.geoQuadOpen ? C.ok : C.border,
+                            },
+                          },
+                          h(
+                            'div',
+                            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
+                            h(
+                              'div',
+                              { style: { display: 'grid', gap: 3 } },
+                              h(
+                                'div',
+                                { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                                h('span', { style: { fontWeight: 800, fontSize: 15 } }, `📐 ${gq.title}`),
+                                h(
+                                  'span',
+                                  {
+                                    className: 'oi-pill',
+                                    style: {
+                                      fontSize: 11.5,
+                                      color: gqSum.passedCount >= (gqSum.totalPilot || 3) ? C.ok : C.accent,
+                                      borderColor: gqSum.passedCount >= (gqSum.totalPilot || 3) ? C.ok : C.accent,
+                                    },
+                                  },
+                                  `第 1 关进度 ${gqSum.passedCount || 0}/${gqSum.totalPilot || 3}`,
+                                ),
+                                gq.retestDueNow
+                                  ? h(
+                                      'span',
+                                      { className: 'oi-pill', style: { fontSize: 11.5, color: C.warn, borderColor: C.warn } },
+                                      '🔔 3日换图复测已到期',
+                                    )
+                                  : gq.retestDueDate
+                                    ? h(
+                                        'span',
+                                        { className: 'oi-pill', style: { fontSize: 11.5, color: C.sub, borderColor: C.border } },
+                                        `📅 ${gq.retestDueDate} 换图复测`,
+                                      )
+                                    : null,
+                              ),
+                              h(
+                                'div',
+                                { style: { fontSize: 12.5, color: C.sub } },
+                                '备选短练（不占今日必做任务，等排列组合刷完随时点开试水 3 张图，约 5～8 分钟）。',
+                              ),
+                              !data?.isWindows
+                                ? h(
+                                    'div',
+                                    { style: { fontSize: 11.5, color: C.sub } },
+                                    `👨‍💻 家长三项指标：独立首答 ${gqSum.independentFirstCount || 0}/${gqSum.attemptedCount || 0} · 量选错 ${gqSum.wrongQuantityCount || 0} 次 · 换图复测独立过 ${gqSum.retestIndependentCount || 0}/${gqSum.retestAttemptedCount || 0}`,
+                                  )
+                                : null,
+                            ),
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                className: st.geoQuadOpen ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                                onClick: () => setState({ geoQuadOpen: !st.geoQuadOpen }),
+                              },
+                              st.geoQuadOpen ? '▲ 收起看图读式' : '▶ 展开试水第 1 关（3 题）',
+                            ),
+                          ),
+                          st.geoQuadOpen && activeCard
+                            ? h(
+                                'div',
+                                { style: { display: 'grid', gap: 12, paddingTop: 6, borderTop: `1px solid ${C.border}` } },
+                                h(
+                                  'div',
+                                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                                  h(
+                                    'div',
+                                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                                    ...(gq.pilotCards || []).map((c) =>
+                                      h(
+                                        'button',
+                                        {
+                                          key: c.id,
+                                          type: 'button',
+                                          className: `oi-chip ${scope === 'pilot' && activeCard.id === c.id ? 'oi-chip-active' : ''}`,
+                                          onClick: () => setState({ geoQuadScope: 'pilot', geoQuadCardId: c.id }),
+                                        },
+                                        `${c.passed ? '✓ ' : ''}第 ${c.order} 题`,
+                                      ),
+                                    ),
+                                    canOpenRetest
+                                      ? h(
+                                          'button',
+                                          {
+                                            type: 'button',
+                                            className: `oi-chip ${scope === 'retest' ? 'oi-chip-active' : ''}`,
+                                            onClick: () =>
+                                              setState({
+                                                geoQuadScope: 'retest',
+                                                geoQuadCardId: gq.recommendedRetestId || gq.retestCards?.[0]?.id || '',
+                                              }),
+                                          },
+                                          gq.retestDueNow ? '🔁 隔日换图复测（到期）' : '🔁 预览换图复测',
+                                        )
+                                      : null,
+                                    scope === 'retest' && canOpenRetest && (gq.retestCards || []).length > 1
+                                      ? (gq.retestCards || []).map((rc) =>
+                                          h(
+                                            'button',
+                                            {
+                                              key: rc.id,
+                                              type: 'button',
+                                              className: `oi-chip ${activeCard.id === rc.id ? 'oi-chip-active' : ''}`,
+                                              onClick: () => setState({ geoQuadScope: 'retest', geoQuadCardId: rc.id }),
+                                            },
+                                            `${rc.passed ? '✓ ' : ''}${rc.id === gq.recommendedRetestId ? '⭐ ' : ''}复测 ${rc.order}`,
+                                          ),
+                                        )
+                                      : null,
+                                  ),
+                                  activeCard.attempts > 0
+                                    ? h(
+                                        'span',
+                                        { style: { fontSize: 12, color: activeCard.passed ? C.ok : C.warn, fontWeight: 700 } },
+                                        activeCard.passed
+                                          ? activeCard.firstIndependent
+                                            ? '🌟 首次独立答对'
+                                            : '✓ 已过关（非首次独立）'
+                                          : `已作答 ${activeCard.attempts} 次 · 继续核对`,
+                                      )
+                                    : h('span', { style: { fontSize: 12, color: C.sub } }, '先不求助，试着自己看图算一遍'),
+                                ),
+                                h(
+                                  'div',
+                                  { style: { padding: '12px 14px', borderRadius: 10, background: C.layer, display: 'grid', gap: 12 } },
+                                  h('div', { style: { fontWeight: 700, fontSize: 14, lineHeight: 1.65 } }, activeCard.prompt),
+                                  renderGeoGridSvg(activeCard, cardDraft, (gx, gy) => toggleGeoGridPoint(activeCard, gx, gy)),
+                                  activeCard.grid?.drawStyle !== 'slope'
+                                    ? h(
+                                        'div',
+                                        { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                                        h(
+                                          'span',
+                                          { style: { fontSize: 12, color: C.sub } },
+                                          cardDraft.points.length > 0
+                                            ? `已点选路径：${cardDraft.points.map((p) => `(${p.x},${p.y})`).join(' → ')}`
+                                            : '提示：可直接点击图中格点画线（选填，用来辅助检查）',
+                                        ),
+                                        cardDraft.points.length > 0
+                                          ? h(
+                                              'button',
+                                              {
+                                                type: 'button',
+                                                className: 'oi-btn',
+                                                style: { padding: '2px 8px', fontSize: 11.5 },
+                                                onClick: () => updateGeoQuadDraft(activeCard.id, { points: cardDraft.points.slice(0, -1) }),
+                                              },
+                                              '↩ 撤销一点',
+                                            )
+                                          : null,
+                                        cardDraft.points.length > 0
+                                          ? h(
+                                              'button',
+                                              {
+                                                type: 'button',
+                                                className: 'oi-btn',
+                                                style: { padding: '2px 8px', fontSize: 11.5 },
+                                                onClick: () => updateGeoQuadDraft(activeCard.id, { points: [] }),
+                                              },
+                                              '🗑️ 清除重画',
+                                            )
+                                          : null,
+                                      )
+                                    : null,
+                                  activeCard.kind === 'slope_dual'
+                                    ? h(
+                                        'div',
+                                        { style: { display: 'grid', gap: 10 } },
+                                        h(
+                                          'div',
+                                          { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                                          h('span', { style: { fontSize: 13, fontWeight: 700 } }, '① 往右走时高度变化方向：'),
+                                          h(
+                                            'button',
+                                            {
+                                              type: 'button',
+                                              className: `oi-chip ${cardDraft.direction === 'up' ? 'oi-chip-active' : ''}`,
+                                              onClick: () => updateGeoQuadDraft(activeCard.id, { direction: 'up' }),
+                                            },
+                                            '↗ 上升 (+)',
+                                          ),
+                                          h(
+                                            'button',
+                                            {
+                                              type: 'button',
+                                              className: `oi-chip ${cardDraft.direction === 'down' ? 'oi-chip-active' : ''}`,
+                                              onClick: () => updateGeoQuadDraft(activeCard.id, { direction: 'down' }),
+                                            },
+                                            '↘ 下降 (-)',
+                                          ),
+                                          h('input', {
+                                            type: 'text',
+                                            className: 'oi-input-sm',
+                                            style: { width: 190, fontSize: 13 },
+                                            placeholder: activeCard.inputPlaceholder || '如 1/2 或 0.5',
+                                            value: cardDraft.input,
+                                            onChange: (e) => updateGeoQuadDraft(activeCard.id, { input: e.target.value }),
+                                            onKeyDown: (e) => {
+                                              handleTextareaSelectAll(e)
+                                              if (e.key === 'Enter') void submitGeoQuadCard(activeCard, scope)
+                                            },
+                                          }),
+                                          h('span', { style: { fontSize: 12, color: C.sub } }, activeCard.unitLabel || ''),
+                                        ),
+                                        h('div', { style: { fontSize: 13, fontWeight: 700 } }, `② ${activeCard.exprPrompt || '选择对应算式：'}`),
+                                        h(
+                                          'div',
+                                          { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 } },
+                                          ...(activeCard.exprOptions || []).map((optText, idx) =>
+                                            h(
+                                              'button',
+                                              {
+                                                key: `expr-${idx}`,
+                                                type: 'button',
+                                                className: `oi-btn ${cardDraft.exprIdx === idx ? 'oi-btn-primary' : ''}`,
+                                                style: { textAlign: 'left', fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 },
+                                                onClick: () => updateGeoQuadDraft(activeCard.id, { exprIdx: idx }),
+                                              },
+                                              `${String.fromCharCode(65 + idx)}. ${optText}`,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    : h(
+                                        'div',
+                                        { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                                        h('input', {
+                                          type: 'text',
+                                          className: 'oi-input-sm',
+                                          style: { width: 220, fontSize: 13 },
+                                          placeholder: activeCard.inputPlaceholder || '输入数值',
+                                          value: cardDraft.input,
+                                          onChange: (e) => updateGeoQuadDraft(activeCard.id, { input: e.target.value }),
+                                          onKeyDown: (e) => {
+                                            handleTextareaSelectAll(e)
+                                            if (e.key === 'Enter') void submitGeoQuadCard(activeCard, scope)
+                                          },
+                                        }),
+                                        h('span', { style: { fontSize: 12.5, color: C.sub } }, activeCard.unitLabel || ''),
+                                      ),
+                                  h(
+                                    'div',
+                                    { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'oi-btn oi-btn-primary',
+                                        disabled: st.geoQuadBusy === activeCard.id,
+                                        onClick: () => void submitGeoQuadCard(activeCard, scope),
+                                      },
+                                      st.geoQuadBusy === activeCard.id ? '校验中…' : '✅ 提交答案',
+                                    ),
+                                    activeCard.allowStuckCalcNote && !activeCard.passed
+                                      ? h(
+                                          'button',
+                                          {
+                                            type: 'button',
+                                            className: 'oi-btn',
+                                            disabled: st.geoQuadBusy === activeCard.id,
+                                            onClick: () => void submitGeoQuadCard(activeCard, scope, { stuckCalc: true }),
+                                          },
+                                          '🤔 会画直线，但忘了怎么算长度',
+                                        )
+                                      : null,
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'oi-btn',
+                                        disabled: Boolean(st.busy),
+                                        onClick: () => void launchGeoQuadCoach(activeCard, scope),
+                                      },
+                                      '🩺 找教练聊这张卡（保留草稿）',
+                                    ),
+                                  ),
+                                  cardFb
+                                    ? h(
+                                        'div',
+                                        {
+                                          style: {
+                                            padding: '10px 12px',
+                                            borderRadius: 8,
+                                            border: `1px solid ${cardFb.correct ? C.ok : C.warn}`,
+                                            background: C.base,
+                                            fontSize: 13,
+                                            lineHeight: 1.65,
+                                          },
+                                        },
+                                        cardFb.correct
+                                          ? h(
+                                              'div',
+                                              { style: { display: 'grid', gap: 4 } },
+                                              h('div', { style: { fontWeight: 800, color: C.ok } }, '🎉 答对了！'),
+                                              cardFb.explanation ? h('div', { style: { color: C.text } }, cardFb.explanation) : null,
+                                            )
+                                          : h(
+                                              'div',
+                                              { style: { display: 'grid', gap: 4 } },
+                                              h('div', { style: { fontWeight: 800, color: C.warn } }, '还差一点点：'),
+                                              h('div', { style: { color: C.text } }, cardFb.diagnosticHint || '先回到图上核对一下走了哪几格。'),
+                                            ),
+                                      )
+                                    : activeCard.passed && activeCard.explanation
+                                      ? h(
+                                          'div',
+                                          {
+                                            style: {
+                                              padding: '10px 12px',
+                                              borderRadius: 8,
+                                              border: `1px solid ${C.ok}`,
+                                              background: C.base,
+                                              fontSize: 12.5,
+                                              color: C.text,
+                                            },
+                                          },
+                                          `✓ 已通关解析：${activeCard.explanation}`,
+                                        )
+                                      : null,
+                                ),
+                              )
+                            : null,
+                        )
+                      })()
+                    : null,
                   // Part A: 4 Blind-spot interactive packs (24 questions)
                   h(
                     'div',

@@ -146,6 +146,7 @@ await test('Route & tool registration completeness', async () => {
     '/dsh-oi-coach/api/save-card',
     '/dsh-oi-coach/api/quiz-progress',
     '/dsh-oi-coach/api/combinatorics',
+    '/dsh-oi-coach/api/geo-quad',
     '/dsh-oi-coach/api/feedback',
     '/dsh-oi-coach/api/static-check',
     '/dsh-oi-coach/api/open-math-lab',
@@ -383,6 +384,8 @@ await test('GET /api/doc reads allowed docs (POSIX + Windows backslash) & blocks
     'profile/daily_modeling.json',
     'profile/./Daily_Modeling.json',
     'profile/combinatorics_lab.json',
+    'profile/geo_quad_lab.json',
+    'profile/./GEO_QUAD_LAB.JSON',
     'profile/./Combinatorics_Lab.json',
     'scripts/fetch_atcoder.py',
     '../../etc/passwd',
@@ -2407,6 +2410,39 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   findButtons(tree).find((b) => flattenText(b).includes('客观题 44+ 特训')).props.onClick()
   tree = slots.main()
+  // Test v1.5.7 Geo-Quad Stage 1 Pilot card (collapsed by default -> expand SVG grid -> click lattice point -> Card 3 slope -> coach round-trip -> collapse)
+  const expandGqBtn = findButtons(tree).find((b) => flattenText(b).includes('展开试水第 1 关'))
+  assert.ok(expandGqBtn, 'Objective subtab missing collapsed 展开试水第 1 关 geo-quad pilot entry')
+  expandGqBtn.props.onClick()
+  tree = slots.main()
+  const gqExpandedText = flattenText(tree)
+  assert.ok(
+    gqExpandedText.includes('起点 A(1, 1)') && gqExpandedText.includes('终点 B(5, 4)') && findByType(tree, 'svg').length >= 1,
+    'Expanded Geo-Quad card missing 1:1 SVG coordinate grid or A/B markers',
+  )
+  const hitCircles = findByType(tree, 'circle').filter((c) => typeof c.props?.onClick === 'function')
+  assert.ok(hitCircles.length >= 25, `Expected clickable lattice hit circles on SVG grid, got ${hitCircles.length}`)
+  hitCircles[0].props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('已点选路径'), 'Clicking SVG grid point must record interactive draft path')
+  findButtons(tree).find((b) => flattenText(b).trim() === '第 3 题').props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('下降 (-)') && flattenText(tree).includes('(3 - 5) / (5 - 1)'), 'Card 3 missing slope direction toggle or expr choices')
+  findButtons(tree).find((b) => flattenText(b).includes('下降 (-)')).props.onClick()
+  tree = slots.main()
+  const gqCoachBtn = findButtons(tree).find((b) => flattenText(b).includes('找教练聊这张卡'))
+  assert.ok(gqCoachBtn, 'Missing 找教练聊这张卡 button on Geo-Quad card')
+  await gqCoachBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(mockAgyPayloads.at(-1)?.subMode, 'geo-quad-drill', 'Geo-Quad coach button must dispatch subMode=geo-quad-drill')
+  tree = slots.main()
+  const backFromGqBtn = findButtons(tree).find((b) => flattenText(b).includes('返回原图继续作答'))
+  assert.ok(backFromGqBtn, 'Missing ↩ 返回原图继续作答 returnNav button in geo-quad-drill chat')
+  backFromGqBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('C(1, 5)') && flattenText(tree).includes('收起看图读式'), 'Returning from geo-quad-drill must restore Card 3 and keep Geo-Quad card open')
+  findButtons(tree).find((b) => flattenText(b).includes('收起看图读式')).props.onClick()
+  tree = slots.main()
   assert.ok(
     flattenText(tree).includes('C++ 类、继承与虚函数多态') &&
       flattenText(tree).includes('[GESP202609 八级] 客观题') &&
@@ -3649,9 +3685,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.5.6, stale wording cleanup & v1.5.6 fixes assertions
+      // 5. Version 1.5.7, stale wording cleanup & v1.5.7 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.5.6', 'package.json version must be 1.5.6')
+      assert.equal(pkgJson.version, '1.5.7', 'package.json version must be 1.5.7')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3659,11 +3695,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.5.6') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.6 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.5.7') && !readmeText.includes('四空间'), 'README.md must reflect v1.5.7 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.5.6'",
+        "APP_VERSION = '1.5.7'",
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5184,15 +5220,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.6
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.6'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.5.6 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.5.7
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.5.7'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.5.7 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.6'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.6 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.5.7'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.5.7 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -6082,6 +6118,201 @@ if (process.platform !== 'win32') {
       await fs.rm(tmp156, { recursive: true, force: true })
     }
     return 'mock session isolation + substitute persist + submission-bound objCleared + stale cache + anti-spoiler retest + waitingAc 400 + delayed first-AC dueDate + safe Mac scoped sync verified'
+  })
+
+  await test('v1.5.7 Geo-Quad Stage 1 Pilot: zero-leak schema, numeric/fraction/slope evaluator, independent vs assisted tracking, delayed retest & SVG UI', async () => {
+    // 1. Pure parser & evaluator checks
+    const { parseGeoNumericInput, evaluateGeoQuadCardSubmission } = pluginMod
+    assert.equal(parseGeoNumericInput('7格').value, 7)
+    assert.equal(parseGeoNumericInput('1/2', 'down').value, -0.5)
+    assert.equal(parseGeoNumericInput('-1/2', 'down').value, -0.5, 'Must not double-negate negative input with down direction')
+    assert.equal(Object.is(parseGeoNumericInput('0', 'down').value, 0), true, '0 with down direction must normalize to +0 (not -0)')
+    assert.equal(parseGeoNumericInput('-0.5', 'up').ok, false, 'Picking up + negative number must fail signConflict')
+    assert.equal(parseGeoNumericInput('1/0').ok, false, 'Division by zero must be rejected')
+
+    const rawDoc = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'profile', 'geo_quad_lab.json'), 'utf8'))
+    assert.equal(rawDoc.pilotCards.length, 3, 'Stage 1 pilot must have exactly 3 cards')
+    assert.equal(rawDoc.retestCards.length, 3, 'Delayed retest must have 3 variant cards')
+
+    const [c1, c2, c3] = rawDoc.pilotCards
+    assert.equal(evaluateGeoQuadCardSubmission(c1, { rawInput: '5' }).errorType, 'wrong_quantity')
+    assert.equal(evaluateGeoQuadCardSubmission(c1, { rawInput: '4' }).errorType, 'single_axis_only')
+    assert.equal(evaluateGeoQuadCardSubmission(c1, { rawInput: '7' }).correct, true)
+    assert.equal(evaluateGeoQuadCardSubmission(c1, { rawInput: '7', stuckCalc: true }).correct, true, 'stuckCalc on allowStuckCalcNote=false card must not override numeric grading')
+    assert.equal(evaluateGeoQuadCardSubmission(c2, { rawInput: '7' }).errorType, 'wrong_quantity')
+    assert.equal(evaluateGeoQuadCardSubmission(c2, { rawInput: '25' }).errorType, 'forgot_sqrt')
+    assert.equal(evaluateGeoQuadCardSubmission(c2, { stuckCalc: true }).errorType, 'stuck_calc')
+    assert.equal(evaluateGeoQuadCardSubmission(c2, { rawInput: '5' }).correct, true)
+    for (const badExpr of [null, '', undefined, false, -1, 99]) {
+      assert.equal(
+        evaluateGeoQuadCardSubmission(c3, { rawInput: '0.5', direction: 'down', exprIdx: badExpr }).ok,
+        false,
+        `Card 3 MUST reject invalid/unselected exprIdx=${String(badExpr)} instead of coercing to 0!`,
+      )
+    }
+    assert.equal(evaluateGeoQuadCardSubmission(c3, { rawInput: '0.5', direction: 'down', exprIdx: 1 }).errorType, 'sign_flip')
+    assert.equal(evaluateGeoQuadCardSubmission(c3, { rawInput: '0.5', direction: 'down', exprIdx: 2 }).errorType, 'axis_swap')
+    assert.equal(evaluateGeoQuadCardSubmission(c3, { rawInput: '1/2', direction: 'down', exprIdx: 0 }).correct, true)
+    assert.equal(evaluateGeoQuadCardSubmission(c3, { rawInput: '-0.5', direction: '', exprIdx: 0 }).correct, true)
+
+    // 2. Full /api/geo-quad + /api/overview zero-leak + independent vs assisted lifecycle in isolated temp workspace
+    const tmpGq = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v157-gq-'))
+    let dispGq = null
+    try {
+      await fs.mkdir(path.join(tmpGq, 'profile'), { recursive: true })
+      await fs.mkdir(path.join(tmpGq, 'training'), { recursive: true })
+      await fs.copyFile(path.join(REPO_ROOT, 'profile', 'geo_quad_lab.json'), path.join(tmpGq, 'profile', 'geo_quad_lab.json'))
+      const rMap = new Map()
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => rMap.set(p, handler) } })
+            }
+          },
+          on(ev, cb) {
+            if (ev === 'dispose') dispGq = cb
+          },
+        },
+        { workspace: tmpGq },
+      )
+      const gqH = rMap.get('/dsh-oi-coach/api/geo-quad')
+      const ovH = rMap.get('/dsh-oi-coach/api/overview')
+      const docH = rMap.get('/dsh-oi-coach/api/doc')
+
+      // /api/doc must block profile/geo_quad_lab.json
+      const { res: rDoc, out: oDoc } = makeRes()
+      await docH(makeReq('GET', '/dsh-oi-coach/api/doc?path=profile/geo_quad_lab.json'), rDoc)
+      assert.equal(oDoc.status, 403, '/api/doc must block profile/geo_quad_lab.json')
+
+      // GET /api/geo-quad must return 405
+      const { res: rGet, out: oGet } = makeRes()
+      await gqH(makeReq('GET', '/dsh-oi-coach/api/geo-quad'), rGet)
+      assert.equal(oGet.status, 405)
+
+      // /api/overview must strip ALL answer fields before solving
+      const { res: rOv0, json: jOv0 } = makeRes()
+      await ovH(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv0)
+      const gq0 = jOv0().data.geoQuad
+      assert.ok(gq0 && gq0.pilotCards.length === 3)
+      for (const c of [...gq0.pilotCards, ...gq0.retestCards]) {
+        assert.equal('answer' in c, false, `Card ${c.id} leaked answer object in /api/overview!`)
+        assert.equal(c.explanation, undefined, `Unsolved card ${c.id} must NOT expose explanation!`)
+      }
+
+      // Card 1: ask coach BEFORE first submit + save grid draft -> later correct submit is NOT firstIndependent!
+      const { res: rHelp, out: oHelp } = makeRes()
+      await gqH(
+        makeReq('POST', '/dsh-oi-coach/api/geo-quad', {
+          action: 'mark_coach_help',
+          cardId: 'gq-s1-c1',
+          scope: 'pilot',
+          draft: { points: [{ x: 1, y: 1 }, { x: 5, y: 1 }, { x: 5, y: 4 }], input: '7' },
+        }),
+        rHelp,
+      )
+      assert.equal(oHelp.status, 200)
+      const { res: rC1, json: jC1 } = makeRes()
+      await gqH(
+        makeReq('POST', '/dsh-oi-coach/api/geo-quad', {
+          action: 'submit',
+          cardId: 'gq-s1-c1',
+          scope: 'pilot',
+          rawInput: '7',
+          draft: { points: [{ x: 1, y: 1 }, { x: 5, y: 1 }, { x: 5, y: 4 }], input: '7' },
+        }),
+        rC1,
+      )
+      assert.equal(jC1().correct, true)
+      const c1State = jC1().geoQuad.pilotCards.find((x) => x.id === 'gq-s1-c1')
+      assert.equal(c1State.firstCorrect, true)
+      assert.equal(c1State.askedCoachBeforeFirst, true)
+      assert.equal(c1State.firstIndependent, false, 'Asking coach before first submit must NOT count as firstIndependent!')
+      assert.equal(c1State.draft?.points?.length, 3, 'Saved grid draft must persist')
+
+      // Card 2: independent first try wrong (answered 7 -> wrong_quantity, NO explanation leaked), then corrected to 5
+      const { res: rC2Bad, json: jC2Bad } = makeRes()
+      await gqH(makeReq('POST', '/dsh-oi-coach/api/geo-quad', { action: 'submit', cardId: 'gq-s1-c2', scope: 'pilot', rawInput: '7' }), rC2Bad)
+      assert.equal(jC2Bad().correct, false)
+      assert.equal(jC2Bad().errorType, 'wrong_quantity')
+      assert.equal(jC2Bad().explanation, undefined, 'Wrong submit must NOT leak explanation')
+      const { res: rC2Ok, json: jC2Ok } = makeRes()
+      await gqH(makeReq('POST', '/dsh-oi-coach/api/geo-quad', { action: 'submit', cardId: 'gq-s1-c2', scope: 'pilot', rawInput: '5' }), rC2Ok)
+      assert.equal(jC2Ok().correct, true)
+      const c2State = jC2Ok().geoQuad.pilotCards.find((x) => x.id === 'gq-s1-c2')
+      assert.equal(c2State.firstCorrect, false, 'Original wrong firstCorrect must stay immutable')
+      assert.equal(c2State.firstErrorType, 'wrong_quantity')
+      assert.equal(c2State.passed, true)
+
+      // Card 3: independent first try correct (-1/2, down, exprIdx 0) -> completes Stage 1 & sets retestDueDate (+3 days)
+      const { res: rC3Ok, json: jC3Ok } = makeRes()
+      await gqH(
+        makeReq('POST', '/dsh-oi-coach/api/geo-quad', {
+          action: 'submit',
+          cardId: 'gq-s1-c3',
+          scope: 'pilot',
+          rawInput: '1/2',
+          direction: 'down',
+          exprIdx: 0,
+        }),
+        rC3Ok,
+      )
+      assert.equal(jC3Ok().correct, true)
+      const gqDone = jC3Ok().geoQuad
+      assert.equal(gqDone.summary.passedCount, 3)
+      assert.equal(gqDone.summary.independentFirstCount, 1, 'Only Card 3 was first-try independent')
+      assert.equal(gqDone.summary.wrongQuantityCount, 1)
+      assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(gqDone.stage1CompletedDate), 'Completing all 3 cards must set stage1CompletedDate')
+      assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(gqDone.retestDueDate) && gqDone.retestDueDate > gqDone.stage1CompletedDate, 'retestDueDate must be +3 days after completion')
+      assert.equal(gqDone.recommendedRetestId, 'gq-r1-c1', 'Quantity confusion on Card 2 must recommend 5-12-13 retest gq-r1-c1')
+
+      // Windows child mode must reject premature retest POST with 403 before retestDueDate
+      const winGqMap = new Map()
+      let winGqDisp = null
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => winGqMap.set(p, handler) } })
+            }
+          },
+          on(ev, cb) {
+            if (ev === 'dispose') winGqDisp = cb
+          },
+        },
+        { workspace: tmpGq, simulateWindows: true },
+      )
+      try {
+        const { res: rWinRt, out: oWinRt } = makeRes()
+        await winGqMap.get('/dsh-oi-coach/api/geo-quad')(
+          makeReq('POST', '/dsh-oi-coach/api/geo-quad', { action: 'submit', cardId: 'gq-r1-c1', scope: 'retest', rawInput: '13' }),
+          rWinRt,
+        )
+        assert.equal(oWinRt.status, 403, 'Windows child mode must reject premature retest submission before retestDueDate')
+      } finally {
+        if (typeof winGqDisp === 'function') winGqDisp()
+      }
+
+      // Retest card gq-r1-c1: 5-12-13 triangle (13) independent pass (allowed on Mac parent preview)
+      const { res: rRt, json: jRt } = makeRes()
+      await gqH(makeReq('POST', '/dsh-oi-coach/api/geo-quad', { action: 'submit', cardId: 'gq-r1-c1', scope: 'retest', rawInput: '13' }), rRt)
+      assert.equal(jRt().correct, true)
+      assert.equal(jRt().geoQuad.summary.retestIndependentCount, 1)
+
+      // Verify /api/quiz-progress update preserves geoQuadPilot cleanly!
+      const { res: rQp, out: oQp } = makeRes()
+      await rMap.get('/dsh-oi-coach/api/quiz-progress')(
+        makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { habitCheck: { id: 'sub-mod-norm', action: 'check' } }),
+        rQp,
+      )
+      assert.equal(oQp.status, 200)
+      const savedProg = JSON.parse(await fs.readFile(path.join(tmpGq, 'training', 'quiz_progress.json'), 'utf8'))
+      assert.equal(savedProg.geoQuadPilot?.cards?.['gq-s1-c3']?.firstIndependent, true, 'handleQuizProgress must preserve geoQuadPilot!')
+    } finally {
+      if (typeof dispGq === 'function') dispGq()
+      await fs.rm(tmpGq, { recursive: true, force: true })
+    }
+    return 'zero-leak schema + parser/evaluator + assisted vs independent tracking + delayed 5-12-13 retest + quiz-progress preservation verified'
   })
 }
 
