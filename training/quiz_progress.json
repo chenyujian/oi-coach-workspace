@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-12T03:01:09.997Z",
+  "updatedAt": "2026-12-12T03:02:42.603Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -537,10 +537,12 @@
         "unlockedAt": "2026-12-12T02:54:20.882Z"
       },
       "cb-s2-q4": {
-        "status": "locked",
-        "attempts": 1,
+        "status": "passed",
+        "attempts": 2,
         "wrongCount": 1,
-        "lastPickedIdx": 2
+        "lastPickedIdx": 1,
+        "passedAt": "2026-12-12T03:02:42.603Z",
+        "unlockedAt": "2026-12-12T03:02:36.727Z"
       }
     },
     "exam": {
