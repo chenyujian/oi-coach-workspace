@@ -1,0 +1,27 @@
+{
+  "id": "dsh-4beb2ae109",
+  "title": "[c++学习] 打招呼",
+  "mode": "coach",
+  "source": "dsh-native",
+  "workspaceLabel": "c++学习",
+  "subMode": "",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "skipProblemContext": false,
+  "createdAt": "2026-12-12T02:05:04.575Z",
+  "updatedAt": "2026-12-12T02:05:23.923Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "你好！",
+      "ts": "2026-12-12T02:05:19.646Z"
+    },
+    {
+      "role": "assistant",
+      "text": "你好呀，麒麒！😄\n信奥教练上线啦，今天我们一起升级打怪！\n你想学新算法、挑战一道题，还是一起抓 Bug？",
+      "model": "gpt-6.3-astra",
+      "ts": "2026-12-12T02:05:23.923Z"
+    }
+  ]
+}
