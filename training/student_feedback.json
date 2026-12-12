@@ -1,6 +1,15 @@
 {
-  "updatedAt": "2026-12-12T03:10:15.700Z",
+  "updatedAt": "2026-12-12T05:06:43.234Z",
   "items": [
+    {
+      "id": "fb-1797052003234-8b4be3",
+      "ts": "2026-12-12T05:06:43.234Z",
+      "category": "feature",
+      "text": "我从这个题目平台把题目复制过来后，预览Markdown没有用。",
+      "pageTab": "coach",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1797045015700-0e452a",
       "ts": "2026-12-12T03:10:15.700Z",
