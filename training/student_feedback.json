@@ -1,6 +1,16 @@
 {
-  "updatedAt": "2026-12-12T05:24:38.026Z",
+  "updatedAt": "2026-12-12T05:27:32.857Z",
   "items": [
+    {
+      "id": "fb-1797053252857-a24598",
+      "ts": "2026-12-12T05:27:32.857Z",
+      "category": "feature",
+      "text": "Markdown预览还是不行。",
+      "pageTab": "coach",
+      "activeTitle": "听课学知识点 · 题目描述 学校准备把一枚纪念徽章做成",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1797053078026-7d09c7",
       "ts": "2026-12-12T05:24:38.026Z",
