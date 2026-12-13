@@ -1433,6 +1433,36 @@ await test('AtCoder bilingual preview + C++学习 native zstd session mirror + l
   assert.ok(biBody.problem.titleZh.includes('故障机器人'), `Missing titleZh on abc483_d: ${biBody.problem.titleZh}`)
   assert.ok(biBody.problem.statementZh.includes('题目大意') && biBody.problem.statement.includes('Problem Statement'), 'abc483_d must expose both statementZh and English statement')
   assert.ok(Array.isArray(biBody.problem.vocab) && biBody.problem.vocab.some((v) => v.includes('数轴')), 'abc483_d missing OI vocab')
+  const { res: rBi488, json: jBi488 } = makeRes()
+  await routes.get('/dsh-oi-coach/api/problem-preview')(
+    makeReq('GET', '/dsh-oi-coach/api/problem-preview?q=abc488_d'),
+    rBi488,
+  )
+  assert.equal(jBi488().found, true, 'abc488_d bilingual cache must resolve cleanly')
+  assert.ok(jBi488().problem.titleZh.includes('移动房间'), `Expected 移动房间 in abc488_d titleZh, got ${jBi488().problem.titleZh}`)
+  assert.ok(
+    !jBi488().problem.statementZh.includes('倍增') && !jBi488().problem.statementZh.includes('基环树'),
+    'abc488_d cached statementZh must NOT leak algorithm spoilers!',
+  )
+  // Verify fetch_atcoder.py official history & fallback HTML parser helpers
+  const pyAtcoderCheck = execFileSync(
+    'python3',
+    [
+      '-c',
+      [
+        'import sys, json; sys.path.insert(0, "scripts"); import fetch_atcoder as fa',
+        'assert fa.extract_contest_id("abc488.contest.atcoder.jp") == "abc488"',
+        'miss = fa.find_unindexed_recent_contests([{"contest_id": "abc487"}], [{"ContestScreenName": "abc488.contest.atcoder.jp", "EndTime": "2099-12-12T22:40:00+09:00"}], 14)',
+        'assert miss == ["abc488"], miss',
+        'sample_html = "<tbody><tr><td>2026-12-12 21:05:10+0900</td><td><a href=\\"/contests/abc488/tasks/abc488_c\\">C</a></td><td>chenyanxu</td><td>C++ 23</td><td>300</td><td>980 Byte</td><td><span>AC</span></td><td>18 ms</td><td><a href=\\"/contests/abc488/submissions/82000001\\">Detail</a></td></tr></tbody>"',
+        'parsed = fa.parse_official_submissions_html(sample_html, "abc488", "chenyanxu")',
+        'assert len(parsed) == 1 and parsed[0]["id"] == 82000001 and parsed[0]["problem_id"] == "abc488_c" and parsed[0]["result"] == "AC" and parsed[0]["execution_time"] == 18, parsed',
+        'print("OK")',
+      ].join('; '),
+    ],
+    { cwd: REPO_ROOT, encoding: 'utf8' },
+  ).trim()
+  assert.equal(pyAtcoderCheck, 'OK', 'fetch_atcoder.py official history/HTML fallback parser failed')
   const ov12 = await ensureLiveOverviewData()
   for (const u of ov12.unsolvedRecent) {
     if (String(u.platform || '').toLowerCase() !== 'atcoder') continue
