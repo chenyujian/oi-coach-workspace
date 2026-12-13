@@ -1,0 +1,15 @@
+{
+  "platform": "好吧(Cpp2023)",
+  "pid": "744",
+  "title": "744 找数",
+  "url": "https://haoba.vip/d/Cpp2023/p/744?tid=6986ac9bd57ae7ce90083d6b",
+  "statement": "给定 $n$ 个数 $a_1,...,a_n$\n\n有一个数 $x$，找到两个位置 $i\\neq j$，使得 $a_i+a_j=x$\n\n$1\\le n\\le 2\\times 10^5,1\\le a_i,x\\le 10^9$\n\n### 输入格式\n```\nn x\na1 a2 a3 ... an\n```\n### 输出格式\n如果不存在这样的 $(i,j)$，输出 `IMPOSSIBLE`，否则输出对应的 $i,j$\n\n若存在多解，输出任意一组即可。\n\n```input1\n4 8\n2 7 5 1\n```\n\n```output1\n2 4\n```",
+  "attempts": 3,
+  "best_score": 72,
+  "trajectory": "WA→WA→WA",
+  "latest_verdict": "WA",
+  "latest_score": 72,
+  "latest_record_id": "699ee4a37d27ab46251dd71d",
+  "latest_judge_at": "2026-02-25T12:01:42.687Z",
+  "latest_code": "#include<bits/stdc++.h>\n#define int long long\nusing namespace std;\nmap<int,int>m;\nsigned main(){\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\n\tint n,x;\n\tcin>>n>>x;\n\tvector<int>v;\n\tfor(int i=0;i<n;i++){\n\t\tint xx;\n\t\tcin>>xx;\n\t\tv.push_back(xx);\n\t\tm[v[i]]=i+1;\n\t}\n\tsort(v.begin(),v.end());\n\tfor(int i=0;i<n;i++){\n\t\tint ne=x-v[i];\n\t\tif(v[i]+v[lower_bound(v.begin(),v.end(),ne)-v.begin()]==x){\n\t\t\tcout<<m[v[i]]<<\" \"<< m[v[lower_bound(v.begin(),v.end(),ne)-v.begin()]];\n\t\t\treturn 0;\n\t\t}\n\t}\n\tcout<<\"IMPOSSIBLE\";\n\treturn 0;\n}\n"
+}
