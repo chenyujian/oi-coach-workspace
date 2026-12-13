@@ -723,6 +723,97 @@
   },
   {
     "domain": "cpptrain",
+    "tid": "6aba36d2d1ab2d758aa0ac86",
+    "kind": "course",
+    "rule": "course",
+    "title": "26秋第四PJ次模拟",
+    "beginAt": "2026-09-27T16:00:00.000Z",
+    "endAt": "2027-02-01T15:59:00.000Z",
+    "startAt": "2026-10-01T08:32:24.809Z",
+    "progress": 66,
+    "dateSort": "2026-10-04T08:33:18.412Z",
+    "problems": [
+      {
+        "pid": "5110",
+        "title": "队报缩写",
+        "tags": [],
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
+      },
+      {
+        "pid": "5111",
+        "title": "活动覆盖",
+        "tags": [],
+        "submissions": 2,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "AC"
+        ]
+      },
+      {
+        "pid": "5112",
+        "title": "摘草莓",
+        "tags": [],
+        "submissions": 5,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "WA",
+          "WA",
+          "WA",
+          "AC"
+        ]
+      },
+      {
+        "pid": "5113",
+        "title": "幸运倍数",
+        "tags": [],
+        "submissions": 5,
+        "bestScore": 82,
+        "bestStatus": "WA",
+        "verdicts": [
+          "WA",
+          "CE",
+          "WA",
+          "WA",
+          "WA"
+        ]
+      },
+      {
+        "pid": "5114",
+        "title": "单词接龙",
+        "tags": [],
+        "submissions": 5,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "TLE",
+          "WA",
+          "WA",
+          "WA",
+          "AC"
+        ]
+      },
+      {
+        "pid": "5115",
+        "title": "树",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
+  },
+  {
+    "domain": "cpptrain",
     "tid": "6ab0652a82cff2fe675549a9",
     "kind": "course",
     "rule": "course",

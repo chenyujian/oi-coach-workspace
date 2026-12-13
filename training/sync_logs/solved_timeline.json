@@ -1592,6 +1592,70 @@
     "failsBeforeAc": []
   },
   {
+    "timestamp": "2026-10-03T14:34:11.685000+08:00",
+    "date": "2026-10-03",
+    "time": "14:34",
+    "month": "2026-10",
+    "platform": "好吧(cpptrain)",
+    "pid": "5114",
+    "title": "单词接龙",
+    "source": "26秋第四PJ次模拟",
+    "tags": [],
+    "attempts": 5,
+    "failsBeforeAc": [
+      "TLE",
+      "WA",
+      "WA",
+      "WA"
+    ]
+  },
+  {
+    "timestamp": "2026-10-02T15:28:56.012000+08:00",
+    "date": "2026-10-02",
+    "time": "15:28",
+    "month": "2026-10",
+    "platform": "好吧(cpptrain)",
+    "pid": "5112",
+    "title": "摘草莓",
+    "source": "26秋第四PJ次模拟",
+    "tags": [],
+    "attempts": 5,
+    "failsBeforeAc": [
+      "WA",
+      "WA",
+      "WA",
+      "WA"
+    ]
+  },
+  {
+    "timestamp": "2026-10-02T14:13:43.741000+08:00",
+    "date": "2026-10-02",
+    "time": "14:13",
+    "month": "2026-10",
+    "platform": "好吧(cpptrain)",
+    "pid": "5111",
+    "title": "活动覆盖",
+    "source": "26秋第四PJ次模拟",
+    "tags": [],
+    "attempts": 2,
+    "failsBeforeAc": [
+      "WA"
+    ]
+  },
+  {
+    "timestamp": "2026-10-02T14:08:04.134000+08:00",
+    "date": "2026-10-02",
+    "time": "14:08",
+    "month": "2026-10",
+    "platform": "好吧(cpptrain)",
+    "pid": "5110",
+    "title": "队报缩写",
+    "source": "26秋第四PJ次模拟",
+    "tags": [],
+    "attempts": 1,
+    "failsBeforeAc": []
+  },
+  {
     "timestamp": "2026-10-01T18:34:45.427000+08:00",
     "date": "2026-10-01",
     "time": "18:34",
