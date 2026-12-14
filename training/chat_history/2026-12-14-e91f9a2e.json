@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-14-e91f9a2e",
+  "title": "听课讲透 · 第 5 关 · 网格走法、相同消重与隔板法",
+  "mode": "coach",
+  "subMode": "concept-learn",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": true,
+  "createdAt": "2026-12-14T11:42:14.276Z",
+  "updatedAt": "2026-12-14T11:42:14.276Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "老师，我想先从大白话把【第 5 关 · 网格走法、相同消重与隔板法】彻底听懂！",
+      "ts": "2026-12-14T11:42:14.276Z"
+    }
+  ]
+}
