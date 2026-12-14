@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14T11:42:01.449Z",
+  "updatedAt": "2026-12-14T12:19:42.326Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -481,6 +481,14 @@
       "25": "2026-12-01T13:57:01.095Z"
     }
   },
+  "objClearedAttempts": {
+    "1709": {
+      "6b180b1c3a38b3956930672b": {
+        "9": "2026-12-14T12:19:42.326Z"
+      }
+    }
+  },
+  "mockSessions": {},
   "retestRecords": {},
   "habitChecks": {},
   "dailyModeling": {},
