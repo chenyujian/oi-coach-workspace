@@ -1,0 +1,42 @@
+{
+  "id": "2026-12-14-d12df337",
+  "title": "课堂作业 · 1562 [ABC375F] Road Blocked",
+  "mode": "coach",
+  "subMode": "",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "1562",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": false,
+  "createdAt": "2026-12-14T13:35:51.830Z",
+  "updatedAt": "2026-12-14T13:36:00.407Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "攻克李拜天老师作业【#1562 [ABC375F] Road Blocked】",
+      "ts": "2026-12-14T13:35:51.830Z"
+    },
+    {
+      "role": "assistant",
+      "text": "麒麒，先来第 ① 步：手画一张 3 个城市的小地图。\n\n1号路：城市1 ↔ 城市2，长度2\n2号路：城市2 ↔ 城市3，长度3\n3号路：城市1 ↔ 城市3，长度8\n\n现在依次操作：查询1到3 → 封闭2号路 → 再查询1到3。\n\n注意，问的是最短路程，不是经过几条路。两次查询的答案分别是多少？",
+      "model": "gpt-6.3-astra",
+      "duration": 8.5,
+      "ts": "2026-12-14T13:36:00.407Z"
+    }
+  ],
+  "codeGate": {
+    "_chat": {
+      "status": "locked",
+      "requestedAt": null,
+      "passedAt": null,
+      "cardAttempts": 0,
+      "forcedCount": 0,
+      "codeBeforePass": false
+    }
+  },
+  "coachBrake": {
+    "turnsLeft": 0
+  }
+}
