@@ -7119,7 +7119,12 @@ window.__ModuleLoader__.load({
       if (kind === 'daily_modeling') {
         const dm = data?.dailyModeling || {}
         const items = Array.isArray(dm.items) ? dm.items : []
-        const nextCard = items.find((x) => x.id === dm.recommendedId && x.status !== 'passed') || items.find((x) => x.status !== 'passed') || items[0]
+        const targetId = String(act.cardId || '').trim()
+        const nextCard =
+          (targetId ? items.find((x) => x.id === targetId) : null) ||
+          items.find((x) => x.id === dm.recommendedId && x.status !== 'passed') ||
+          items.find((x) => x.status !== 'passed') ||
+          items[0]
         if (nextCard) {
           launchDailyModelingCard(nextCard, dailyReturnNav)
         } else {

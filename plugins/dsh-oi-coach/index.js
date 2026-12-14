@@ -2294,13 +2294,25 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       const dm = data?.dailyModeling || {}
       const total = Number(dm.total || 12)
       const items = Array.isArray(dm.items) ? dm.items : []
-      const passedCnt = items.filter((it) => it?.status === 'passed').length
-      const passedOnPlanDate = items.some((it) => it?.status === 'passed' && String(it?.date || '') === planDate)
-      done = passedOnPlanDate || (planDate === todayStr && Boolean(dm.todayPassed))
-      statusTag = done ? 'done' : passedCnt > 0 ? 'in_progress' : 'todo'
-      progressText = done
-        ? `⭐ ${planDate === todayStr ? '今日' : planDate} 已完成 5 分钟建模打卡`
-        : `当前累计已过 ${passedCnt}/${total} 关（${planDate === todayStr ? '今日' : planDate} 待打卡）`
+      const targetCardId = String(check.cardId || '').trim()
+      if (targetCardId) {
+        const targetCard = items.find((it) => String(it?.id || '') === targetCardId) || null
+        done = Boolean(targetCard && targetCard.status === 'passed')
+        statusTag = done ? 'done' : targetCard?.status === 'paused' ? 'in_progress' : 'todo'
+        progressText = done
+          ? `⭐ 已过双关验真（${targetCard.title}）`
+          : targetCard?.status === 'paused'
+            ? `⏸️ 上次先留白（${targetCard.title} · 今日回看冲过关）`
+            : `待完成微卡：${targetCard ? targetCard.title : targetCardId}（纸笔不写代码，双关防蒙）`
+      } else {
+        const passedCnt = items.filter((it) => it?.status === 'passed').length
+        const passedOnPlanDate = items.some((it) => it?.status === 'passed' && String(it?.date || '') === planDate)
+        done = passedOnPlanDate || (planDate === todayStr && Boolean(dm.todayPassed))
+        statusTag = done ? 'done' : passedCnt > 0 ? 'in_progress' : 'todo'
+        progressText = done
+          ? `⭐ ${planDate === todayStr ? '今日' : planDate} 已完成 5 分钟建模打卡`
+          : `当前累计已过 ${passedCnt}/${total} 关（${planDate === todayStr ? '今日' : planDate} 待打卡）`
+      }
     } else if (checkType === 'parent_confirm') {
       const rec = confirmations[id]
       done = Boolean(rec?.confirmed)

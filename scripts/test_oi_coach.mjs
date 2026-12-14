@@ -243,10 +243,10 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
   assert.ok(
     d.dailyModeling &&
       Array.isArray(d.dailyModeling.stages) &&
-      d.dailyModeling.stages.length === 4 &&
+      d.dailyModeling.stages.length === 6 &&
       Array.isArray(d.dailyModeling.items) &&
-      d.dailyModeling.total === 12,
-    `Expected 12 dailyModeling cards across 4 stages, got ${JSON.stringify(d.dailyModeling)}`,
+      d.dailyModeling.total === 20,
+    `Expected 20 dailyModeling cards across 6 stages, got ${JSON.stringify(d.dailyModeling)}`,
   )
   const dmOverviewRaw = JSON.stringify(d.dailyModeling)
   assert.ok(
@@ -2332,8 +2332,8 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   // 2b2. Verify ⏱️ 每日 5 分钟无代码建模打卡 card, 12-card ladder modal (no manual pass bypass), pause, anti-guess pass & returnNav
   const dmHomeText = flattenText(tree)
   assert.ok(dmHomeText.includes('每日 5 分钟无代码建模打卡') && dmHomeText.includes('Day 1'), 'Coach Home missing daily 5-min modeling card or Day 1 recommendation')
-  const openDmLadderBtn = findButtons(tree).find((b) => flattenText(b).includes('全部 12 关阶梯'))
-  assert.ok(openDmLadderBtn, 'Missing 📋 全部 12 关阶梯 button on Coach Home')
+  const openDmLadderBtn = findButtons(tree).find((b) => flattenText(b).includes('全部 20 关阶梯'))
+  assert.ok(openDmLadderBtn, 'Missing 📋 全部 20 关阶梯 button on Coach Home')
   openDmLadderBtn.props.onClick()
   tree = slots.main()
   const dmModalText = flattenText(tree)
@@ -6590,6 +6590,7 @@ await test('v1.6.1 Daily Plan: real-progress evaluator, Mac-only parent confirm 
           { id: 'gq-ret', order: 2, title: '几何复测', check: { type: 'geo_quad_retest' } },
           { id: 'cb-ex', order: 3, title: '组合综合测', check: { type: 'combo_exam' } },
           { id: 'dm-day', order: 4, title: '5分钟建模', check: { type: 'daily_modeling' } },
+          { id: 'dm-card', order: 5, title: '指定状态瘦身卡', check: { type: 'daily_modeling', cardId: 'dm-w2' } },
         ],
       },
     ],
@@ -6600,7 +6601,14 @@ await test('v1.6.1 Daily Plan: real-progress evaluator, Mac-only parent confirm 
       geoQuad: { retestCards: [{ passed: true }, { passed: false }, { passed: false }] },
       combinatorics: { summary: { examPassed: false, examBestScore: 8, examTotal: 12, examPassScore: 10 } },
       gesp8: { objectivePapers: [{ pid: '1694', attempts: 1, scaledBest: 40, latestScaled: 36, wrongDetailPending: true, wrongQuestions: [] }] },
-      dailyModeling: { total: 12, todayPassed: true, items: [{ id: 'dm-01', status: 'passed', date: '2026-12-14' }] },
+      dailyModeling: {
+        total: 20,
+        todayPassed: true,
+        items: [
+          { id: 'dm-01', status: 'passed', date: '2026-12-14' },
+          { id: 'dm-w2', title: '稀疏传送门走廊建站牌', status: 'passed', date: '2026-12-14' },
+        ],
+      },
     },
   })
   const edgeById = Object.fromEntries(edgeRes.activePlan.items.map((x) => [x.id, x]))
@@ -6609,6 +6617,14 @@ await test('v1.6.1 Daily Plan: real-progress evaluator, Mac-only parent confirm 
   assert.equal(edgeById['gq-ret'].done, false)
   assert.ok(edgeById['cb-ex'].progressText.includes('8/12') && edgeById['cb-ex'].progressText.includes('10/12'))
   assert.equal(edgeById['dm-day'].done, false, 'Today (12-14) dailyModeling pass must NOT prematurely mark tomorrow (12-15) done')
+  assert.equal(edgeById['dm-card'].done, true, 'Specific cardId daily_modeling check should mark done when that card is passed')
+  const liveDmRaw = await fs.readFile(path.join(REPO_ROOT, 'profile', 'daily_modeling.json'), 'utf8')
+  assert.ok(!/\$[^$\n]+\$/.test(liveDmRaw), 'profile/daily_modeling.json must not contain raw LaTeX')
+  const liveDmJson = JSON.parse(liveDmRaw)
+  for (const wid of ['dm-w1', 'dm-w2', 'dm-w3', 'dm-w4', 'dm-w5', 'dm-w6', 'dm-w7', 'dm-w8']) {
+    const wc = (liveDmJson.items || []).find((it) => it.id === wid)
+    assert.ok(wc && wc.prompt && wc.answerKey && wc.antiGuessTrap, `Missing targeted weakness card ${wid}`)
+  }
 
   // Multi-surface zero-leak: /api/doc must block profile/daily_plan.json & case/./ variants
   for (const blockedPath of ['profile/daily_plan.json', 'Profile/./daily_plan.json', 'PROFILE/daily_plan.json']) {
