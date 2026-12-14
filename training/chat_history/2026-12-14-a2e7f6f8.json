@@ -1,0 +1,53 @@
+{
+  "id": "2026-12-14-a2e7f6f8",
+  "title": "八级客观复盘 · 2025.03",
+  "mode": "coach",
+  "subMode": "gesp8-obj-review",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "1709",
+  "activeProbKey": "1709",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": false,
+  "createdAt": "2026-12-14T12:05:49.977Z",
+  "updatedAt": "2026-12-14T12:08:45.599Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "慢放复盘【[GESP202503 八级] 客观题】的错题（先从第 6 题切入，当前最高折算 28/50 分）",
+      "ts": "2026-12-14T12:05:49.977Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎯 第 6 题｜第 1 关：拆穿 sin 和 cos 的混淆\n\n在草稿纸上画个小图：圆心 O 在上，弦 AB 在下，M 是弦的中点。\n连接 OA、OM，得到直角三角形 OMA，圆心角也被平分。\n假设半径 OA＝5，OM＝4，AM＝3。\n\n记住：cos＝邻边÷斜边，sin＝对边÷斜边。\n\n盯住圆心处的半角 ∠AOM，5 × cos(∠AOM) 算出来的是哪条线段？长度是多少？",
+      "model": "gpt-6.3-astra",
+      "duration": 9.3,
+      "ts": "2026-12-14T12:05:59.370Z"
+    },
+    {
+      "role": "user",
+      "text": "这都是些啥",
+      "ts": "2026-12-14T12:07:11.472Z"
+    },
+    {
+      "role": "assistant",
+      "text": "刚才讲快了，我们从最基础的图形开始，先不管 sin 和 cos。\n\n弦：就是把圆边上的两个点用直线段连起来。\n\n```text\n       O（圆心）\n      /|\\\n     / | \\\n    A──M──B\n```\n\nAB 就是弦，M 是它的正中间。\n\n如果 AM 长 3 厘米，那么整条弦 AB 长多少厘米？",
+      "model": "gpt-6.3-astra",
+      "duration": 9.3,
+      "ts": "2026-12-14T12:07:20.829Z"
+    },
+    {
+      "role": "user",
+      "text": "🩺 请带我慢放复盘第 7 题，我当时选了 C",
+      "ts": "2026-12-14T12:08:35.440Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎯 第 7 题｜第 1 关：平衡不等于每层都填满\n\n平衡二叉树的要求：每个节点的左右子树高度差不超过 1。\n\n先在草稿纸上画一棵 7 个节点的树，三层分别有 1、2、4 个节点，刚好填满。\n然后把最右边的叶子摘下来，挂到最左边的叶子下面。\n\n现在从新挂的叶子往上检查：它的爸爸、爷爷、根节点，左右子树高度分别差几层？",
+      "model": "gpt-6.3-astra",
+      "duration": 10.1,
+      "ts": "2026-12-14T12:08:45.599Z"
+    }
+  ]
+}
