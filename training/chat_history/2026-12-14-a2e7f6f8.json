@@ -4,14 +4,14 @@
   "mode": "coach",
   "subMode": "gesp8-obj-review",
   "model": "gpt-6.3-astra",
-  "conversationId": null,
+  "conversationId": "eff37ae1-37ff-46e2-8e9d-e7641af92507",
   "previewQuery": "1709",
   "activeProbKey": "1709",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-14T12:05:49.977Z",
-  "updatedAt": "2026-12-14T12:28:28.915Z",
+  "updatedAt": "2026-12-14T12:29:56.168Z",
   "messages": [
     {
       "role": "user",
@@ -276,6 +276,11 @@
       "model": "gpt-6.3-astra",
       "duration": 2.8,
       "ts": "2026-12-14T12:28:28.915Z"
+    },
+    {
+      "role": "user",
+      "text": "🎯 提交第 11 题原题最终答案：C",
+      "ts": "2026-12-14T12:29:56.168Z"
     }
   ]
 }
