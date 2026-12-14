@@ -3856,9 +3856,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.1, stale wording cleanup & v1.6.1 fixes assertions
+      // 5. Version 1.6.2, stale wording cleanup & v1.6.2 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.1', 'package.json version must be 1.6.1')
+      assert.equal(pkgJson.version, '1.6.2', 'package.json version must be 1.6.2')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3866,11 +3866,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.1 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.2 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.1'",
+        "APP_VERSION = '1.6.2'",
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5391,15 +5391,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.1
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.1'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.1 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.2
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.2'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.2 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.1'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.1 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.2'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.2 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -6756,6 +6756,174 @@ await test('v1.6.1 Daily Plan: real-progress evaluator, Mac-only parent confirm 
   assert.ok(syncMacSrc.includes('profile/daily_plan.json'), 'sync_mac.sh must include profile/daily_plan.json')
 
   return 'evaluator + Mac-only confirm route (405/403/400/404/200) + auto_sync untracked fix verified'
+})
+
+await test('v1.6.2 Codex review fixes: anti-spoiler daily plan, cross-platform OJ isolation, live sync, >200 confirmations, date labels & AtCoder delayed backfill', async () => {
+  // 1. Anti-spoiler check on real profile/daily_plan.json & dm-w4..dm-w8
+  const livePlan = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'profile', 'daily_plan.json'), 'utf8'))
+  const childView = pluginMod.evaluateDailyPlanData(livePlan, { todayStr: '2026-12-15', isChildPlatform: true })
+  const macView = pluginMod.evaluateDailyPlanData(livePlan, { todayStr: '2026-12-15', isChildPlatform: false })
+  const childStr = JSON.stringify(childView)
+  assert.ok(!childStr.includes('倒序') && !childStr.includes('Floyd'), 'Child dailyPlan must NOT spoil #1562 direction/algorithm')
+  const oralItemChild = childView.activePlan.items.find((x) => x.id === '2026-12-15-oral')
+  const hw1562Child = childView.activePlan.items.find((x) => x.id === '2026-12-15-hw1562')
+  assert.ok(oralItemChild.order < hw1562Child.order, '#1562 oral recall must precede opening #1562 coding session')
+  assert.equal(oralItemChild.parentNote, undefined, 'Child dailyPlan must strip parentNote')
+  const oralItemMac = macView.activePlan.items.find((x) => x.id === '2026-12-15-oral')
+  assert.ok(oralItemMac.parentNote && oralItemMac.parentNote.includes('独立提出方向'), 'Mac parent view must show 3-part parentNote rubric')
+  const liveDm = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'profile', 'daily_modeling.json'), 'utf8'))
+  for (const wid of ['dm-w5', 'dm-w6', 'dm-w7', 'dm-w8']) {
+    const t = liveDm.items.find((x) => x.id === wid)?.title || ''
+    assert.ok(!t.includes('原编号直填') && !t.includes('混减') && !t.includes('三者串台') && !t.includes('暗雷）'), `Buggy-code card title ${wid} leaked root cause: ${t}`)
+  }
+  const dmW4 = liveDm.items.find((x) => x.id === 'dm-w4')
+  assert.ok(dmW4.answerKey.includes('反例') && dmW4.answerKey.includes('省边与保语义区分'), 'dm-w4 must explicitly separate edge count vs semantics preservation')
+
+  // 2. Cross-platform PID isolation + daily_modeling sinceDate + date-label flags + >200 confirmations
+  const conf205 = {}
+  for (let i = 1; i <= 205; i++) {
+    conf205[`hist-${i}`] = { confirmed: true, confirmedAt: '2026-12-10T00:00:00Z' }
+  }
+  const clean205 = pluginMod.sanitizeDailyPlanConfirmations(conf205)
+  assert.equal(Object.keys(clean205).length, 205, 'sanitizeDailyPlanConfirmations must NOT truncate past 200 entries')
+  assert.equal(clean205['hist-205']?.confirmed, true)
+
+  const isoPlan = {
+    version: 1,
+    confirmations: conf205,
+    plans: [
+      {
+        date: '2026-12-17',
+        title: '远期计划',
+        items: [
+          { id: 'hw1562', order: 1, title: '#1562', check: { type: 'oj_ac', pid: '1562', platform: '信奥李拜天' } },
+          { id: 'dm-retest', order: 2, title: '微卡复测', check: { type: 'daily_modeling', cardId: 'dm-w2', sinceDate: '2026-12-17' } },
+        ],
+      },
+    ],
+  }
+  const wrongPlatRes = pluginMod.evaluateDailyPlanData(isoPlan, {
+    todayStr: '2026-12-14',
+    solved: [{ pid: '1562', platform: '好吧(cpptrain)' }],
+    allSubs: [{ pid: '1562', platform: '好吧(cpptrain)', date: '2026-12-14', verdict: 'AC', score: 100 }],
+    data: { dailyModeling: { total: 20, items: [{ id: 'dm-w2', title: '稀疏传送门', status: 'passed', date: '2026-12-15' }] } },
+  })
+  assert.equal(wrongPlatRes.isTomorrow, false, '2026-12-17 on 2026-12-14 must have isTomorrow=false')
+  assert.equal(wrongPlatRes.activePlan.items.find((x) => x.id === 'hw1562').done, false, 'Different-platform AC on #1562 must NOT mark 信奥李拜天 task done')
+  assert.equal(wrongPlatRes.activePlan.items.find((x) => x.id === 'dm-retest').done, false, 'Older daily_modeling pass (12-15) must NOT satisfy sinceDate=2026-12-17')
+
+  const rightPlatRes = pluginMod.evaluateDailyPlanData(isoPlan, {
+    todayStr: '2026-12-17',
+    allSubs: [{ pid: '1562', platform: '信奥李拜天', date: '2026-12-17', verdict: 'AC', score: 100 }],
+    data: { dailyModeling: { total: 20, items: [{ id: 'dm-w2', title: '稀疏传送门', status: 'passed', date: '2026-12-17' }] } },
+  })
+  assert.equal(rightPlatRes.activePlan.items.find((x) => x.id === 'hw1562').done, true)
+  assert.equal(rightPlatRes.activePlan.items.find((x) => x.id === 'dm-retest').done, true)
+
+  // 3. Live dailyPlan returned immediately from /api/geo-quad, /api/combinatorics, /api/quiz-progress
+  const tmpSyncDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-dp-sync-'))
+  let disposeSync = null
+  try {
+    await fs.mkdir(path.join(tmpSyncDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpSyncDir, 'training', 'sync_logs'), { recursive: true })
+    await fs.copyFile(path.join(REPO_ROOT, 'profile', 'geo_quad_lab.json'), path.join(tmpSyncDir, 'profile', 'geo_quad_lab.json'))
+    await fs.copyFile(path.join(REPO_ROOT, 'profile', 'combinatorics_lab.json'), path.join(tmpSyncDir, 'profile', 'combinatorics_lab.json'))
+    await fs.copyFile(path.join(REPO_ROOT, 'profile', 'daily_modeling.json'), path.join(tmpSyncDir, 'profile', 'daily_modeling.json'))
+    await fs.writeFile(
+      path.join(tmpSyncDir, 'profile', 'daily_plan.json'),
+      JSON.stringify({
+        version: 1,
+        confirmations: {},
+        plans: [
+          {
+            date: '2026-12-15',
+            title: '联动验证',
+            items: [
+              { id: 'gq', order: 1, title: '几何', check: { type: 'geo_quad_pilot' } },
+              { id: 'cb', order: 2, title: '组合', check: { type: 'combo_stage', stage: 1 } },
+              { id: 'dm', order: 3, title: '微卡', check: { type: 'daily_modeling', cardId: 'dm-w2' } },
+            ],
+          },
+        ],
+      }),
+      'utf8',
+    )
+    const sRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => sRoutes.set(p, handler) } })
+          }
+        },
+        on(ev, cb) { if (ev === 'dispose') disposeSync = cb },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpSyncDir, enablePrewarm: false },
+    )
+    // Geo-quad submit returns dailyPlan
+    {
+      const { res, out, json } = makeRes()
+      await sRoutes.get('/dsh-oi-coach/api/geo-quad')(
+        makeReq('POST', '/dsh-oi-coach/api/geo-quad', { action: 'submit', cardId: 'gq-s1-c1', scope: 'pilot', rawInput: '7' }),
+        res,
+      )
+      assert.equal(out.status, 200)
+      assert.ok(json().dailyPlan?.activePlan?.items?.find((x) => x.id === 'gq')?.progressText.includes('1/3'), 'geo-quad response must include updated dailyPlan')
+    }
+    // Combinatorics answer returns dailyPlan
+    {
+      const { res, out, json } = makeRes()
+      await sRoutes.get('/dsh-oi-coach/api/combinatorics')(
+        makeReq('POST', '/dsh-oi-coach/api/combinatorics', { action: 'answer', qid: 'cb-s1-q1', pickedIdx: 1 }),
+        res,
+      )
+      assert.equal(out.status, 200)
+      assert.ok(json().dailyPlan?.activePlan?.items?.find((x) => x.id === 'cb')?.progressText.includes('1/4'), 'combinatorics response must include updated dailyPlan')
+    }
+    // Quiz-progress dailyModelingUpdate returns dailyPlan with dm=done
+    {
+      const { res, out, json } = makeRes()
+      await sRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+        makeReq('POST', '/dsh-oi-coach/api/quiz-progress', { dailyModelingUpdate: { id: 'dm-w2', status: 'passed' } }),
+        res,
+      )
+      assert.equal(out.status, 200)
+      assert.equal(json().dailyPlan?.activePlan?.items?.find((x) => x.id === 'dm')?.done, true, 'quiz-progress response must include updated dailyPlan')
+    }
+  } finally {
+    if (disposeSync) disposeSync()
+    await fs.rm(tmpSyncDir, { recursive: true, force: true })
+  }
+
+  // 4. AtCoder delayed backfill + pending (WJ) -> final merge without duplicates
+  const pyBin = process.platform === 'win32' ? 'python' : 'python3'
+  const pyCheck = await execFileAsync(pyBin, [
+    '-c',
+    [
+      'import sys; sys.path.insert(0, "scripts")',
+      'import fetch_atcoder as fa',
+      'now_ts = 1797250000',
+      'hist = [{"ContestScreenName": "abc488.contest.atcoder.jp", "EndTime": "2026-12-12T22:40:00+09:00"}]',
+      'existing = [{"id": 300, "epoch_second": 1797082000, "contest_id": "abc488", "problem_id": "abc488_c", "result": "WJ"}]',
+      'from_sec = fa.compute_rescan_from_second(existing, hist, lookback_days=14, now_ts=now_ts)',
+      'assert from_sec < 1797080000, f"from_sec too late: {from_sec}"',
+      'missing = fa.find_unindexed_recent_contests(existing, hist, lookback_days=14, now_ts=now_ts)',
+      'assert "abc488" in missing, f"WJ-only contest must still be flagged missing: {missing}"',
+      'incoming = [{"id": 100, "epoch_second": 1797079000, "contest_id": "abc488", "problem_id": "abc488_a", "result": "AC"}, {"id": 200, "epoch_second": 1797080000, "contest_id": "abc488", "problem_id": "abc488_b", "result": "AC"}, {"id": 300, "epoch_second": 1797082000, "contest_id": "abc488", "problem_id": "abc488_c", "result": "AC"}]',
+      'merged, added, updated = fa.merge_submission_records(existing, incoming)',
+      'assert len(merged) == 3 and added == 2 and updated == 1, (len(merged), added, updated)',
+      'assert all(x["result"] == "AC" for x in merged)',
+      'merged2, added2, updated2 = fa.merge_submission_records(merged, incoming)',
+      'assert len(merged2) == 3 and added2 == 0 and updated2 == 0',
+      'missing2 = fa.find_unindexed_recent_contests(merged2, hist, lookback_days=14, now_ts=now_ts)',
+      'assert "abc488" not in missing2',
+      'print("OK")',
+    ].join('\n'),
+  ], { cwd: REPO_ROOT, windowsHide: true })
+  assert.equal(pyCheck.stdout.trim(), 'OK')
+
+  return 'anti-spoiler + platform isolation + sinceDate + >200 confirmations + live dailyPlan sync + AtCoder delayed backfill verified'
 })
 
 // =========================================================================

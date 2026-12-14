@@ -243,20 +243,90 @@ def refresh_abc_windows(submissions: list[dict], history_rows: list[dict] | None
         print("ABC 赛程暂未更新，继续使用已核对的场次。")
 
 
+PENDING_RESULTS = {"WJ", "WR", ""}
+
+
+def is_pending_result(result: str | None) -> bool:
+    """判断 AtCoder 评测结果是否仍处于待判/评测中（如 WJ、WR 或 3/20 进度串）。"""
+    val = str(result or "").strip().upper()
+    if val in PENDING_RESULTS:
+        return True
+    return bool(re.fullmatch(r"\d+/\d+", val))
+
+
+def merge_submission_records(
+    existing: list[dict],
+    incoming: list[dict],
+) -> tuple[list[dict], int, int]:
+    """按提交 ID 合并记录：新记录入库，旧待判（WJ/WR）允许被终判覆盖，不产生重复。"""
+    by_id: dict[int, dict] = {}
+    for s in existing:
+        if isinstance(s, dict) and s.get("id") is not None:
+            by_id[s["id"]] = s
+    added = 0
+    updated = 0
+    for item in incoming:
+        if not isinstance(item, dict) or item.get("id") is None:
+            continue
+        sid = item["id"]
+        if sid not in by_id:
+            by_id[sid] = item
+            added += 1
+        else:
+            prev = by_id[sid]
+            prev_pending = is_pending_result(prev.get("result"))
+            next_pending = is_pending_result(item.get("result"))
+            if (prev_pending and not next_pending) or (prev_pending and item.get("result") != prev.get("result")):
+                by_id[sid] = item
+                updated += 1
+    merged = sorted(by_id.values(), key=lambda x: (int(x.get("epoch_second") or 0), int(x.get("id") or 0)))
+    return merged, added, updated
+
+
+def compute_rescan_from_second(
+    existing: list[dict],
+    history_rows: list[dict],
+    lookback_days: int = 14,
+    now_ts: int | None = None,
+) -> int:
+    """计算增量回扫起点：覆盖近期参赛窗口与所有未终判（WJ）记录，避免延迟回填的较早提交被永久跳过。"""
+    now_val = int(time.time()) if now_ts is None else int(now_ts)
+    cutoff = now_val - lookback_days * 86400
+    candidates: list[int] = []
+    if existing:
+        max_existing = max(int(s.get("epoch_second") or 0) for s in existing)
+        candidates.append(max(0, max_existing - 3600))
+        for s in existing:
+            ep = int(s.get("epoch_second") or 0)
+            if ep >= cutoff or is_pending_result(s.get("result")):
+                candidates.append(max(0, ep - 60))
+    for h in history_rows or []:
+        end_ep = parse_atcoder_iso_epoch(h.get("EndTime", ""))
+        if end_ep >= cutoff:
+            # ABC 时长约 100 分钟，前推 6 小时稳妥覆盖整场与迟到回填
+            candidates.append(max(0, end_ep - 6 * 3600))
+    return min(candidates) if candidates else 0
+
+
 def find_unindexed_recent_contests(
     submissions: list[dict],
     history_rows: list[dict],
     lookback_days: int = 14,
+    now_ts: int | None = None,
 ) -> list[str]:
-    """找出近 N 天官方赛绩中已参赛、但提交列表里尚无任何记录的比赛 ID（如 Kenkoooo 爬虫滞后）。"""
-    now_ts = int(time.time())
-    cutoff = now_ts - lookback_days * 86400
-    indexed_cids = {str(s.get("contest_id", "")).lower() for s in submissions}
+    """找出近 N 天官方赛绩中已参赛、但尚无终判提交记录的比赛 ID（如 Kenkoooo 爬虫滞后或仅有 WJ 待判）。"""
+    now_val = int(time.time()) if now_ts is None else int(now_ts)
+    cutoff = now_val - lookback_days * 86400
+    final_indexed_cids = {
+        str(s.get("contest_id", "")).lower()
+        for s in submissions
+        if not is_pending_result(s.get("result"))
+    }
     missing: list[str] = []
     for h in history_rows:
         cid = extract_contest_id(h.get("ContestScreenName", ""))
         end_ep = parse_atcoder_iso_epoch(h.get("EndTime", ""))
-        if cid and end_ep >= cutoff and cid not in indexed_cids and cid not in missing:
+        if cid and end_ep >= cutoff and cid not in final_indexed_cids and cid not in missing:
             missing.append(cid)
     return missing
 
@@ -365,14 +435,15 @@ def main() -> None:
     md_path = SYNC_DIR / f"atcoder_{args.user}_summary.md"
 
     existing = load_existing(json_path)
-    by_id = {s["id"]: s for s in existing}
-    from_second = max((s["epoch_second"] for s in existing), default=0)
 
     # 1. 拉取官方实时赛绩（无需登录，秒级感知最新 ABC 排名/表现分/Rating）
     history_rows, hist_ok = refresh_official_history(args.user, history_path)
 
-    # 2. 增量拉取 Kenkoooo 逐题提交记录
+    # 2. 增量回扫 Kenkoooo 逐题提交记录（覆盖近期参赛窗口与待判 WJ 记录，防止延迟回填漏抓）
+    from_second = compute_rescan_from_second(existing, history_rows, lookback_days=max(args.days, 14))
+    all_subs = list(existing)
     fetched_new = 0
+    updated_pending = 0
     while True:
         try:
             batch = fetch_batch(args.user, from_second)
@@ -385,38 +456,33 @@ def main() -> None:
         if not batch:
             break
 
-        batch_new = 0
-        for item in batch:
-            if item["id"] not in by_id:
-                by_id[item["id"]] = item
-                batch_new += 1
-
+        all_subs, batch_new, batch_upd = merge_submission_records(all_subs, batch)
         fetched_new += batch_new
-        max_epoch = max(item["epoch_second"] for item in batch)
+        updated_pending += batch_upd
+        max_epoch = max(int(item.get("epoch_second") or 0) for item in batch)
         if len(batch) < 500 or max_epoch < from_second:
             break
         from_second = max_epoch + 1
         time.sleep(1.1)  # 遵守 API 限速礼仪
 
-    # 3. 可选官方登录态兜底：若 Kenkoooo 尚未索引近期比赛且本机配了 ATCODER_REVEL_SESSION，自动补齐逐题明细
-    missing_cids = find_unindexed_recent_contests(list(by_id.values()), history_rows, lookback_days=14)
+    # 3. 可选官方登录态兜底：若 Kenkoooo 尚未索引近期比赛或仅存 WJ 待判且本机配了 ATCODER_REVEL_SESSION，自动补齐终判明细
+    missing_cids = find_unindexed_recent_contests(all_subs, history_rows, lookback_days=max(args.days, 14))
     official_fallback_added = 0
     if missing_cids:
         revel = load_env_local_value("ATCODER_REVEL_SESSION")
         if revel:
             fb_items = fetch_missing_contest_submissions_with_cookie(args.user, missing_cids, revel)
-            for item in fb_items:
-                if item["id"] not in by_id:
-                    by_id[item["id"]] = item
-                    official_fallback_added += 1
+            all_subs, fb_new, fb_upd = merge_submission_records(all_subs, fb_items)
+            official_fallback_added = fb_new + fb_upd
+            updated_pending += fb_upd
 
-    all_subs = sorted(by_id.values(), key=lambda x: x["epoch_second"])
     atomic_write_text(json_path, json.dumps(all_subs, ensure_ascii=False, indent=2) + "\n")
     save_summary(args.user, all_subs, args.days, md_path, history_rows=history_rows)
     refresh_abc_windows(all_subs, history_rows=history_rows)
 
+    upd_msg = f"，终判更新 {updated_pending} 条" if updated_pending else ""
     extra_msg = f"，官方兜底补齐 {official_fallback_added} 条" if official_fallback_added else ""
-    print(f"✅ 同步完成：新增 {fetched_new} 条提交{extra_msg}，总计 {len(all_subs)} 条；官方赛绩 {len(history_rows)} 场。")
+    print(f"✅ 同步完成：新增 {fetched_new} 条提交{upd_msg}{extra_msg}，总计 {len(all_subs)} 条；官方赛绩 {len(history_rows)} 场。")
     print(f"📄 汇总已更新: {md_path}")
 
 

@@ -5,8 +5,18 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.1'
+    const APP_VERSION = '1.6.2'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.2',
+        date: '2026-12-14',
+        items: [
+          '🛡️ 采纳独立审查加固「今日任务」与复习中心：去除任务单与找茬卡标题中的方向剧透，并将 #1562 闭卷口述前置到打开旧对话之前，家长验收要点仅在 Mac 家长端展示',
+          '⚡ 实时同步任务进度：完成几何、排列组合、客观错题清零或 5 分钟建模微卡后，服务端同步回传最新任务进度，顶栏切回「📅 今日任务」即刻变绿且带防旧响应回退保护；顶栏按实际日期准确显示今日/明日/预告/历史标签',
+          '🔄 打通 ABC488 官方参赛记录与延迟回填：复习中心合并官方赛绩与赛程，逐题明细尚未回填时显示「已参赛，逐题记录待同步」并允许手选；AtCoder 同步脚本支持近期窗口回扫与待判（WJ）更新为终判',
+          '🎯 新增 8 张八级编程短板微特训卡（4 张状态瘦身 + 4 张毒代码找茬），OJ 任务严格按平台验收且支持微卡按日期重新验真，解除家长确认 200 条上限',
+        ],
+      },
       {
         version: 'v1.6.1',
         date: '2026-12-14',
@@ -1654,7 +1664,18 @@ window.__ModuleLoader__.load({
       }
     }
 
+    let overviewSeq = 0
+    let dailyPlanEpoch = 0
+
+    function mergeDailyPlanResponse(dailyPlan, expectedEpoch) {
+      if (!dailyPlan || !state.data) return
+      if (expectedEpoch !== undefined && expectedEpoch !== dailyPlanEpoch) return
+      setState({ data: { ...state.data, dailyPlan } })
+    }
+
     async function loadOverview() {
+      const mySeq = ++overviewSeq
+      const myDpEpoch = dailyPlanEpoch
       setState({ loading: !state.data, error: null })
       try {
         const [ovRes, chatsRes, syncRes, studyRes] = await Promise.all([
@@ -1663,6 +1684,7 @@ window.__ModuleLoader__.load({
           fetchJson(`${API}/sync-status`).catch(() => ({ sync: state.syncStatus })),
           fetchJson(`${API}/study-folders`).catch(() => null),
         ])
+        if (mySeq !== overviewSeq) return
         const nextSync = syncRes?.sync ?? state.syncStatus
         if (seenPullAt === undefined) {
           seenPullAt = nextSync?.lastPullAt ?? null
@@ -1787,9 +1809,13 @@ window.__ModuleLoader__.load({
           !state.problemPreview
             ? findComboQuestionById(ovRes.data?.combinatorics, state.agyChat.comboLabId)
             : null
+        const nextOverviewData =
+          dailyPlanEpoch > myDpEpoch && state.data?.dailyPlan && ovRes.data
+            ? { ...ovRes.data, dailyPlan: state.data.dailyPlan }
+            : ovRes.data
         setState({
           loading: false,
-          data: ovRes.data,
+          data: nextOverviewData,
           chatHistory: Array.isArray(chatsRes?.chats) ? chatsRes.chats : state.chatHistory,
           syncStatus: nextSync,
           fallbackSolvedPids: nextFallbackPids,
@@ -3252,6 +3278,7 @@ window.__ModuleLoader__.load({
       } catch {
         // ignore storage quota
       }
+      const dpEpoch = ++dailyPlanEpoch
       fetchJson(`${API}/quiz-progress`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -3263,9 +3290,13 @@ window.__ModuleLoader__.load({
             ...(submissionKey ? { submissionKey } : {}),
           },
         }),
-      }).catch((err) => {
-        setState({ error: `保存错题清零状态失败：${err?.message || err}` })
       })
+        .then((res) => {
+          if (res?.dailyPlan) mergeDailyPlanResponse(res.dailyPlan, dpEpoch)
+        })
+        .catch((err) => {
+          setState({ error: `保存错题清零状态失败：${err?.message || err}` })
+        })
       return {
         changed: true,
         nextFocus: remainingQ,
@@ -3475,6 +3506,7 @@ window.__ModuleLoader__.load({
     async function submitGeoQuadCard(card, scope = 'pilot', opts = {}) {
       if (!card?.id || state.geoQuadBusy) return
       const draft = getGeoQuadDraft(card)
+      const dpEpoch = ++dailyPlanEpoch
       setState({ geoQuadBusy: card.id, error: null })
       try {
         const res = await fetchJson(`${API}/geo-quad`, {
@@ -3502,7 +3534,15 @@ window.__ModuleLoader__.load({
               explanation: res.explanation || '',
             },
           },
-          ...(res.geoQuad && state.data ? { data: { ...state.data, geoQuad: res.geoQuad } } : {}),
+          ...(state.data && (res.geoQuad || res.dailyPlan)
+            ? {
+                data: {
+                  ...state.data,
+                  ...(res.geoQuad ? { geoQuad: res.geoQuad } : {}),
+                  ...(res.dailyPlan && dpEpoch === dailyPlanEpoch ? { dailyPlan: res.dailyPlan } : {}),
+                },
+              }
+            : {}),
         })
       } catch (err) {
         setState({ geoQuadBusy: '', error: err?.message || '提交几何卡片失败' })
@@ -3887,11 +3927,16 @@ window.__ModuleLoader__.load({
       } catch {
         // ignore storage quota
       }
+      const dpEpoch = ++dailyPlanEpoch
       fetchJson(`${API}/quiz-progress`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ dailyModelingUpdate: { id, status: stVal } }),
-      }).catch(() => {})
+      })
+        .then((res) => {
+          if (res?.dailyPlan) mergeDailyPlanResponse(res.dailyPlan, dpEpoch)
+        })
+        .catch(() => {})
     }
 
     const consumedDailyPassEvents = new Set()
@@ -3990,6 +4035,7 @@ window.__ModuleLoader__.load({
 
     async function answerCombinatoricsPractice(qid, pickedIdx) {
       if (!qid || state.comboBusyQid) return
+      const dpEpoch = ++dailyPlanEpoch
       setState({ comboBusyQid: qid, error: null, notice: null })
       try {
         const res = await fetchJson(`${API}/combinatorics`, {
@@ -3999,7 +4045,15 @@ window.__ModuleLoader__.load({
         })
         setState({
           comboBusyQid: '',
-          ...(res.combinatorics ? { data: { ...(state.data || {}), combinatorics: res.combinatorics } } : {}),
+          ...(res.combinatorics || (res.dailyPlan && dpEpoch === dailyPlanEpoch)
+            ? {
+                data: {
+                  ...(state.data || {}),
+                  ...(res.combinatorics ? { combinatorics: res.combinatorics } : {}),
+                  ...(res.dailyPlan && dpEpoch === dailyPlanEpoch ? { dailyPlan: res.dailyPlan } : {}),
+                },
+              }
+            : {}),
           notice: res.correct
             ? { text: '✅ 稳准狠！本题已过关！' }
             : { text: '🔒 答错已锁定！请点下方「🩺 让教练带我拆透这题」过 1 道小变式自动解锁重选！' },
@@ -4021,6 +4075,7 @@ window.__ModuleLoader__.load({
         setState({ error: `请先完成全部 ${questions.length} 道闭卷题再统一交卷！` })
         return
       }
+      const dpEpoch = ++dailyPlanEpoch
       setState({ busy: 'combo-exam', error: null, notice: null })
       try {
         const res = await fetchJson(`${API}/combinatorics`, {
@@ -4033,7 +4088,15 @@ window.__ModuleLoader__.load({
           busy: null,
           comboExamActive: false,
           comboExamDraft: {},
-          ...(res.combinatorics ? { data: { ...(state.data || {}), combinatorics: res.combinatorics } } : {}),
+          ...(res.combinatorics || (res.dailyPlan && dpEpoch === dailyPlanEpoch)
+            ? {
+                data: {
+                  ...(state.data || {}),
+                  ...(res.combinatorics ? { combinatorics: res.combinatorics } : {}),
+                  ...(res.dailyPlan && dpEpoch === dailyPlanEpoch ? { dailyPlan: res.dailyPlan } : {}),
+                },
+              }
+            : {}),
           notice: {
             text: r?.passed
               ? `🎉 闭卷综合测拿到 ${r.score}/${r.total} 分，正式通关排列组合！`
@@ -4625,7 +4688,10 @@ window.__ModuleLoader__.load({
       }
       const speaking = ['oral', 'variant'].includes(it?.step)
       const title = race ? '这场想留下哪一题？' : reviewLabel(it) + ' · ' + rvName(it.variant || it.pid)
-      const desc = race ? '本场有一道试过还没通过的题。只留一题，也可以不选。'
+      const desc = race
+        ? race.pendingDetails
+          ? '已查到本场官方参赛记录，逐题提交待同步。可直接手选一道你想留下的题，也可以先不选。'
+          : '本场有一道试过还没通过的题。只留一题，也可以不选。'
         : it.step === 'oral' ? it.independent + ' 已经独立通过。收起旧代码，今天只讲一遍。'
           : it.step === 'variant' ? '换个新题，先自己讲一遍。'
             : it.assisted ? '接着上次卡住的地方想。练完以后，再单独安排一次重写。'
@@ -4659,9 +4725,10 @@ window.__ModuleLoader__.load({
         }, h('option', { value: '' }, '请选择'), ...'abcdefgh'.split('').map(a => h('option', { key: a, value: a }, a.toUpperCase()))))),
         rc.races.length ? rvRow(...rc.races.slice(0, 5).map(r =>
           rvBtn(r.contest.toUpperCase(), () => pickContest(r), r.contest === m.contest))) : null,
-        race ? rvRow(...race.choices.map(c => rvBtn(rvName(c.pid) + (c.passed === true ? ' · 赛中已过' :
+        race && race.choices.length ? rvRow(...race.choices.map(c => rvBtn(rvName(c.pid) + (c.passed === true ? ' · 赛中已过' :
           c.pid === race.suggested ? ' · 推荐' : c.passed === false ? ' · 赛中未过' : ' · 有提交'),
           () => reviewForm({ letter: c.pid.split('_')[1] }), c.pid === pid))) : null,
+        race?.pendingDetails ? rvNote('已参赛，逐题记录待同步。可直接手选本场一题，不会自动记为做错。') : null,
         valid && !race?.verified ? rvNote('未核对到本场时间。可以先收藏，赛程同步或家长确认结束后才能练习。') : null,
         valid && m.letter && !choice ? rvNote('手动选择的题不会自动记为做错。') : null,
         h('b', null, '当时卡在哪儿？'),
@@ -7017,6 +7084,7 @@ window.__ModuleLoader__.load({
       if (!itemId || state.dailyPlanBusy || state.data?.isWindows) return
       const pin = ensureParentPin(confirmed ? '确认孩子已通过口述抽查，请输入家长口令：' : '取消该项家长确认，请输入家长口令：')
       if (!pin) return
+      const dpEpoch = ++dailyPlanEpoch
       setState({ dailyPlanBusy: itemId, error: null, notice: null })
       try {
         const res = await fetchJson(`${API}/daily-plan`, {
@@ -7026,7 +7094,7 @@ window.__ModuleLoader__.load({
         })
         setState({
           dailyPlanBusy: '',
-          ...(res?.dailyPlan && state.data ? { data: { ...state.data, dailyPlan: res.dailyPlan } } : {}),
+          ...(res?.dailyPlan && state.data && dpEpoch === dailyPlanEpoch ? { data: { ...state.data, dailyPlan: res.dailyPlan } } : {}),
           notice: {
             text: confirmed
               ? '✅ 已保存家长确认（请点右上角「☁️ 自动同步 → 立即双向同步」发给孩子）'
@@ -7417,6 +7485,23 @@ window.__ModuleLoader__.load({
                     { style: { fontSize: 12.5, fontWeight: 700, color: statusColor } },
                     item.progressText,
                   ),
+                  !data?.isWindows && item.parentNote
+                    ? h(
+                        'div',
+                        {
+                          style: {
+                            fontSize: 11.5,
+                            color: C.sub,
+                            background: C.layer,
+                            border: `1px dashed ${C.border}`,
+                            borderRadius: 7,
+                            padding: '5px 8px',
+                            lineHeight: 1.45,
+                          },
+                        },
+                        `🔒 家长验收要点：${item.parentNote}`,
+                      )
+                    : null,
                 ),
               ),
               // 右侧操作区
@@ -13260,7 +13345,11 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: `oi-nav-btn ${st.tab === 'daily' ? 'oi-nav-btn-active' : ''}`,
-                onClick: () => setState({ tab: 'daily' }),
+                onClick: () => {
+                  const switching = st.tab !== 'daily'
+                  setState({ tab: 'daily' })
+                  if (switching) void loadOverview()
+                },
               },
               (() => {
                 const dp = data?.dailyPlan
@@ -13268,8 +13357,14 @@ window.__ModuleLoader__.load({
                 const s = ap?.summary
                 if (!ap || !s?.requiredTotal) return '📅 今日任务'
                 if (dp.mode === 'today' && s.allRequiredDone) return '✓ 今日任务'
-                const prefix = dp.mode === 'upcoming' ? '📅 明日任务' : '📅 今日任务'
-                return `${prefix} · ${s.requiredDone || 0}/${s.requiredTotal}`
+                const shortDate = String(ap.date || '').slice(5)
+                if (dp.mode === 'today') return `📅 今日任务 · ${s.requiredDone || 0}/${s.requiredTotal}`
+                if (dp.mode === 'upcoming') {
+                  return dp.isTomorrow
+                    ? `📅 明日任务 · ${s.requiredDone || 0}/${s.requiredTotal}`
+                    : `📅 ${shortDate} 预告 · ${s.requiredDone || 0}/${s.requiredTotal}`
+                }
+                return `📅 ${shortDate} 任务单 · ${s.requiredDone || 0}/${s.requiredTotal}`
               })(),
             ),
             h(

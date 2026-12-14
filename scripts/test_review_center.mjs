@@ -209,7 +209,56 @@ A_{1,1} \ldots A_{1,N}
     assert.equal(original.action, 'start')
     const retained = await act('resolve', mixed, { choice: original.id }, true)
     assert.deepEqual(retained, done)
-    return 'ABC selection, strict recall, guided retry, evidence, parent review, transfer, delays and mock isolation'
+
+    // v1.6.2: 官方参赛记录并入复习候选（覆盖无明细、迟到两天、全部通过、只有赛后补题、已手选后再补齐五种情况）
+    const histFile = 'training/sync_logs/atcoder_' + account + '_history.json'
+    const calExt = [
+      ...calendar,
+      window('abc488', '2026-12-12'),
+      window('abc489', '2026-12-12'),
+      window('abc490', '2026-12-12'),
+    ]
+    await save('training/sync_logs/abc_contests.json', calExt)
+    // 场景 1 + 2: abc488 有官方参赛记录 + 赛程，无逐题明细，且迟到两天（12-14）仍提醒待选
+    // 场景 3: abc489 全部通过 -> 不主动提醒 recent=false
+    // 场景 4: abc490 未参赛仅有赛后补题 -> 不进入候选列表
+    await save(histFile, [
+      { ContestScreenName: 'abc488.contest.atcoder.jp', EndTime: '2026-12-12T22:40:00+09:00', Place: 6344, Performance: 495 },
+      { ContestScreenName: 'abc489.contest.atcoder.jp', EndTime: '2026-12-12T22:40:00+09:00', Place: 1000, Performance: 900 },
+    ])
+    await save(log, [
+      ...rows,
+      sub(901, date('2026-12-12', '20:10'), 'AC', 'abc489_a'),
+      sub(902, date('2026-12-12', '20:25'), 'AC', 'abc489_b'),
+      // abc490 仅有赛后补题（22:30 > 21:50 结束时间）且无官方参赛记录
+      sub(903, date('2026-12-12', '22:30'), 'WA', 'abc490_c'),
+    ])
+    now = date('2026-12-14', '18:00')
+    const ov488 = await child.overview()
+    const r488 = ov488.races.find(r => r.contest === 'abc488')
+    const r489 = ov488.races.find(r => r.contest === 'abc489')
+    const r490 = ov488.races.find(r => r.contest === 'abc490')
+    assert.ok(r488 && r488.verified && r488.participated && r488.pendingDetails, 'abc488 must appear with verified=true & pendingDetails=true')
+    assert.equal(r488.recent, true, '2-days-late abc488 with pendingDetails must still trigger recent reminder')
+    assert.equal(ov488.raceId, 'abc488', 'raceId should surface abc488 on home card')
+    assert.ok(r489 && r489.recent === false, 'all-passed abc489 must NOT trigger recent reminder')
+    assert.equal(r490, undefined, 'upsolve-only unparticipated abc490 must NOT enter candidate races')
+    // 场景 5: 手选 abc488_d 后，再补齐 abc488 逐题明细，不覆盖旧记录也不重复推送
+    const manual488 = await pick('abc488', 'd')
+    assert.equal(manual488.pid, 'abc488_d')
+    await save(log, [
+      ...rows,
+      sub(901, date('2026-12-12', '20:10'), 'AC', 'abc489_a'),
+      sub(902, date('2026-12-12', '20:25'), 'AC', 'abc489_b'),
+      sub(903, date('2026-12-12', '22:30'), 'WA', 'abc490_c'),
+      sub(910, date('2026-12-12', '20:05'), 'AC', 'abc488_a'),
+      sub(911, date('2026-12-12', '20:40'), 'WA', 'abc488_c'),
+    ])
+    const ov488After = await child.overview()
+    assert.equal(ov488After.races.find(r => r.contest === 'abc488'), undefined, 'backfilled abc488 must not re-enter races after manual pick')
+    assert.equal((await get('abc488')).pid, 'abc488_d', 'backfilled abc488 must preserve manual pick abc488_d')
+
+    return 'ABC selection, strict recall, guided retry, evidence, parent review, transfer, delays, official history & mock isolation'
   } finally {
     await fs.rm(workspace, { recursive: true, force: true })
   }

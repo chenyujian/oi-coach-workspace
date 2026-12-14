@@ -170,7 +170,8 @@ function advance(prev, e) {
 
 function rowsFor(raw, account) {
   return raw.filter(r => r?.user_id === account && TASK.test(r.problem_id) && r.contest_id === r.problem_id.split('_')[0]
-    && Number.isSafeInteger(r.epoch_second) && Number.isSafeInteger(r.id))
+    && Number.isSafeInteger(r.epoch_second) && Number.isSafeInteger(r.id)
+    && !/^(?:WJ|WR|\d+\/\d+)?$/i.test(String(r.result || '').trim()))
     .map(r => ({ pid: r.problem_id, contest: r.contest_id, at: r.epoch_second * 1000,
       day: localDay(r.epoch_second * 1000), id: r.id, ac: r.result === 'AC' }))
     .sort((a, b) => a.at - b.at || a.id - b.id)
@@ -183,6 +184,23 @@ function raceWindows(windows) {
         !Number.isSafeInteger(w.duration_second) || w.duration_second <= 0 || w.duration_second > 86400) continue
     const start = w.start_epoch_second * 1000
     result.set(w.id, { start, end: start + w.duration_second * 1000 })
+  }
+  return result
+}
+
+function historyRaces(raw, time) {
+  const result = new Map()
+  for (const h of Array.isArray(raw) ? raw : []) {
+    const screen = String(h?.ContestScreenName || '').trim().toLowerCase()
+    const cid = screen.split('.')[0]
+    if (!ABC.test(cid)) continue
+    const endAt = Date.parse(String(h?.EndTime || ''))
+    if (!Number.isFinite(endAt) || endAt > time) continue
+    result.set(cid, {
+      endAt,
+      place: Number.isFinite(Number(h?.Place)) ? Number(h.Place) : null,
+      performance: Number.isFinite(Number(h?.Performance)) ? Number(h.Performance) : null,
+    })
   }
   return result
 }
@@ -238,7 +256,7 @@ function publicItem(s, ctx) {
 }
 
 function summary(ctx) {
-  const { today, rows, states, windows, now, accepted } = ctx
+  const { today, rows, states, windows, history = new Map(), now, accepted } = ctx
   const { blocked, refreshAt } = ctx
   if (blocked) return { today, blocked, refreshAt, items: [], races: [] }
   const items = [...states.values()].filter(s => s.step !== 'empty' && !(windows.get(s.contest)?.end > now))
@@ -248,20 +266,41 @@ function summary(ctx) {
     ['later', 'pause', 'stuck', 'tell', 'submit', 'learned', 'pick', 'skip'].includes(e.action))
   const active = items.find(i => i.opened && i.actions.includes('stuck'))
   const main = active || (!served && items.find(i => i.actions.includes('start') && (i.step !== 'rewrite' || !ctx.writes)))
-  const contests = [...new Set(rows.map(r => r.contest))].reverse()
+  const latestRowAt = new Map()
+  for (const r of rows) latestRowAt.set(r.contest, Math.max(latestRowAt.get(r.contest) || 0, r.at))
+  const contestSet = new Set([...rows.map(r => r.contest), ...history.keys()])
+  const contests = [...contestSet].sort((a, b) => {
+    const endA = windows.get(a)?.end || history.get(a)?.endAt || latestRowAt.get(a) || 0
+    const endB = windows.get(b)?.end || history.get(b)?.endAt || latestRowAt.get(b) || 0
+    return endB - endA || b.localeCompare(a)
+  })
   const races = []
   for (const contest of contests) {
     const w = windows.get(contest)
+    const h = history.get(contest)
     const s = states.get(contest)
     if ((s && s.step !== 'empty') || w?.end > now) continue
     const relevant = rows.filter(r => r.contest === contest && (!w || (r.at >= w.start && r.at < w.end)))
-    if (!relevant.length) continue
+    const participated = Boolean(h)
+    if (!relevant.length && !participated) continue
     const choices = [...new Set(relevant.map(r => r.pid))].sort().map(pid => ({
       pid, passed: w ? relevant.some(r => r.pid === pid && r.ac) : null,
     }))
     const pick = choices.find(t => t.passed === false)
-    races.push({ contest, id: s?.id || 'root', verified: !!w, choices, suggested: pick?.pid,
-      recent: !!w && localDay(w.end) >= plus(today, -1) && !!pick && !s })
+    const pendingDetails = participated && relevant.length === 0
+    const endMs = w?.end || h?.endAt || 0
+    const withinWeek = endMs > 0 && localDay(endMs) >= plus(today, -6)
+    const recent = !!w && withinWeek && !s && (Boolean(pick) || pendingDetails)
+    races.push({
+      contest,
+      id: s?.id || 'root',
+      verified: !!w,
+      participated,
+      pendingDetails,
+      choices,
+      suggested: pick?.pid,
+      recent,
+    })
     if (races.length === 10) break
   }
   const recent = races.find(r => r.recent)
@@ -355,14 +394,16 @@ export function createReviewCenter({ workspace, child, account, writeAtomic, now
   async function context(quiz) {
     const time = now()
     const today = localDay(time)
-    const [raw, calendar, mac, win, profile] = await Promise.all([
+    const [raw, historyRaw, calendar, mac, win, profile] = await Promise.all([
       read(path.join(sync, 'atcoder_' + account + '.json'), []),
+      read(path.join(sync, 'atcoder_' + account + '_history.json'), []),
       read(path.join(sync, 'abc_contests.json'), []),
       logFiles(dir, 'mac'), logFiles(dir, 'win'),
       fs.readFile(path.join(workspace, 'profile', 'thinking_profile.md'), 'utf8').catch(() => ''),
     ])
     const rows = rowsFor(raw, account).filter(r => r.at <= time)
     const windows = raceWindows(calendar)
+    const history = historyRaces(historyRaw, time)
     const { states, accepted } = replay([...mac, ...win], checkedSeeds(profile, rows, today), today)
     const week = plus(today, -((weekday(today) + 6) % 7))
     const writes = accepted.filter(e => e.action === 'start' && e.kind === 'rewrite' && localDay(e.at) >= week).length
@@ -372,7 +413,7 @@ export function createReviewCenter({ workspace, child, account, writeAtomic, now
     const blocked = periods.some(w => w.start <= time && w.end > time)
     const midnight = Date.parse(plus(today, 1) + 'T00:00:00+08:00')
     const refreshAt = Math.min(midnight, ...periods.flatMap(w => [w.start, w.end]).filter(t => t > time))
-    return { today, now: time, rows, windows, states, accepted, writes, child, account,
+    return { today, now: time, rows, windows, history, states, accepted, writes, child, account,
       used: new Set(accepted.map(e => e.proof).filter(Boolean)), blocked, refreshAt }
   }
   async function overview(quiz) {

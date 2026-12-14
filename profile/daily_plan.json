@@ -8,7 +8,7 @@
       "title": "周二 GESP 八级冲刺任务单（预计 2～2.5 小时）",
       "subtitle": "按 ①→⑥ 顺序逐项推进，每做完一项系统自动点亮绿勾；状态好再做选做加餐，不求贪多，只求真懂",
       "timeWindow": "放学后自由时段",
-      "targetNote": "客观卷先把刚刷完的 #1694 清错吃透，配合几何第 1 关 + 排列组合第 4 关 + 拿下昨晚已经想到倒序思路的 #1562",
+      "targetNote": "客观卷先把刚刷完的 #1694 清错吃透，配合几何第 1 关 + 状态瘦身微卡 + 排列组合第 4 关 + 先闭卷口述再推进 #1562",
       "items": [
         {
           "id": "2026-12-15-geo1",
@@ -83,30 +83,11 @@
           }
         },
         {
-          "id": "2026-12-15-hw1562",
-          "order": 5,
-          "title": "收尾李老师作业 #1562 [ABC375F] Road Blocked",
-          "subtitle": "昨晚已独立想到「倒序加边 + Floyd 松弛」核心思路！今晚走完上机自检卡后写代码 AC 拿下",
-          "category": "coding",
-          "estMinutes": 45,
-          "required": true,
-          "check": {
-            "type": "oj_ac",
-            "pid": "1562"
-          },
-          "action": {
-            "kind": "coach_problem",
-            "pid": "1562",
-            "title": "课堂作业 · 1562 [ABC375F] Road Blocked",
-            "prompt": "攻克李拜天老师作业【#1562 [ABC375F] Road Blocked】",
-            "label": "💬 续接教练室 #1562 →"
-          }
-        },
-        {
           "id": "2026-12-15-oral",
-          "order": 6,
-          "title": "收尾 5 分钟：给爸爸口述 #1562 倒序思路",
-          "subtitle": "关掉屏幕，用 3 句话讲清：为什么要把封路倒过来变成加边？每加一条边怎么更新任意两点最短路？",
+          "order": 5,
+          "title": "#1562 闭卷口述（5 分钟 · 先合上旧对话）",
+          "subtitle": "先不要打开昨晚的聊天记录！用自己的话给爸爸讲一遍：你昨天是怎么想这道题的、卡在哪一步？",
+          "parentNote": "家长分项核对（勿提前提醒）：① 独立提出方向；② 独立解释为何可行；③ 后续独立实现。未确认口述前，编程通过不代替口述。",
           "category": "parent_check",
           "estMinutes": 5,
           "required": true,
@@ -119,10 +100,31 @@
           }
         },
         {
+          "id": "2026-12-15-hw1562",
+          "order": 6,
+          "title": "完成李老师作业 #1562 [ABC375F] Road Blocked",
+          "subtitle": "先完成第 ⑤ 项闭卷回想，再进教练室把剩余推导收尾，通过上机自检卡后独立写代码 AC",
+          "category": "coding",
+          "estMinutes": 45,
+          "required": true,
+          "check": {
+            "type": "oj_ac",
+            "pid": "1562",
+            "platform": "信奥李拜天"
+          },
+          "action": {
+            "kind": "coach_problem",
+            "pid": "1562",
+            "title": "课堂作业 · 1562 [ABC375F] Road Blocked",
+            "prompt": "攻克李拜天老师作业【#1562 [ABC375F] Road Blocked】",
+            "label": "💬 进教练室继续 #1562 →"
+          }
+        },
+        {
           "id": "2026-12-15-weak5",
           "order": 7,
-          "title": "【有余力加餐】毒代码找茬 ①：原编号直填压缩表下标（4 分钟）",
-          "subtitle": "专治 #1800 下标写串：盯住 7 行玩具代码，当裁判揪出哪一行写混了单位并造出 2 站牌反例",
+          "title": "【有余力加餐】毒代码找茬 ①：站牌建表 7 行查错（4 分钟）",
+          "subtitle": "当一次代码裁判：读 7 行玩具代码，自己找出哪一行藏着暗雷，并造一组 2 站牌极小反例",
           "category": "modeling",
           "estMinutes": 4,
           "required": false,

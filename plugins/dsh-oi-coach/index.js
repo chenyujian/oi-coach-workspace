@@ -2105,7 +2105,7 @@ export function sanitizeDailyPlanConfirmations(raw) {
   const out = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
   const PROTO = new Set(['__proto__', 'constructor', 'prototype'])
-  for (const [itemId, val] of Object.entries(raw).slice(0, 200)) {
+  for (const [itemId, val] of Object.entries(raw)) {
     if (PROTO.has(itemId) || !/^[a-z0-9_-]{2,64}$/i.test(itemId)) continue
     if (!val || typeof val !== 'object' || Array.isArray(val)) continue
     out[itemId] = {
@@ -2295,15 +2295,23 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       const total = Number(dm.total || 12)
       const items = Array.isArray(dm.items) ? dm.items : []
       const targetCardId = String(check.cardId || '').trim()
+      const sinceDate = /^\d{4}-\d{2}-\d{2}$/.test(String(check.sinceDate || '')) ? String(check.sinceDate) : ''
       if (targetCardId) {
         const targetCard = items.find((it) => String(it?.id || '') === targetCardId) || null
-        done = Boolean(targetCard && targetCard.status === 'passed')
+        const passedFresh = Boolean(
+          targetCard &&
+            targetCard.status === 'passed' &&
+            (!sinceDate || String(targetCard.date || '') >= sinceDate),
+        )
+        done = passedFresh
         statusTag = done ? 'done' : targetCard?.status === 'paused' ? 'in_progress' : 'todo'
         progressText = done
           ? `⭐ 已过双关验真（${targetCard.title}）`
-          : targetCard?.status === 'paused'
-            ? `⏸️ 上次先留白（${targetCard.title} · 今日回看冲过关）`
-            : `待完成微卡：${targetCard ? targetCard.title : targetCardId}（纸笔不写代码，双关防蒙）`
+          : sinceDate && targetCard?.status === 'passed'
+            ? `🔄 待本次重新验真（上次通过 ${targetCard.date || '早期'} 早于 ${sinceDate}）`
+            : targetCard?.status === 'paused'
+              ? `⏸️ 上次先留白（${targetCard.title} · 今日回看冲过关）`
+              : `待完成微卡：${targetCard ? targetCard.title : targetCardId}（纸笔不写代码，双关防蒙）`
       } else {
         const passedCnt = items.filter((it) => it?.status === 'passed').length
         const passedOnPlanDate = items.some((it) => it?.status === 'passed' && String(it?.date || '') === planDate)
@@ -2318,12 +2326,15 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       done = Boolean(rec?.confirmed)
       statusTag = done ? 'done' : 'waiting_parent'
       canParentConfirm = !isChildPlatform
-      parentNote = !isChildPlatform && rec?.note ? String(rec.note) : ''
+      parentNote = !isChildPlatform ? String(rec?.note || rawItem?.parentNote || '').trim() : ''
       progressText = done
         ? `✅ 家长已确认通过${rec?.confirmedAt ? `（${String(rec.confirmedAt).slice(0, 10)}）` : ''}`
         : '⏳ 完成后找爸爸口述抽查（由 Mac 家长端确认）'
     } else {
       progressText = '按步骤完成即可'
+    }
+    if (!parentNote && !isChildPlatform && rawItem?.parentNote) {
+      parentNote = String(rawItem.parentNote).trim()
     }
 
     return {
@@ -2397,6 +2408,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
 
   return {
     today: todayStr,
+    isTomorrow: Boolean(activePlan && activePlan.date === tomorrowStr),
     mode,
     modeLabel,
     activeDate: activePlan?.date || '',
@@ -9240,7 +9252,8 @@ export function apply(ctx, config) {
       }
 
       const result = await runWithQuizProgressLock(runUpdate)
-      return sendJson(res, result, 200)
+      const freshOverview = await loadOverviewData(false).catch(() => null)
+      return sendJson(res, { ...result, ...(freshOverview?.dailyPlan ? { dailyPlan: freshOverview.dailyPlan } : {}) }, 200)
     } catch (err) {
       return sendJson(res, { ok: false, error: err?.message || String(err) }, 400)
     }
@@ -9321,6 +9334,7 @@ export function apply(ctx, config) {
           )
         }
         const combinatorics = await buildCombinatoricsData(workspace, tx.cleanCombo)
+        const freshOverview = await loadOverviewData(false).catch(() => null)
         return sendJson(
           res,
           {
@@ -9330,6 +9344,7 @@ export function apply(ctx, config) {
             status: tx.status,
             ...(tx.isCorrect ? { explanation: String(hit.q.explanation || '') } : {}),
             combinatorics,
+            ...(freshOverview?.dailyPlan ? { dailyPlan: freshOverview.dailyPlan } : {}),
           },
           200,
         )
@@ -9425,7 +9440,17 @@ export function apply(ctx, config) {
         return { lastResult, cleanCombo }
       })
       const combinatorics = await buildCombinatoricsData(workspace, tx.cleanCombo)
-      return sendJson(res, { ok: true, result: tx.lastResult, combinatorics }, 200)
+      const freshOverview = await loadOverviewData(false).catch(() => null)
+      return sendJson(
+        res,
+        {
+          ok: true,
+          result: tx.lastResult,
+          combinatorics,
+          ...(freshOverview?.dailyPlan ? { dailyPlan: freshOverview.dailyPlan } : {}),
+        },
+        200,
+      )
     } catch (err) {
       return sendJson(res, { ok: false, error: err?.message || String(err) }, 400)
     }
@@ -9560,6 +9585,7 @@ export function apply(ctx, config) {
         return cleanGq
       })
       const geoQuad = await buildGeoQuadData(workspace, tx)
+      const freshOverview = await loadOverviewData(false).catch(() => null)
       return sendJson(
         res,
         {
@@ -9571,6 +9597,7 @@ export function apply(ctx, config) {
           diagnosticHint: evalRes.diagnosticHint,
           ...(evalRes.correct ? { explanation: evalRes.explanation } : {}),
           geoQuad,
+          ...(freshOverview?.dailyPlan ? { dailyPlan: freshOverview.dailyPlan } : {}),
         },
         200,
       )
