@@ -255,10 +255,10 @@ def scoped_git_push_if_changed(allow_commit: bool = True, allow_retry_unpublishe
         behind = int((rev.stdout or "0").strip() or "0")
 
         if behind > 0:
-            # 检查工作区是否存在会被 pull --rebase 阻塞的未提交改动：
-            # 若本轮会提交 data_paths，则检查 data_paths 之外；若本轮仅重推旧提交（不提交 data_paths），则任何脏文件都应延期
+            # 检查工作区是否存在会被 pull --rebase 阻塞的已跟踪未提交改动（忽略未追踪文件 ??）：
+            # 若本轮会提交 data_paths，则检查 data_paths 之外；若本轮仅重推旧提交（不提交 data_paths），则任何已跟踪脏文件都应延期
             all_st = subprocess.run(
-                [git_bin, "status", "--porcelain"],
+                [git_bin, "status", "--porcelain", "--untracked-files=no"],
                 cwd=str(REPO_ROOT),
                 env=git_env,
                 capture_output=True,
@@ -267,6 +267,8 @@ def scoped_git_push_if_changed(allow_commit: bool = True, allow_retry_unpublishe
             )
             blocking_dirty = False
             for raw in (all_st.stdout or "").splitlines():
+                if raw.startswith("?? "):
+                    continue
                 rel = raw[3:].strip().strip('"')
                 if not rel:
                     continue
@@ -304,15 +306,18 @@ def scoped_git_push_if_changed(allow_commit: bool = True, allow_retry_unpublishe
 def check_remote_sync_request(git_bin: str) -> str | None:
     """检查 origin/main 上是否有孩子端发出的新抓题请求，若无新请求立即返回 None。"""
     git_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    fetch = subprocess.run(
-        [git_bin, "fetch", "origin", "main"],
-        cwd=str(REPO_ROOT),
-        env=git_env,
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
+    try:
+        fetch = subprocess.run(
+            [git_bin, "fetch", "origin", "main"],
+            cwd=str(REPO_ROOT),
+            env=git_env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return None
     if fetch.returncode != 0:
         return None
     show = subprocess.run(
