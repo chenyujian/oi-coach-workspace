@@ -9,14 +9,21 @@
   "activeProbKey": "1709",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
-  "pending": true,
+  "pending": false,
   "createdAt": "2026-12-14T10:49:57.748Z",
-  "updatedAt": "2026-12-14T10:49:57.748Z",
+  "updatedAt": "2026-12-14T10:50:10.511Z",
   "messages": [
     {
       "role": "user",
       "text": "慢放复盘【[GESP202503 八级] 客观题】的错题（先从第 6 题切入，当前最高折算 28/50 分）",
       "ts": "2026-12-14T10:49:57.748Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎯 第 6 题｜第 1 关：拆穿 sin 和 cos 的混淆\n\n先在演草纸上画一个直角三角形 OMA，直角在 M。\n- OA = 5：圆的半径\n- OM = 3：圆心到弦的距离\n- MA = 4：半条弦\n\n记住：以 O 处的角为准，sin 看对面的直角边，cos 看紧贴着的直角边。\n\n你当时用了 cos，那么乘 2 之前算出来的长度是多少，而真正的半条弦又是多少？",
+      "model": "gpt-6.3-astra",
+      "duration": 12.7,
+      "ts": "2026-12-14T10:50:10.511Z"
     }
   ]
 }
