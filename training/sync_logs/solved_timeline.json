@@ -439,10 +439,53 @@
     "title": "abc486_d",
     "source": "abc486",
     "tags": [],
-    "attempts": 2,
+    "attempts": 6,
     "failsBeforeAc": [
+      "WA",
+      "WA",
+      "WA",
+      "WA",
       "WA"
     ]
+  },
+  {
+    "timestamp": "2026-11-28T20:32:05+08:00",
+    "date": "2026-11-28",
+    "time": "20:32",
+    "month": "2026-11",
+    "platform": "AtCoder",
+    "pid": "abc486_c",
+    "title": "abc486_c",
+    "source": "abc486",
+    "tags": [],
+    "attempts": 1,
+    "failsBeforeAc": []
+  },
+  {
+    "timestamp": "2026-11-28T20:13:49+08:00",
+    "date": "2026-11-28",
+    "time": "20:13",
+    "month": "2026-11",
+    "platform": "AtCoder",
+    "pid": "abc486_b",
+    "title": "abc486_b",
+    "source": "abc486",
+    "tags": [],
+    "attempts": 1,
+    "failsBeforeAc": []
+  },
+  {
+    "timestamp": "2026-11-28T20:03:32+08:00",
+    "date": "2026-11-28",
+    "time": "20:03",
+    "month": "2026-11",
+    "platform": "AtCoder",
+    "pid": "abc486_a",
+    "title": "abc486_a",
+    "source": "abc486",
+    "tags": [],
+    "attempts": 1,
+    "failsBeforeAc": []
   },
   {
     "timestamp": "2026-11-28T16:04:41.557000+08:00",

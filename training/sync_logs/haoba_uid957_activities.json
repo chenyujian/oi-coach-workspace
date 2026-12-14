@@ -1,6 +1,74 @@
 [
   {
     "domain": "cpptrain",
+    "tid": "6b1fd8b3138252a6d0eea12a",
+    "kind": "course",
+    "rule": "course",
+    "title": "26秋PJ第15次模拟",
+    "beginAt": "2026-12-13T16:00:00.000Z",
+    "endAt": "2027-02-01T15:59:00.000Z",
+    "startAt": "2026-12-14T15:35:06.370Z",
+    "progress": 0,
+    "dateSort": "2026-12-14T15:35:06.370Z",
+    "problems": [
+      {
+        "pid": "5401",
+        "title": "国际象棋的初始摆法",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5402",
+        "title": "第 K 个排列",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5403",
+        "title": "最长连续 X",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5404",
+        "title": "捕捉史莱姆",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5405",
+        "title": "转盘与期望费用",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5406",
+        "title": "盒子嵌套",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
+  },
+  {
+    "domain": "cpptrain",
     "tid": "6b1c9bf1138252a6d0e9ba9f",
     "kind": "course",
     "rule": "course",
@@ -70,6 +138,142 @@
       {
         "pid": "5377",
         "title": "前缀合并",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
+  },
+  {
+    "domain": "cpptrain",
+    "tid": "6b164f7c773bb6696edc60b9",
+    "kind": "course",
+    "rule": "course",
+    "title": "26秋PJ第14次模拟",
+    "beginAt": "2026-12-06T16:00:00.000Z",
+    "endAt": "2027-02-01T15:59:00.000Z",
+    "startAt": "2026-12-14T15:37:23.854Z",
+    "progress": 0,
+    "dateSort": "2026-12-14T15:37:23.854Z",
+    "problems": [
+      {
+        "pid": "5365",
+        "title": "最美味的食物",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5366",
+        "title": "乘法表上的行走",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5367",
+        "title": "梯子与楼层",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5368",
+        "title": "三段连续区间",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5369",
+        "title": "环形果篮",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5370",
+        "title": "选两球吃一个",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
+  },
+  {
+    "domain": "cpptrain",
+    "tid": "6b0d27e0c6c604a73be2beec",
+    "kind": "course",
+    "rule": "course",
+    "title": "26秋PJ第13次模拟",
+    "beginAt": "2026-11-29T16:00:00.000Z",
+    "endAt": "2027-02-01T15:59:00.000Z",
+    "startAt": "2026-12-14T15:35:21.292Z",
+    "progress": 0,
+    "dateSort": "2026-12-14T15:35:21.292Z",
+    "problems": [
+      {
+        "pid": "5347",
+        "title": "方格积木",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5348",
+        "title": "删数成三的倍数",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5349",
+        "title": "印章涂色",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5350",
+        "title": "跳跃到终点",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5351",
+        "title": "动态前 K 大和",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5352",
+        "title": "区间同色配对",
         "tags": [],
         "submissions": 0,
         "bestScore": null,
