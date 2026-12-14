@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-14-16d91853",
+  "title": "听课讲透 · 第 4 关 · 数字位计数与有序循环代码",
+  "mode": "coach",
+  "subMode": "concept-learn",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": true,
+  "createdAt": "2026-12-14T10:50:50.506Z",
+  "updatedAt": "2026-12-14T10:50:50.506Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "老师，我想先从大白话把【第 4 关 · 数字位计数与有序循环代码】彻底听懂！",
+      "ts": "2026-12-14T10:50:50.506Z"
+    }
+  ]
+}
