@@ -2091,6 +2091,308 @@ export function resolveObjClearedForSubmission(pid, submissionKey, latestAt, obj
   }
 }
 
+function shiftDateYmd(dateStr, deltaDays = 0) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim())
+  if (!m) return ''
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Number(deltaDays || 0)))
+  const yyyy = d.getUTCFullYear()
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(d.getUTCDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
+export function sanitizeDailyPlanConfirmations(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  const PROTO = new Set(['__proto__', 'constructor', 'prototype'])
+  for (const [itemId, val] of Object.entries(raw).slice(0, 200)) {
+    if (PROTO.has(itemId) || !/^[a-z0-9_-]{2,64}$/i.test(itemId)) continue
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue
+    out[itemId] = {
+      confirmed: Boolean(val.confirmed),
+      ...(val.confirmedAt ? { confirmedAt: String(val.confirmedAt).slice(0, 40) } : {}),
+      ...(val.note ? { note: String(val.note).slice(0, 200) } : {}),
+    }
+  }
+  return out
+}
+
+export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
+  const todayStr = /^\d{4}-\d{2}-\d{2}$/.test(String(evalCtx.todayStr || '')) ? String(evalCtx.todayStr) : localDateStamp()
+  const tomorrowStr = shiftDateYmd(todayStr, 1)
+  const data = evalCtx.data || {}
+  const solved = Array.isArray(evalCtx.solved) ? evalCtx.solved : []
+  const allSubs = Array.isArray(evalCtx.allSubs) ? evalCtx.allSubs : []
+  const quizProgress = evalCtx.quizProgress || {}
+  const isChildPlatform = Boolean(evalCtx.isChildPlatform)
+
+  const solvedPidSet = new Set(
+    solved
+      .map((s) => String(s?.pid || '').trim().toLowerCase())
+      .filter(Boolean),
+  )
+  const objPapers = Array.isArray(data?.gesp8?.objectivePapers) ? data.gesp8.objectivePapers : []
+  const objPaperByPid = new Map(objPapers.map((p) => [String(p.pid), p]))
+  const comboStages = Array.isArray(data?.combinatorics?.stages) ? data.combinatorics.stages : []
+  const confirmations = sanitizeDailyPlanConfirmations(rawDoc?.confirmations)
+  const rawPlans = Array.isArray(rawDoc?.plans) ? rawDoc.plans : []
+
+  const evaluateItem = (rawItem, idx, planDate) => {
+    const id = String(rawItem?.id || `${planDate}-item-${idx + 1}`).trim()
+    const order = Number(rawItem?.order || idx + 1) || idx + 1
+    const title = String(rawItem?.title || '').trim()
+    const subtitle = String(rawItem?.subtitle || '').trim()
+    const category = String(rawItem?.category || 'general').trim()
+    const estMinutes = Math.max(0, Math.min(360, Number(rawItem?.estMinutes || 0) || 0))
+    const required = rawItem?.required !== false
+    const check = rawItem?.check && typeof rawItem.check === 'object' ? rawItem.check : {}
+    const checkType = String(check.type || 'manual').trim()
+    const action = rawItem?.action && typeof rawItem.action === 'object' ? { ...rawItem.action } : { kind: 'none', label: '' }
+
+    let done = false
+    let statusTag = 'todo'
+    let progressText = ''
+    let canParentConfirm = false
+    let parentNote = ''
+
+    if (checkType === 'geo_quad_pilot') {
+      const total = Number(data?.geoQuad?.summary?.totalPilot || 3)
+      const passed = Number(data?.geoQuad?.summary?.passedCount || 0)
+      done = total > 0 && passed >= total
+      statusTag = done ? 'done' : passed > 0 ? 'in_progress' : 'todo'
+      progressText = done
+        ? `✓ 第 1 关试水卡已全部通关（${passed}/${total} 张）`
+        : `当前已过 ${passed}/${total} 张（建议先独立画图填数）`
+    } else if (checkType === 'geo_quad_retest') {
+      const cards = Array.isArray(data?.geoQuad?.retestCards) ? data.geoQuad.retestCards : []
+      const total = cards.length || 3
+      const passed = cards.filter((c) => c?.passed).length
+      done = total > 0 && passed >= total
+      statusTag = done ? 'done' : passed > 0 ? 'in_progress' : 'todo'
+      progressText = done ? `✓ 隔天换图复测已通关（${passed}/${total} 张）` : `当前已过 ${passed}/${total} 张`
+    } else if (checkType === 'combo_stage') {
+      const stageNum = Math.max(1, Math.min(6, Number(check.stage || 1) || 1))
+      const stObj = comboStages.find((s) => Number(s.order) === stageNum || String(s.id) === `s${stageNum}`)
+      const qs = Array.isArray(stObj?.questions) ? stObj.questions : []
+      const total = qs.length || 4
+      const passed = qs.filter((q) => q.status === 'passed').length
+      const locked = qs.filter((q) => q.status === 'locked').length
+      done = total > 0 && passed >= total
+      statusTag = done ? 'done' : passed > 0 || locked > 0 ? 'in_progress' : 'todo'
+      progressText = done
+        ? `✓ 排列组合第 ${stageNum} 关已全通（${passed}/${total}）`
+        : `第 ${stageNum} 关已过 ${passed}/${total} 题${locked > 0 ? `（${locked} 题待变式解锁）` : `（还剩 ${Math.max(0, total - passed)} 题）`}`
+    } else if (checkType === 'combo_exam') {
+      const examPassed = Boolean(data?.combinatorics?.summary?.examPassed)
+      const best = data?.combinatorics?.summary?.examBestScore
+      const examTotal = Number(data?.combinatorics?.summary?.examTotal || 12) || 12
+      const examPassScore = Number(data?.combinatorics?.summary?.examPassScore || 10) || 10
+      done = examPassed
+      statusTag = done ? 'done' : best !== null && best !== undefined ? 'in_progress' : 'todo'
+      progressText = done
+        ? `✓ 第 7 关综合测已通关（最高 ${best ?? '--'}/${examTotal} 题）`
+        : best !== null && best !== undefined
+          ? `已测最高 ${best}/${examTotal} 题（目标 ≥ ${examPassScore}/${examTotal} 题）`
+          : '尚未参加第 7 关闭卷综合测'
+    } else if (checkType === 'obj_paper_clear') {
+      const pid = String(check.pid || '').trim()
+      const targetScore = Number(check.targetScore || 44) || 44
+      const paper = objPaperByPid.get(pid)
+      const displayScore = paper?.latestScaled ?? paper?.scaledBest ?? null
+      const scorePrefix = paper?.latestScaled !== undefined && paper?.latestScaled !== null ? '最新' : '最高'
+      if (!paper || Number(paper.attempts || 0) === 0) {
+        done = false
+        statusTag = 'todo'
+        progressText = `尚未首刷提交（限时 30 分钟，目标 ≥ ${targetScore}/50）`
+      } else if (paper.wrongDetailPending) {
+        done = false
+        statusTag = 'syncing'
+        progressText = `已出分 ${displayScore ?? '--'}/50 · 错题明细同步中`
+      } else {
+        const resolved = resolveObjClearedForSubmission(
+          paper.pid,
+          paper.submissionKey,
+          paper.latestAt,
+          quizProgress?.objCleared || {},
+          quizProgress?.objClearedAttempts || {},
+        )
+        const clearedMap = resolved?.activeMap || {}
+        const wrongList = Array.isArray(paper.wrongQuestions) ? paper.wrongQuestions : []
+        const remaining = wrongList.filter((q) => !clearedMap[String(q)]).length
+        const clearedCnt = wrongList.length - remaining
+        done = wrongList.length > 0 ? remaining === 0 : paper.scaledBest !== null && paper.scaledBest >= targetScore
+        statusTag = done ? 'done' : clearedCnt > 0 ? 'in_progress' : 'todo'
+        progressText = done
+          ? wrongList.length > 0
+            ? `✓ ${wrongList.length} 道错题已全部变式清零（${scorePrefix} ${displayScore ?? '--'}/50）`
+            : `✓ 已达 ${paper.scaledBest}/50 稳过线`
+          : wrongList.length > 0
+            ? `${scorePrefix} ${displayScore ?? '--'}/50 · 错题已清 ${clearedCnt}/${wrongList.length}（剩 ${remaining} 题）`
+            : `${scorePrefix} ${displayScore ?? '--'}/50（目标 ≥ ${targetScore}/50）`
+      }
+    } else if (checkType === 'obj_paper_score') {
+      const pid = String(check.pid || '').trim()
+      const targetScore = Number(check.targetScore || 44) || 44
+      const sinceDate = /^\d{4}-\d{2}-\d{2}$/.test(String(check.sinceDate || '')) ? String(check.sinceDate) : ''
+      const paper = objPaperByPid.get(pid)
+      if (sinceDate) {
+        const matched = allSubs.filter(
+          (s) =>
+            String(s?.pid || '').trim() === pid &&
+            (!s?.platform || String(s.platform) === '信奥李拜天') &&
+            String(s?.date || '') >= sinceDate,
+        )
+        const maxScore = Number(paper?.maxScore || 50) || 50
+        const bestSince = matched.reduce((mx, s) => {
+          const sc = scaleObjectiveTo50(Number(s?.score), maxScore)
+          return sc !== null && sc > mx ? sc : mx
+        }, -1)
+        done = bestSince >= targetScore
+        statusTag = done ? 'done' : matched.length > 0 ? 'in_progress' : 'todo'
+        progressText = done
+          ? `✓ 重刷已达标（${bestSince}/50 ≥ ${targetScore}）`
+          : matched.length > 0
+            ? `重刷最高 ${bestSince >= 0 ? bestSince : '--'}/50（目标 ≥ ${targetScore}/50）`
+            : `待闭卷重刷（目标 ≥ ${targetScore}/50）`
+      } else {
+        const best = paper?.scaledBest ?? null
+        done = best !== null && best >= targetScore
+        statusTag = done ? 'done' : best !== null ? 'in_progress' : 'todo'
+        progressText = done
+          ? `✓ 已达标（${best}/50 ≥ ${targetScore}）`
+          : best !== null
+            ? `当前最高 ${best}/50（目标 ≥ ${targetScore}/50）`
+            : `尚未提交（目标 ≥ ${targetScore}/50）`
+      }
+    } else if (checkType === 'oj_ac') {
+      const pid = String(check.pid || '').trim()
+      const pidLower = pid.toLowerCase()
+      const checkPlatform = String(check.platform || '').trim()
+      const sinceDate = /^\d{4}-\d{2}-\d{2}$/.test(String(check.sinceDate || '')) ? String(check.sinceDate) : ''
+      const matched = allSubs.filter((s) => {
+        if (String(s?.pid || '').trim().toLowerCase() !== pidLower) return false
+        if (checkPlatform && String(s?.platform || '').trim() !== checkPlatform) return false
+        if (sinceDate && String(s?.date || '') < sinceDate) return false
+        return true
+      })
+      const hasAc =
+        sinceDate || checkPlatform
+          ? matched.some((s) => String(s?.verdict || '').toUpperCase() === 'AC')
+          : solvedPidSet.has(pidLower) || matched.some((s) => String(s?.verdict || '').toUpperCase() === 'AC')
+      const bestScore = matched.reduce((mx, s) => {
+        const sc = Number(s?.score)
+        return Number.isFinite(sc) && sc > mx ? sc : mx
+      }, -1)
+      done = hasAc
+      statusTag = done ? 'done' : matched.length > 0 ? 'in_progress' : 'todo'
+      progressText = done
+        ? '✓ OJ 已 AC 通过'
+        : bestScore >= 0
+          ? `已提交 ${matched.length} 次（当前最高 ${bestScore} 分 · 待 AC）`
+          : '尚未提交（进教练室攻克并 AC）'
+    } else if (checkType === 'daily_modeling') {
+      const dm = data?.dailyModeling || {}
+      const total = Number(dm.total || 12)
+      const items = Array.isArray(dm.items) ? dm.items : []
+      const passedCnt = items.filter((it) => it?.status === 'passed').length
+      const passedOnPlanDate = items.some((it) => it?.status === 'passed' && String(it?.date || '') === planDate)
+      done = passedOnPlanDate || (planDate === todayStr && Boolean(dm.todayPassed))
+      statusTag = done ? 'done' : passedCnt > 0 ? 'in_progress' : 'todo'
+      progressText = done
+        ? `⭐ ${planDate === todayStr ? '今日' : planDate} 已完成 5 分钟建模打卡`
+        : `当前累计已过 ${passedCnt}/${total} 关（${planDate === todayStr ? '今日' : planDate} 待打卡）`
+    } else if (checkType === 'parent_confirm') {
+      const rec = confirmations[id]
+      done = Boolean(rec?.confirmed)
+      statusTag = done ? 'done' : 'waiting_parent'
+      canParentConfirm = !isChildPlatform
+      parentNote = !isChildPlatform && rec?.note ? String(rec.note) : ''
+      progressText = done
+        ? `✅ 家长已确认通过${rec?.confirmedAt ? `（${String(rec.confirmedAt).slice(0, 10)}）` : ''}`
+        : '⏳ 完成后找爸爸口述抽查（由 Mac 家长端确认）'
+    } else {
+      progressText = '按步骤完成即可'
+    }
+
+    return {
+      id,
+      order,
+      title,
+      subtitle,
+      category,
+      estMinutes,
+      required,
+      checkType,
+      action,
+      done,
+      statusTag,
+      progressText,
+      canParentConfirm,
+      ...(parentNote ? { parentNote } : {}),
+    }
+  }
+
+  const evaluatedPlans = rawPlans
+    .filter((p) => p && /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '').trim()))
+    .map((p) => {
+      const date = String(p.date).trim()
+      const items = (Array.isArray(p.items) ? p.items : [])
+        .map((it, idx) => evaluateItem(it, idx, date))
+        .sort((a, b) => a.order - b.order)
+      const requiredItems = items.filter((it) => it.required)
+      const optionalItems = items.filter((it) => !it.required)
+      const requiredDone = requiredItems.filter((it) => it.done).length
+      const optionalDone = optionalItems.filter((it) => it.done).length
+      const totalMinutes = requiredItems.reduce((sum, it) => sum + (it.estMinutes || 0), 0)
+      const allMinutes = items.reduce((sum, it) => sum + (it.estMinutes || 0), 0)
+      return {
+        date,
+        title: String(p.title || `${date} 每日任务`).trim(),
+        subtitle: String(p.subtitle || '').trim(),
+        timeWindow: String(p.timeWindow || '').trim(),
+        targetNote: String(p.targetNote || '').trim(),
+        items,
+        summary: {
+          requiredTotal: requiredItems.length,
+          requiredDone,
+          optionalTotal: optionalItems.length,
+          optionalDone,
+          totalCount: items.length,
+          doneCount: requiredDone + optionalDone,
+          totalMinutes,
+          allMinutes,
+          allRequiredDone: requiredItems.length > 0 && requiredDone >= requiredItems.length,
+        },
+      }
+    })
+    .sort((a, b) => a.date.localeCompare(b.date))
+
+  const todayPlan = evaluatedPlans.find((p) => p.date === todayStr) || null
+  const upcomingPlan = evaluatedPlans.find((p) => p.date > todayStr) || null
+  const recentPlan = [...evaluatedPlans].reverse().find((p) => p.date < todayStr) || null
+  const activePlan = todayPlan || upcomingPlan || recentPlan || null
+  const mode = todayPlan ? 'today' : upcomingPlan ? 'upcoming' : recentPlan ? 'recent' : 'empty'
+  const modeLabel =
+    mode === 'today'
+      ? '今日任务'
+      : mode === 'upcoming'
+        ? activePlan.date === tomorrowStr
+          ? '明日任务预告'
+          : '近期任务预告'
+        : mode === 'recent'
+          ? '最近一次任务单'
+          : '暂无任务单'
+
+  return {
+    today: todayStr,
+    mode,
+    modeLabel,
+    activeDate: activePlan?.date || '',
+    activePlan,
+    plans: evaluatedPlans,
+  }
+}
+
 export function buildGesp8SprintStats(
   oiRecords,
   solvedList,
@@ -4166,6 +4468,14 @@ export function apply(ctx, config) {
     data.dailyModeling = await buildDailyModelingData(workspace, quizProg?.dailyModeling || {})
     data.combinatorics = await buildCombinatoricsData(workspace, quizProg?.combinatorics || {})
     data.geoQuad = await buildGeoQuadData(workspace, quizProg?.geoQuadPilot || {})
+    data.dailyPlan = await buildDailyPlanData(workspace, {
+      todayStr: localDateStamp(),
+      data,
+      solved: solved || [],
+      allSubs: allSubs || [],
+      quizProgress: quizProg || null,
+      isChildPlatform,
+    })
     data.isWindows = isChildPlatform
     if (reviewCenter && includeAgy) {
       try {
@@ -4242,7 +4552,7 @@ export function apply(ctx, config) {
         return sendJson(res, { ok: false, error: '路径越界' }, 403)
       }
       const realLowerRel = path.relative(realWs, realAbs).replace(/\\/g, '/').toLowerCase()
-      // 每日 5 分钟无代码建模题库、排列组合题库与几何看图读式题库含参考答案与防蒙陷阱，严禁通过 /api/doc 直接读取
+      // 每日 5 分钟无代码建模题库、排列组合题库、几何看图读式题库与每日任务单（含家长确认备注）严禁通过 /api/doc 直接读取
       if (
         lowerRel.startsWith('training/review_events/') ||
         realLowerRel.startsWith('training/review_events/') ||
@@ -4251,9 +4561,11 @@ export function apply(ctx, config) {
         lowerRel === 'profile/combinatorics_lab.json' ||
         realLowerRel === 'profile/combinatorics_lab.json' ||
         lowerRel === 'profile/geo_quad_lab.json' ||
-        realLowerRel === 'profile/geo_quad_lab.json'
+        realLowerRel === 'profile/geo_quad_lab.json' ||
+        lowerRel === 'profile/daily_plan.json' ||
+        realLowerRel === 'profile/daily_plan.json'
       ) {
-        return sendJson(res, { ok: false, error: '题库答案文件不允许直接读取' }, 403)
+        return sendJson(res, { ok: false, error: '受保护学习配置与题库文件不允许直接读取' }, 403)
       }
       // 家长诊断报告仅允许 Mac 家长端凭有效口令读取（规范化+忽略大小写+解析真实路径，彻底拦截 //、/./、Reports 等绕过）
       if (
@@ -6666,6 +6978,12 @@ export function apply(ctx, config) {
         retestIndependentCount,
       },
     }
+  }
+
+  async function buildDailyPlanData(wsDir, evalCtx = {}) {
+    const planPath = path.join(wsDir, 'profile', 'daily_plan.json')
+    const rawDoc = (await readJsonFile(planPath)) || { version: 1, plans: [], confirmations: {} }
+    return evaluateDailyPlanData(rawDoc, evalCtx)
   }
 
   async function unlockCombinatoricsQuestionOnDisk(qid) {
@@ -9249,6 +9567,78 @@ export function apply(ctx, config) {
     }
   }
 
+  async function handleDailyPlan(req, res) {
+    if ((req.method || 'GET').toUpperCase() !== 'POST') {
+      return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
+    }
+    try {
+      const body = await readNodeJsonBody(req, 8192)
+      const suppliedPin = req.headers?.['x-oi-parent-pin'] || body?.parentPin || ''
+      if (isChildPlatform || !(await verifyParentAccess(workspace, suppliedPin))) {
+        return sendJson(res, { ok: false, error: '仅限 Mac 家长端凭口令操作每日任务确认' }, 403)
+      }
+      const action = String(body?.action || '').trim()
+      if (action !== 'confirm_item') {
+        return sendJson(res, { ok: false, error: '不支持的 action' }, 400)
+      }
+      const itemId = String(body?.itemId || '').trim()
+      const PROTO = new Set(['__proto__', 'constructor', 'prototype'])
+      if (!itemId || PROTO.has(itemId) || !/^[a-z0-9_-]{2,64}$/i.test(itemId)) {
+        return sendJson(res, { ok: false, error: 'itemId 格式无效' }, 400)
+      }
+      const confirmed = Boolean(body?.confirmed)
+      const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 200) : ''
+
+      const planPath = path.join(workspace, 'profile', 'daily_plan.json')
+      const txRes = await runWithQuizProgressLock(async () => {
+        const doc = await readJsonFile(planPath)
+        if (!doc || !Array.isArray(doc.plans)) {
+          return { status: 404, error: '尚未配置每日任务单（profile/daily_plan.json）' }
+        }
+        let targetItem = null
+        for (const p of doc.plans) {
+          const hit = (Array.isArray(p?.items) ? p.items : []).find((it) => String(it?.id || '').trim() === itemId)
+          if (hit) {
+            targetItem = hit
+            break
+          }
+        }
+        if (!targetItem) {
+          return { status: 404, error: '未找到对应的每日任务项' }
+        }
+        if (String(targetItem?.check?.type || '') !== 'parent_confirm') {
+          return { status: 400, error: '该任务由系统自动核验完成状态，不支持手动确认' }
+        }
+        const cleanConfs = sanitizeDailyPlanConfirmations(doc.confirmations)
+        const nowIso = new Date().toISOString()
+        if (confirmed) {
+          cleanConfs[itemId] = {
+            confirmed: true,
+            confirmedAt: nowIso,
+            ...(note ? { note } : {}),
+          }
+        } else {
+          delete cleanConfs[itemId]
+        }
+        const nextDoc = {
+          ...doc,
+          updatedAt: nowIso,
+          confirmations: cleanConfs,
+        }
+        await writeFileAtomic(planPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
+        scheduleAutoSync('daily-plan', 3000)
+        return { status: 200, nextDoc }
+      })
+      if (txRes.status !== 200) {
+        return sendJson(res, { ok: false, error: txRes.error }, txRes.status)
+      }
+      const overview = await loadOverviewData(false)
+      return sendJson(res, { ok: true, itemId, confirmed, dailyPlan: overview.dailyPlan }, 200)
+    } catch (err) {
+      return sendJson(res, { ok: false, error: err?.message || String(err) }, 400)
+    }
+  }
+
   let feedbackMutex = Promise.resolve()
 
   async function handleFeedback(req, res) {
@@ -9569,6 +9959,7 @@ export function apply(ctx, config) {
       [`${API_BASE}/quiz-progress`, handleQuizProgress],
       [`${API_BASE}/combinatorics`, handleCombinatorics],
       [`${API_BASE}/geo-quad`, handleGeoQuad],
+      [`${API_BASE}/daily-plan`, handleDailyPlan],
       [`${API_BASE}/feedback`, handleFeedback],
       [`${API_BASE}/static-check`, handleStaticCheck],
       [`${API_BASE}/study-folders`, handleStudyFolders],

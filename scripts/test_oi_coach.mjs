@@ -204,6 +204,7 @@ await test('Route & tool registration completeness', async () => {
     '/dsh-oi-coach/api/quiz-progress',
     '/dsh-oi-coach/api/combinatorics',
     '/dsh-oi-coach/api/geo-quad',
+    '/dsh-oi-coach/api/daily-plan',
     '/dsh-oi-coach/api/feedback',
     '/dsh-oi-coach/api/static-check',
     '/dsh-oi-coach/api/open-math-lab',
@@ -3099,6 +3100,25 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
             gesp8: undefined,
             isWindows: true,
             totals: { ...liveOverviewData.totals, submissions: 123, uniqueAc: 45, trueUnsolved: 6 },
+            dailyPlan: {
+              today: '2026-12-15',
+              mode: 'today',
+              modeLabel: '今日任务',
+              activeDate: '2026-12-15',
+              activePlan: {
+                date: '2026-12-15',
+                title: '测试任务单 · 八级冲刺',
+                subtitle: '合成测试夹具，避免随真实日程文案漂移',
+                timeWindow: '17:00 ~ 20:00',
+                items: [
+                  { id: 'fix-g1', order: 1, title: '几何第 1 关', category: 'geo', estMinutes: 10, required: true, checkType: 'geo_quad_pilot', action: { kind: 'geo_quad', scope: 'pilot', label: '📐 直达几何第 1 关 →' }, done: false, statusTag: 'todo', progressText: '当前已过 0/3 张', canParentConfirm: false },
+                  { id: 'fix-c4', order: 2, title: '排列组合第 4 关', category: 'combinatorics', estMinutes: 25, required: true, checkType: 'combo_stage', action: { kind: 'combinatorics', stage: 4, label: '🎲 直达排列组合第 4 关 →' }, done: false, statusTag: 'todo', progressText: '第 4 关已过 1/4 题', canParentConfirm: false },
+                  { id: 'fix-oral', order: 3, title: '爸爸口述抽查', category: 'parent_check', estMinutes: 5, required: true, checkType: 'parent_confirm', action: { kind: 'parent_confirm', label: '👨‍👦 找爸爸口述抽查' }, done: false, statusTag: 'waiting_parent', progressText: '⏳ 完成后找爸爸口述抽查', canParentConfirm: false },
+                ],
+                summary: { requiredTotal: 3, requiredDone: 0, optionalTotal: 0, optionalDone: 0, totalCount: 3, doneCount: 0, totalMinutes: 40, allMinutes: 40, allRequiredDone: false },
+              },
+              plans: [],
+            },
           },
         }),
       }
@@ -3121,6 +3141,28 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   findButtons(tree).find((b) => flattenText(b).includes('教练室')).props.onClick()
   tree = slots.main()
   assert.ok(findByType(tree, 'select').some((s) => s.props?.['aria-label'] === '选择教练模型'), 'Windows child mode should expose whitelisted model selector (v1.5.1)')
+  // Verify v1.6.1 Daily Plan top-nav tab renders cleanly in Windows child mode without parent-confirm buttons
+  const dailyBtnWin = findButtons(tree).find((b) => flattenText(b).includes('今日任务') || flattenText(b).includes('明日任务'))
+  assert.ok(dailyBtnWin, 'Missing Daily Plan top-nav button in Windows child mode')
+  dailyBtnWin.props.onClick()
+  tree = slots.main()
+  const dailyWinText = flattenText(tree)
+  assert.ok(dailyWinText.includes('测试任务单 · 八级冲刺'), 'Daily Plan tab did not render scheduled plan')
+  assert.ok(dailyWinText.includes('完成后找爸爸抽查'), 'Windows child mode should show passive parent-check pill')
+  assert.ok(!dailyWinText.includes('家长确认已通过'), 'Windows child mode leaked parent confirm button!')
+  // Verify 1-click jump from Daily Plan -> Combinatorics Stage 4 & Geo-Quad Pilot
+  const jumpComboBtn = findButtons(tree).find((b) => flattenText(b).includes('直达排列组合第 4 关'))
+  assert.ok(jumpComboBtn, 'Missing Combinatorics Stage 4 jump button in DailyPlanTab')
+  jumpComboBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('数字位计数'), 'Daily Plan jump did not navigate to Combinatorics Stage 4')
+  findButtons(tree).find((b) => flattenText(b).includes('今日任务') || flattenText(b).includes('明日任务')).props.onClick()
+  tree = slots.main()
+  const jumpGeoBtn = findButtons(tree).find((b) => flattenText(b).includes('直达几何第 1 关'))
+  assert.ok(jumpGeoBtn, 'Missing Geo-Quad Pilot jump button in DailyPlanTab')
+  jumpGeoBtn.props.onClick()
+  tree = slots.main()
+  assert.ok(flattenText(tree).includes('看图读式'), 'Daily Plan jump did not open Geo-Quad Stage 1 Pilot')
 
   // 6. SessionHeaderChip & PanelIcon
   const chip = slots['conversation.session.header.utilities']()
@@ -3814,9 +3856,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.0, stale wording cleanup & v1.6.0 fixes assertions
+      // 5. Version 1.6.1, stale wording cleanup & v1.6.1 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.0', 'package.json version must be 1.6.0')
+      assert.equal(pkgJson.version, '1.6.1', 'package.json version must be 1.6.1')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3824,11 +3866,11 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.0 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.1 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.0'",
+        "APP_VERSION = '1.6.1'",
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5349,15 +5391,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.0
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.0'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.0 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.1
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.1'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.1 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.0'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.0 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.1'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.1 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -6469,6 +6511,235 @@ await test('profile/*.md, .dsh/skills/*/SKILL.md & mistakes/*.md contain zero un
     assert.ok(!hit, `Raw LaTeX ${hit?.[0]} leaked in ${path.relative(REPO_ROOT, f)}`)
   }
   return `${mdFiles.length} markdown files verified raw-LaTeX-free`
+})
+
+await test('v1.6.1 Daily Plan: real-progress evaluator, Mac-only parent confirm route & auto_sync untracked-file fix', async () => {
+  // 1. Pure evaluator tests with synthetic dates & all check types
+  const sampleDoc = {
+    version: 1,
+    confirmations: {
+      'oral-1': { confirmed: true, confirmedAt: '2026-12-15T12:00:00Z', note: '讲得很清楚' },
+    },
+    plans: [
+      {
+        date: '2026-12-15',
+        title: '周二冲刺',
+        items: [
+          { id: 'g1', order: 1, title: '几何1', category: 'geo', estMinutes: 10, required: true, check: { type: 'geo_quad_pilot' }, action: { kind: 'geo_quad' } },
+          { id: 'c4', order: 2, title: '组合4', category: 'combinatorics', estMinutes: 25, required: true, check: { type: 'combo_stage', stage: 4 }, action: { kind: 'combinatorics', stage: 4 } },
+          { id: 'o1694', order: 3, title: '清1694', category: 'objective', estMinutes: 30, required: true, check: { type: 'obj_paper_clear', pid: '1694', targetScore: 44 }, action: { kind: 'obj_review', pid: '1694' } },
+          { id: 'o2718', order: 4, title: '重刷2718', category: 'objective', estMinutes: 30, required: false, check: { type: 'obj_paper_score', pid: '2718', targetScore: 44, sinceDate: '2026-12-15' }, action: { kind: 'obj_oj', pid: '2718' } },
+          { id: 'hw1562', order: 5, title: '写1562', category: 'coding', estMinutes: 40, required: true, check: { type: 'oj_ac', pid: '1562' }, action: { kind: 'coach_problem', pid: '1562' } },
+          { id: 'oral-1', order: 6, title: '爸爸抽查', category: 'parent_check', estMinutes: 5, required: true, check: { type: 'parent_confirm' }, action: { kind: 'parent_confirm' } },
+        ],
+      },
+    ],
+  }
+  const baseEvalCtx = {
+    todayStr: '2026-12-14',
+    data: {
+      geoQuad: { summary: { totalPilot: 3, passedCount: 3 } },
+      combinatorics: { stages: [{ id: 's4', order: 4, questions: [{ status: 'passed' }, { status: 'locked' }, { status: 'pending' }, { status: 'pending' }] }] },
+      gesp8: {
+        objectivePapers: [
+          { pid: '1694', attempts: 1, scaledBest: 34, maxScore: 50, wrongQuestions: [1, 3], wrongDetailPending: false, submissionKey: 'rec1694', latestAt: '2026-12-14T10:48:00Z' },
+          { pid: '2718', attempts: 1, scaledBest: 46, maxScore: 50, wrongQuestions: [], wrongDetailPending: false, submissionKey: 'rec2718', latestAt: '2026-12-01T10:00:00Z' },
+        ],
+      },
+    },
+    solved: [{ pid: '1562' }],
+    allSubs: [{ pid: '2718', date: '2026-12-01', score: 46, verdict: 'WA' }],
+    quizProgress: { objClearedAttempts: { '1694': { rec1694: { '1': '2026-12-15T10:00:00Z', '3': '2026-12-15T10:05:00Z' } } } },
+    isChildPlatform: true,
+  }
+  const resUpcoming = pluginMod.evaluateDailyPlanData(sampleDoc, baseEvalCtx)
+  assert.equal(resUpcoming.mode, 'upcoming')
+  assert.equal(resUpcoming.modeLabel, '明日任务预告')
+  assert.equal(resUpcoming.activePlan.summary.requiredTotal, 5)
+  assert.equal(resUpcoming.activePlan.summary.requiredDone, 4) // g1, o1694, hw1562, oral-1 done; c4 not done
+  const byId = Object.fromEntries(resUpcoming.activePlan.items.map((x) => [x.id, x]))
+  assert.equal(byId.g1.done, true)
+  assert.equal(byId.c4.done, false)
+  assert.ok(byId.c4.progressText.includes('1 题待变式解锁'))
+  assert.equal(byId.o1694.done, true)
+  assert.equal(byId.o2718.done, false, 'Historical 2026-12-01 score must not satisfy sinceDate=2026-12-15')
+  assert.equal(byId.hw1562.done, true)
+  assert.equal(byId['oral-1'].done, true)
+  assert.equal(byId['oral-1'].canParentConfirm, false, 'Child platform must never get canParentConfirm=true')
+  assert.equal(byId['oral-1'].parentNote, undefined, 'Child platform must not receive parentNote')
+
+  const resTodayMac = pluginMod.evaluateDailyPlanData(sampleDoc, { ...baseEvalCtx, todayStr: '2026-12-15', isChildPlatform: false })
+  assert.equal(resTodayMac.mode, 'today')
+  assert.equal(resTodayMac.activePlan.items.find((x) => x.id === 'oral-1').canParentConfirm, true)
+  assert.equal(resTodayMac.activePlan.items.find((x) => x.id === 'oral-1').parentNote, '讲得很清楚')
+
+  // Edge branches: recent / empty / wrongDetailPending / geo_quad_retest / combo_exam / daily_modeling cross-date
+  const resRecent = pluginMod.evaluateDailyPlanData(sampleDoc, { ...baseEvalCtx, todayStr: '2026-12-20' })
+  assert.equal(resRecent.mode, 'recent')
+  const resEmpty = pluginMod.evaluateDailyPlanData({ version: 1, plans: [] }, { ...baseEvalCtx, todayStr: '2026-12-15' })
+  assert.equal(resEmpty.mode, 'empty')
+  assert.equal(resEmpty.activePlan, null)
+  const edgeDoc = {
+    version: 1,
+    plans: [
+      {
+        date: '2026-12-15',
+        title: '边界测试',
+        items: [
+          { id: 'pending-obj', order: 1, title: '同步中卷', check: { type: 'obj_paper_clear', pid: '1694' } },
+          { id: 'gq-ret', order: 2, title: '几何复测', check: { type: 'geo_quad_retest' } },
+          { id: 'cb-ex', order: 3, title: '组合综合测', check: { type: 'combo_exam' } },
+          { id: 'dm-day', order: 4, title: '5分钟建模', check: { type: 'daily_modeling' } },
+        ],
+      },
+    ],
+  }
+  const edgeRes = pluginMod.evaluateDailyPlanData(edgeDoc, {
+    todayStr: '2026-12-14',
+    data: {
+      geoQuad: { retestCards: [{ passed: true }, { passed: false }, { passed: false }] },
+      combinatorics: { summary: { examPassed: false, examBestScore: 8, examTotal: 12, examPassScore: 10 } },
+      gesp8: { objectivePapers: [{ pid: '1694', attempts: 1, scaledBest: 40, latestScaled: 36, wrongDetailPending: true, wrongQuestions: [] }] },
+      dailyModeling: { total: 12, todayPassed: true, items: [{ id: 'dm-01', status: 'passed', date: '2026-12-14' }] },
+    },
+  })
+  const edgeById = Object.fromEntries(edgeRes.activePlan.items.map((x) => [x.id, x]))
+  assert.equal(edgeById['pending-obj'].statusTag, 'syncing')
+  assert.ok(edgeById['pending-obj'].progressText.includes('36/50'))
+  assert.equal(edgeById['gq-ret'].done, false)
+  assert.ok(edgeById['cb-ex'].progressText.includes('8/12') && edgeById['cb-ex'].progressText.includes('10/12'))
+  assert.equal(edgeById['dm-day'].done, false, 'Today (12-14) dailyModeling pass must NOT prematurely mark tomorrow (12-15) done')
+
+  // Multi-surface zero-leak: /api/doc must block profile/daily_plan.json & case/./ variants
+  for (const blockedPath of ['profile/daily_plan.json', 'Profile/./daily_plan.json', 'PROFILE/daily_plan.json']) {
+    const { res, out } = makeRes()
+    await routes.get('/dsh-oi-coach/api/doc')(makeReq('GET', `/dsh-oi-coach/api/doc?path=${encodeURIComponent(blockedPath)}`), res)
+    assert.equal(out.status, 403, `/api/doc must block ${blockedPath}`)
+  }
+
+  // Validate real repo profile/daily_plan.json schema & zero raw LaTeX
+  const livePlanRaw = await fs.readFile(path.join(REPO_ROOT, 'profile', 'daily_plan.json'), 'utf8')
+  assert.ok(!/\$[^$\n]+\$/.test(livePlanRaw), 'profile/daily_plan.json must not contain raw LaTeX')
+  const livePlanJson = JSON.parse(livePlanRaw)
+  assert.ok(Array.isArray(livePlanJson.plans) && livePlanJson.plans.length >= 1, 'profile/daily_plan.json must define at least 1 plan')
+
+  // 2. Real route POST /dsh-oi-coach/api/daily-plan in isolated temp workspace
+  const tmpDpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-daily-plan-'))
+  let disposeDp = null
+  let disposeDpWin = null
+  try {
+    await fs.mkdir(path.join(tmpDpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDpDir, 'training', 'sync_logs'), { recursive: true })
+    await fs.writeFile(path.join(tmpDpDir, '.env.local'), 'OI_PARENT_PIN=246810\n', 'utf8')
+    await fs.writeFile(
+      path.join(tmpDpDir, 'profile', 'daily_plan.json'),
+      JSON.stringify({ version: 1, confirmations: {}, plans: sampleDoc.plans }, null, 2),
+      'utf8',
+    )
+    const dpRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => dpRoutes.set(p, handler) } })
+          }
+        },
+        on(ev, cb) { if (ev === 'dispose') disposeDp = cb },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpDpDir, enablePrewarm: false },
+    )
+    const dpH = dpRoutes.get('/dsh-oi-coach/api/daily-plan')
+    assert.ok(dpH, 'Missing /dsh-oi-coach/api/daily-plan route')
+
+    // Simulated Windows child platform MUST reject even with valid Mac PIN (403)
+    const dpWinRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => dpWinRoutes.set(p, handler) } })
+          }
+        },
+        on(ev, cb) { if (ev === 'dispose') disposeDpWin = cb },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpDpDir, enablePrewarm: false, simulateWindows: true },
+    )
+    {
+      const { res, out } = makeRes()
+      await dpWinRoutes.get('/dsh-oi-coach/api/daily-plan')(
+        makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'confirm_item', itemId: 'oral-1', confirmed: true }, { 'x-oi-parent-pin': '246810' }),
+        res,
+      )
+      assert.equal(out.status, 403, 'Windows child platform must always return 403 even with valid PIN')
+    }
+
+    // GET -> 405
+    {
+      const { res, out } = makeRes()
+      await dpH(makeReq('GET', '/dsh-oi-coach/api/daily-plan'), res)
+      assert.equal(out.status, 405)
+    }
+    // Missing PIN -> 403
+    {
+      const { res, out } = makeRes()
+      await dpH(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'confirm_item', itemId: 'oral-1', confirmed: true }), res)
+      assert.equal(out.status, 403)
+    }
+    // Wrong PIN -> 403
+    {
+      const { res, out } = makeRes()
+      await dpH(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'confirm_item', itemId: 'oral-1', confirmed: true }, { 'x-oi-parent-pin': '999999' }), res)
+      assert.equal(out.status, 403)
+    }
+    // Prototype pollution / invalid itemId -> 400
+    for (const badId of ['__proto__', 'constructor', '../a', '']) {
+      const { res, out } = makeRes()
+      await dpH(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'confirm_item', itemId: badId, confirmed: true }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 400, `Expected 400 for invalid itemId=${badId}`)
+    }
+    // Non-parent_confirm item -> 400
+    {
+      const { res, out } = makeRes()
+      await dpH(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'confirm_item', itemId: 'g1', confirmed: true }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 400)
+    }
+    // Unknown item -> 404
+    {
+      const { res, out } = makeRes()
+      await dpH(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'confirm_item', itemId: 'no-such-item', confirmed: true }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 404)
+    }
+    // Valid Mac parent confirm -> 200 & persisted
+    {
+      const { res, out, json } = makeRes()
+      await dpH(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'confirm_item', itemId: 'oral-1', confirmed: true }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 200)
+      assert.equal(json().ok, true)
+      assert.equal(json().dailyPlan.activePlan.items.find((x) => x.id === 'oral-1').done, true)
+    }
+    // Undo parent confirm -> 200 & cleared
+    {
+      const { res, out, json } = makeRes()
+      await dpH(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'confirm_item', itemId: 'oral-1', confirmed: false }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 200)
+      assert.equal(json().dailyPlan.activePlan.items.find((x) => x.id === 'oral-1').done, false)
+    }
+  } finally {
+    if (disposeDp) disposeDp()
+    if (disposeDpWin) disposeDpWin()
+    await fs.rm(tmpDpDir, { recursive: true, force: true })
+  }
+
+  // 3. Static verification of scripts/auto_sync_ojs.py untracked-file & timeout fixes + sync_mac.sh whitelist
+  const autoSyncSrc = await fs.readFile(path.join(REPO_ROOT, 'scripts', 'auto_sync_ojs.py'), 'utf8')
+  assert.ok(autoSyncSrc.includes('--untracked-files=no'), 'auto_sync_ojs.py must ignore untracked files in dirty-worktree check')
+  assert.ok(autoSyncSrc.includes('subprocess.TimeoutExpired'), 'auto_sync_ojs.py must guard check_remote_sync_request fetch timeout')
+  const syncMacSrc = await fs.readFile(path.join(REPO_ROOT, 'scripts', 'sync_mac.sh'), 'utf8')
+  assert.ok(syncMacSrc.includes('profile/daily_plan.json'), 'sync_mac.sh must include profile/daily_plan.json')
+
+  return 'evaluator + Mac-only confirm route (405/403/400/404/200) + auto_sync untracked fix verified'
 })
 
 // =========================================================================

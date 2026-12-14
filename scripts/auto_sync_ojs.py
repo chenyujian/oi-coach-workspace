@@ -361,7 +361,7 @@ def main() -> int:
             return 0
         print(f"⚡ 检测到孩子端按需同步请求 ({new_req_at})，立即启动李拜天快同步...")
         st_dirty = subprocess.run(
-            [git_bin, "status", "--porcelain"],
+            [git_bin, "status", "--porcelain", "--untracked-files=no"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,

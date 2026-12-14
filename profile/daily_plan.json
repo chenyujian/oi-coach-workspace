@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-14T22:25:00+08:00",
+  "confirmations": {},
+  "plans": [
+    {
+      "date": "2026-12-15",
+      "title": "周二 GESP 八级冲刺任务单（预计 2～2.5 小时）",
+      "subtitle": "按 ①→⑤ 顺序逐项推进，每做完一项系统自动点亮绿勾；状态好再做选做加餐，不求贪多，只求真懂",
+      "timeWindow": "放学后自由时段",
+      "targetNote": "客观卷先把刚刷完的 #1694 清错吃透，配合几何第 1 关 + 排列组合第 4 关 + 拿下昨晚已经想到倒序思路的 #1562",
+      "items": [
+        {
+          "id": "2026-12-15-geo1",
+          "order": 1,
+          "title": "看图读式｜几何第 1 关（3 张图热身）",
+          "subtitle": "先独立在网格上点选与填数（沿格线走 / 拉直线 / 每右移 1 格高度变化），独立首答最有含金量",
+          "category": "geo",
+          "estMinutes": 10,
+          "required": true,
+          "check": {
+            "type": "geo_quad_pilot"
+          },
+          "action": {
+            "kind": "geo_quad",
+            "scope": "pilot",
+            "label": "📐 直达几何第 1 关 →"
+          }
+        },
+        {
+          "id": "2026-12-15-obj1694",
+          "order": 2,
+          "title": "清零客观卷 #1694（2024.09 真题 · 昨日 34/50）",
+          "subtitle": "把 8 道错题逐题过变式验真清零（就像昨晚一口气清完 #1709 一样扎实！）",
+          "category": "objective",
+          "estMinutes": 35,
+          "required": true,
+          "check": {
+            "type": "obj_paper_clear",
+            "pid": "1694",
+            "targetScore": 44
+          },
+          "action": {
+            "kind": "obj_review",
+            "pid": "1694",
+            "label": "🩺 清零 #1694 错题 →"
+          }
+        },
+        {
+          "id": "2026-12-15-combo4",
+          "order": 3,
+          "title": "攻克排列组合第 4 关（补完剩余 3 题）",
+          "subtitle": "数字位计数与有序循环：先在演草纸画格子列极小例子，不要心算猜数",
+          "category": "combinatorics",
+          "estMinutes": 30,
+          "required": true,
+          "check": {
+            "type": "combo_stage",
+            "stage": 4
+          },
+          "action": {
+            "kind": "combinatorics",
+            "stage": 4,
+            "label": "🎲 直达排列组合第 4 关 →"
+          }
+        },
+        {
+          "id": "2026-12-15-hw1562",
+          "order": 4,
+          "title": "收尾李老师作业 #1562 [ABC375F] Road Blocked",
+          "subtitle": "昨晚已独立想到「倒序加边 + Floyd 松弛」核心思路！今晚走完上机自检卡后写代码 AC 拿下",
+          "category": "coding",
+          "estMinutes": 45,
+          "required": true,
+          "check": {
+            "type": "oj_ac",
+            "pid": "1562"
+          },
+          "action": {
+            "kind": "coach_problem",
+            "pid": "1562",
+            "title": "课堂作业 · 1562 [ABC375F] Road Blocked",
+            "prompt": "攻克李拜天老师作业【#1562 [ABC375F] Road Blocked】",
+            "label": "💬 续接教练室 #1562 →"
+          }
+        },
+        {
+          "id": "2026-12-15-oral",
+          "order": 5,
+          "title": "收尾 5 分钟：给爸爸口述 #1562 倒序思路",
+          "subtitle": "关掉屏幕，用 3 句话讲清：为什么要把封路倒过来变成加边？每加一条边怎么更新任意两点最短路？",
+          "category": "parent_check",
+          "estMinutes": 5,
+          "required": true,
+          "check": {
+            "type": "parent_confirm"
+          },
+          "action": {
+            "kind": "parent_confirm",
+            "label": "👨‍👦 找爸爸口述抽查"
+          }
+        },
+        {
+          "id": "2026-12-15-obj1686",
+          "order": 6,
+          "title": "【有余力加餐】清零客观卷 #1686（2024.06 · 昨日 30/50）",
+          "subtitle": "前 5 项提前搞定且精神好时再开，先把能啃掉的错题清几道（不强求一天清完）",
+          "category": "objective",
+          "estMinutes": 30,
+          "required": false,
+          "check": {
+            "type": "obj_paper_clear",
+            "pid": "1686",
+            "targetScore": 44
+          },
+          "action": {
+            "kind": "obj_review",
+            "pid": "1686",
+            "label": "🩺 清零 #1686 错题 →"
+          }
+        }
+      ]
+    }
+  ]
+}
