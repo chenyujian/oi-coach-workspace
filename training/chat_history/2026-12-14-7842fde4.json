@@ -1,0 +1,42 @@
+{
+  "id": "2026-12-14-7842fde4",
+  "title": "排列组合 · 第 4 关 · 数字位计数与有序循环代码",
+  "mode": "coach",
+  "subMode": "combo-lab-drill",
+  "comboLabId": "cb-s4-q2",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-14T11:17:46.459Z",
+  "updatedAt": "2026-12-14T11:18:27.864Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "这题我错选了「D. 253500」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！",
+      "ts": "2026-12-14T11:17:46.459Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎲 第 1 关：别漏掉偶数的位置！\n\n假设口令只有 3 位数字，只能使用 0 和 1，可以重复，恰好有 1 个偶数。\n注意：0 也是偶数，而且口令允许 0 开头。\n\n请你在演草纸上，把所有符合要求的口令列出来，一共有几种？",
+      "model": "gpt-6.3-astra",
+      "duration": 5.8,
+      "ts": "2026-12-14T11:17:52.342Z"
+    },
+    {
+      "role": "user",
+      "text": "一共有三处",
+      "ts": "2026-12-14T11:18:19.227Z"
+    },
+    {
+      "role": "assistant",
+      "text": "✅ 第 1 关通过！偶数确实有 3 个位置可以站。\n你原来的选择很像是忘了扣掉禁用字母。比如 A、I、O、Z 禁用 I 和 O 后，每个字母位就只剩 2 种选择。\n\n🎲 第 2 关：独立变式挑战\n\n5 位口令，前 3 位从数字 0～3 中选，恰好有 1 位偶数；后 2 位从字母 A～F 中选，禁止使用 B 和 E。数字和字母均可重复，允许 0 开头。共有多少种口令？\n\nA. 128　 B. 288　 C. 384　 D. 864\n\n请报出「选项＋简短算式」，答对即可解锁！",
+      "model": "gpt-6.3-astra",
+      "duration": 8.6,
+      "ts": "2026-12-14T11:18:27.864Z"
+    }
+  ]
+}
