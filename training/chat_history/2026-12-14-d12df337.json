@@ -22,9 +22,9 @@
   "coachBrake": {
     "turnsLeft": 0
   },
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-14T13:35:51.830Z",
-  "updatedAt": "2026-12-14T13:45:15.939Z",
+  "updatedAt": "2026-12-14T13:48:42.355Z",
   "messages": [
     {
       "role": "user",
@@ -73,6 +73,11 @@
       "model": "gpt-6.3-astra",
       "duration": 7.8,
       "ts": "2026-12-14T13:45:15.939Z"
+    },
+    {
+      "role": "user",
+      "text": "你一模一样，然后你封路以后，你不知道，然后的路径应该是什么？",
+      "ts": "2026-12-14T13:48:42.355Z"
     }
   ]
 }
