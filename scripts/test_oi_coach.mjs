@@ -2545,6 +2545,11 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.ok(expandGqBtn, 'Objective subtab missing collapsed 展开试水第 1 关 geo-quad pilot entry')
   expandGqBtn.props.onClick()
   tree = slots.main()
+  const gqCard1Btn = findButtons(tree).find((b) => flattenText(b).includes('第 1 题'))
+  if (gqCard1Btn) {
+    gqCard1Btn.props.onClick()
+    tree = slots.main()
+  }
   const gqExpandedText = flattenText(tree)
   assert.ok(
     gqExpandedText.includes('起点 A(1, 1)') && gqExpandedText.includes('终点 B(5, 4)') && findByType(tree, 'svg').length >= 1,
@@ -2555,7 +2560,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   hitCircles[0].props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('已点选路径'), 'Clicking SVG grid point must record interactive draft path')
-  findButtons(tree).find((b) => flattenText(b).trim() === '第 3 题').props.onClick()
+  findButtons(tree).find((b) => flattenText(b).includes('第 3 题')).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('下降 (-)') && flattenText(tree).includes('(3 - 5) / (5 - 1)'), 'Card 3 missing slope direction toggle or expr choices')
   findButtons(tree).find((b) => flattenText(b).includes('下降 (-)')).props.onClick()
@@ -2566,6 +2571,13 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   await new Promise((r) => setTimeout(r, 15))
   assert.equal(mockAgyPayloads.at(-1)?.subMode, 'geo-quad-drill', 'Geo-Quad coach button must dispatch subMode=geo-quad-drill')
   tree = slots.main()
+  const gqCoachText = flattenText(tree)
+  assert.ok(
+    gqCoachText.includes('收起原题') && gqCoachText.includes('C(1, 5)') && gqCoachText.includes('(3 - 5) / (5 - 1)'),
+    'v1.6.3 geo-quad-drill coach session must auto-open original problem preview with coordinates & expression options',
+  )
+  assert.ok(findByType(tree, 'svg').length > 0, 'v1.6.3 geo-quad-drill coach preview must render SVG coordinate grid')
+  assert.ok(gqCoachText.includes('📎 文件'), 'v1.6.3 reply composer must render file attachment button')
   const backFromGqBtn = findButtons(tree).find((b) => flattenText(b).includes('返回原图继续作答'))
   assert.ok(backFromGqBtn, 'Missing ↩ 返回原图继续作答 returnNav button in geo-quad-drill chat')
   backFromGqBtn.props.onClick()
@@ -3856,9 +3868,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.2, stale wording cleanup & v1.6.2 fixes assertions
+      // 5. Version 1.6.3, stale wording cleanup & v1.6.3 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.2', 'package.json version must be 1.6.2')
+      assert.equal(pkgJson.version, '1.6.3', 'package.json version must be 1.6.3')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3866,11 +3878,14 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.2 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.3') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.3 without stale 四空间 description')
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.2'",
+        "APP_VERSION = '1.6.3'",
+        'buildGeoQuadPreviewDoc',
+        'readTextAttachments',
+        '📎 传文件',
         'CHANGELOG_ENTRIES',
         'ChangelogModal',
         'comboStageId',
@@ -5391,15 +5406,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.2
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.2'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.2 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.3
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.3'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.3 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.2'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.2 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.3'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.3 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()

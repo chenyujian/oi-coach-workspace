@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.2'
+    const APP_VERSION = '1.6.3'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.3',
+        date: '2026-12-15',
+        items: [
+          '📐 采纳麒麒建议：修复「看图读式」进入教练室看不到原题的问题，现在自动在原题栏展示完整题干、表达式选项与 1:1 网格图（重开历史会话也自动恢复）',
+          '📎 采纳麒麒建议：教练室输入框在原有「🖼️ 加图 / Ctrl+V 贴图」基础上，新增「📎 传文件」按钮，支持直接附带 .cpp / .h / .txt / .md / .py 等代码与文本文件（单次最多 2 个、单文件 ≤ 32KB）',
+        ],
+      },
       {
         version: 'v1.6.2',
         date: '2026-12-14',
@@ -1232,6 +1240,8 @@ window.__ModuleLoader__.load({
       intakeMode: 'hint',
       intakeImages: [],
       replyImages: [],
+      intakeFiles: [],
+      replyFiles: [],
       data: null,
       intakeText: '',
       useAgyBrain: true,
@@ -1443,6 +1453,113 @@ window.__ModuleLoader__.load({
         }
       }
       return next
+    }
+
+    const ALLOWED_TEXT_FILE_EXTS = new Set(['cpp', 'cc', 'cxx', 'c', 'h', 'hpp', 'py', 'txt', 'md', 'json', 'in', 'out', 'csv'])
+    const TEXT_FILE_ACCEPT = '.cpp,.cc,.cxx,.c,.h,.hpp,.py,.txt,.md,.json,.in,.out,.csv'
+
+    async function readTextAttachments(fileList, currentList = [], maxCount = 2) {
+      const files = Array.from(fileList || []).filter(Boolean)
+      if (files.length === 0) return currentList
+      const next = [...(Array.isArray(currentList) ? currentList : [])]
+      for (const f of files) {
+        if (next.length >= maxCount) {
+          setState({ error: `单次提问最多附带 ${maxCount} 个代码/文本文件哦！` })
+          break
+        }
+        const name = String(f.name || 'file.txt').trim().slice(0, 80)
+        const ext = (name.includes('.') ? name.split('.').pop() : '').toLowerCase()
+        if (!ALLOWED_TEXT_FILE_EXTS.has(ext)) {
+          setState({ error: `暂仅支持代码/文本文件（.cpp / .h / .txt / .md / .py 等），截图请点「🖼️ 加图」哦！` })
+          continue
+        }
+        if (Number(f.size || 0) > 32 * 1024) {
+          setState({ error: `文件「${name}」超过 32KB 上限，请粘贴关键代码片段再发送~` })
+          continue
+        }
+        try {
+          const text = typeof f.text === 'function'
+            ? await f.text()
+            : await new Promise((resolve, reject) => {
+                const reader = new FileReader()
+                reader.onload = () => resolve(String(reader.result || ''))
+                reader.onerror = () => reject(new Error('读取文件失败'))
+                reader.readAsText(f, 'utf-8')
+              })
+          if (/\u0000/.test(text)) {
+            setState({ error: `文件「${name}」包含二进制内容，请上传纯文本或代码文件~` })
+            continue
+          }
+          next.push({
+            localId: `file-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            name,
+            ext,
+            size: Number(f.size || text.length),
+            text: String(text).replace(/\r\n/g, '\n').slice(0, 12000),
+          })
+        } catch {
+          setState({ error: `读取文件「${name}」失败，请重试` })
+        }
+      }
+      return next
+    }
+
+    function formatAttachedFilesForMessage(files = []) {
+      if (!Array.isArray(files) || files.length === 0) return ''
+      const langMap = { cpp: 'cpp', cc: 'cpp', cxx: 'cpp', c: 'c', h: 'cpp', hpp: 'cpp', py: 'python', json: 'json', md: 'markdown' }
+      return files
+        .map((f) => {
+          const lang = langMap[f.ext] || ''
+          const body = String(f.text || '').replace(/```/g, '``\u200b`').trimEnd()
+          return `📎 附件文件：\`${f.name}\`\n\`\`\`${lang}\n${body}\n\`\`\``
+        })
+        .join('\n\n')
+    }
+
+    function renderFileAttachmentStrip(files = [], { onRemove, keyPrefix = 'file' } = {}) {
+      if (!Array.isArray(files) || files.length === 0) return null
+      return h(
+        'div',
+        { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+        ...files.map((f, idx) =>
+          h(
+            'span',
+            {
+              key: f.localId || `${keyPrefix}-${idx}`,
+              className: 'oi-pill',
+              style: {
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 12,
+                color: C.text,
+                borderColor: C.accent,
+                padding: '2px 9px',
+              },
+            },
+            `📎 ${f.name} (${f.size >= 1024 ? `${(f.size / 1024).toFixed(1)}KB` : `${f.size}B`})`,
+            onRemove
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    title: '移除该文件',
+                    style: {
+                      border: 'none',
+                      background: 'transparent',
+                      color: C.sub,
+                      cursor: 'pointer',
+                      padding: '0 2px',
+                      fontWeight: 700,
+                    },
+                    onClick: () => onRemove(idx),
+                  },
+                  '×',
+                )
+              : null,
+          ),
+        ),
+      )
     }
 
     function extractClipboardImages(e) {
@@ -1809,6 +1926,13 @@ window.__ModuleLoader__.load({
           !state.problemPreview
             ? findComboQuestionById(ovRes.data?.combinatorics, state.agyChat.comboLabId)
             : null
+        const resumedGeoHit =
+          state.agyChat?.open &&
+          state.agyChat?.subMode === 'geo-quad-drill' &&
+          state.agyChat?.geoQuadCardId &&
+          !state.problemPreview
+            ? findGeoQuadCardById(ovRes.data?.geoQuad, state.agyChat.geoQuadCardId)
+            : null
         const nextOverviewData =
           dailyPlanEpoch > myDpEpoch && state.data?.dailyPlan && ovRes.data
             ? { ...ovRes.data, dailyPlan: state.data.dailyPlan }
@@ -1836,7 +1960,12 @@ window.__ModuleLoader__.load({
                   problemPreview: buildComboPreviewDoc(resumedComboHit.q, resumedComboHit.stageTitle, resumedComboHit.q.lastPickedIdx),
                   showProblemPreview: true,
                 }
-              : {}),
+              : resumedGeoHit
+                ? {
+                    problemPreview: buildGeoQuadPreviewDoc(resumedGeoHit.card, getGeoQuadDraft(resumedGeoHit.card)),
+                    showProblemPreview: true,
+                  }
+                : {}),
         })
       } catch (err) {
         setState({ loading: false, error: err?.message || String(err) })
@@ -2052,6 +2181,10 @@ window.__ModuleLoader__.load({
           rec.subMode === 'combo-lab-drill' && rec.comboLabId
             ? findComboQuestionById(state.data?.combinatorics, rec.comboLabId)
             : null
+        const geoHit =
+          rec.subMode === 'geo-quad-drill' && rec.geoQuadCardId
+            ? findGeoQuadCardById(state.data?.geoQuad, rec.geoQuadCardId)
+            : null
         const comboConceptMatch =
           rec.subMode === 'concept-learn' ? /第\s*([1-6])\s*关/.exec(String(rec.title || '')) : null
         const restoredReturnNav =
@@ -2095,8 +2228,14 @@ window.__ModuleLoader__.load({
           returnNav: restoredReturnNav,
           problemPreview:
             quizCtx?.preview ||
-            (dmCard ? buildDailyModelingPreviewDoc(dmCard) : comboHit ? buildComboPreviewDoc(comboHit.q, comboHit.stageTitle, comboHit.q.lastPickedIdx) : null),
-          showProblemPreview: Boolean(quizCtx?.preview || dmCard || comboHit),
+            (dmCard
+              ? buildDailyModelingPreviewDoc(dmCard)
+              : comboHit
+                ? buildComboPreviewDoc(comboHit.q, comboHit.stageTitle, comboHit.q.lastPickedIdx)
+                : geoHit
+                  ? buildGeoQuadPreviewDoc(geoHit.card, getGeoQuadDraft(geoHit.card))
+                  : null),
+          showProblemPreview: Boolean(quizCtx?.preview || dmCard || comboHit || geoHit),
           showCoachToolbox: false,
           confirmObjClearQid: null,
           replyPreviewMd: false,
@@ -2420,6 +2559,7 @@ window.__ModuleLoader__.load({
               confirmObjClearQid: null,
               returnNav: null,
               replyImages: [],
+              replyFiles: [],
               replyPreviewMd: false,
             }
           : {}),
@@ -2516,7 +2656,7 @@ window.__ModuleLoader__.load({
         intakeText: '',
         intakePreviewMd: false,
         replyPreviewMd: false,
-        ...(isNew ? { chatHistory: nextChatHistory, intakeImages: [], codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : { replyImages: [] }),
+        ...(isNew ? { chatHistory: nextChatHistory, intakeImages: [], intakeFiles: [], codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : { replyImages: [], replyFiles: [] }),
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
         ...(isNew
           ? {
@@ -3549,6 +3689,52 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function findGeoQuadCardById(geoQuadData, cardId) {
+      const target = String(cardId || '').trim()
+      if (!target || !geoQuadData) return null
+      for (const [scope, list] of [
+        ['pilot', Array.isArray(geoQuadData.pilotCards) ? geoQuadData.pilotCards : []],
+        ['retest', Array.isArray(geoQuadData.retestCards) ? geoQuadData.retestCards : []],
+      ]) {
+        const hit = list.find((c) => c && c.id === target)
+        if (hit) return { card: hit, scope }
+      }
+      return null
+    }
+
+    function buildGeoQuadPreviewDoc(card, draft = null) {
+      if (!card || !card.id) return null
+      const pts = Array.isArray(card.grid?.points) ? card.grid.points : []
+      const ptLine = pts.length > 0 ? pts.map((p) => `${p.label}(${p.x}, ${p.y})`).join('　→　') : ''
+      const opts = Array.isArray(card.exprOptions) ? card.exprOptions : []
+      const lines = [
+        `### 📐 看图读式 · 第 ${card.order} 题｜${card.title}`,
+        '',
+        card.prompt || '',
+      ]
+      if (ptLine) {
+        lines.push('', `**图中关键点坐标**：${ptLine}`)
+      }
+      if (opts.length > 0) {
+        lines.push('', '**待选算式**：', ...opts.map((opt, idx) => `- 选项 ${idx + 1}：\`${opt}\``))
+      }
+      if (draft && (draft.input || draft.direction)) {
+        const dirText = draft.direction === 'down' ? '下降（−）' : draft.direction === 'up' ? '上升（+）' : ''
+        lines.push(
+          '',
+          `> 📝 你刚才的草稿：${[dirText, draft.input ? `数值 \`${draft.input}\`` : ''].filter(Boolean).join(' · ')}（想清楚后点左上角「↩ 返回原图继续作答」提交即可）`,
+        )
+      }
+      return {
+        pid: card.id,
+        platform: '看图读式',
+        title: `第 ${card.order} 题 · ${card.title}`,
+        geoQuadCard: card,
+        geoQuadDraft: draft || { points: [] },
+        statement: lines.join('\n'),
+      }
+    }
+
     async function launchGeoQuadCoach(card, scope = 'pilot') {
       if (!card?.id) return
       const draft = getGeoQuadDraft(card)
@@ -3578,6 +3764,8 @@ window.__ModuleLoader__.load({
         title: `看图读式 · 第 ${card.order} 题`,
         displayText: `📐 请带我看看这道「看图读式」第 ${card.order} 题${errNote}`,
         skipProblemContext: true,
+        inlinePreview: buildGeoQuadPreviewDoc(card, draft),
+        autoOpenPreview: true,
         returnNav: {
           tab: 'gesp8',
           gesp8SubTab: 'objective',
@@ -3713,7 +3901,7 @@ window.__ModuleLoader__.load({
       }
 
       const hitDots = []
-      if (g.drawStyle !== 'slope') {
+      if (g.drawStyle !== 'slope' && typeof onPointClick === 'function') {
         for (let x = xMin; x <= xMax; x++) {
           for (let y = yMin; y <= yMax; y++) {
             hitDots.push(
@@ -7598,7 +7786,9 @@ window.__ModuleLoader__.load({
       const scrollRef = React.useRef(null)
       const replyInputRef = React.useRef(null)
       const intakeImgInputRef = React.useRef(null)
+      const intakeFileInputRef = React.useRef(null)
       const replyImgInputRef = React.useRef(null)
+      const replyFileInputRef = React.useRef(null)
       const isActive = Boolean(chat?.open && (chat.messages.length > 0 || chat.sending))
 
       const userScrolledUpRef = React.useRef(false)
@@ -7707,24 +7897,31 @@ window.__ModuleLoader__.load({
       const handleStartNew = () => {
         const raw = st.intakeText.trim()
         const imgs = Array.isArray(st.intakeImages) ? st.intakeImages : []
-        if (!raw && imgs.length === 0) {
-          setState({ error: '先输入问题、粘贴 OJ 题目链接，或贴 1 张截图哦！' })
+        const files = Array.isArray(st.intakeFiles) ? st.intakeFiles : []
+        if (!raw && imgs.length === 0 && files.length === 0) {
+          setState({ error: '先输入问题、粘贴 OJ 题目链接、贴 1 张截图，或附带代码/文本文件哦！' })
           return
         }
+        const filesMd = formatAttachedFilesForMessage(files)
+        const combined = [raw, filesMd].filter(Boolean).join('\n\n')
         const mode = st.intakeMode || 'hint'
         const isConcept = mode === 'concept'
         const labels = { hint: '探索建模', concept: '听课学知识点', wa: 'WA 排错', tle: 'TLE 重拆', re: 'RE/CE 排查', pm: 'AC 存秘籍' }
-        const snippet = raw ? raw.slice(0, 18).replace(/\s+/g, ' ') : `📷 ${imgs.length} 张截图`
+        const snippet = raw
+          ? raw.slice(0, 18).replace(/\s+/g, ' ')
+          : files.length > 0
+            ? `📎 ${files.map((f) => f.name).join(', ').slice(0, 18)}`
+            : `📷 ${imgs.length} 张截图`
         void launchCoachSession({
           presetId: 'oi-coach',
           intakeMode: mode,
           subMode: isConcept ? 'concept-learn' : '',
           skipProblemContext: isConcept && !/https?:\/\//i.test(raw),
           title: `${labels[mode] || '探索建模'} · ${snippet}`,
-          displayText: raw || `📷 [${imgs.length} 张截图] 请帮我看看图里的问题`,
+          displayText: combined || `📷 [${imgs.length} 张截图] 请帮我看看图里的问题`,
           previewQuery: raw,
           images: imgs,
-          prompt: buildQuickPrompt(mode, raw),
+          prompt: buildQuickPrompt(mode, combined),
         })
       }
 
@@ -8265,6 +8462,19 @@ window.__ModuleLoader__.load({
                     try { e.target.value = '' } catch { /* ignore */ }
                   },
                 }),
+                h('input', {
+                  ref: intakeFileInputRef,
+                  type: 'file',
+                  accept: TEXT_FILE_ACCEPT,
+                  multiple: true,
+                  style: { display: 'none' },
+                  onChange: async (e) => {
+                    const files = e.target?.files
+                    const nextFiles = await readTextAttachments(files, st.intakeFiles || [])
+                    setState({ intakeFiles: nextFiles })
+                    try { e.target.value = '' } catch { /* ignore */ }
+                  },
+                }),
                 st.intakePreviewMd
                   ? h(
                       'div',
@@ -8330,6 +8540,13 @@ window.__ModuleLoader__.load({
                       intakeImages: (st.intakeImages || []).filter((_, i) => i !== rmIdx),
                     }),
                 }),
+                renderFileAttachmentStrip(st.intakeFiles || [], {
+                  keyPrefix: 'intake-file',
+                  onRemove: (rmIdx) =>
+                    setState({
+                      intakeFiles: (st.intakeFiles || []).filter((_, i) => i !== rmIdx),
+                    }),
+                }),
                 h(
                   'div',
                   { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
@@ -8362,6 +8579,16 @@ window.__ModuleLoader__.load({
                       'button',
                       {
                         type: 'button',
+                        className: 'oi-chip',
+                        title: '附带本地 .cpp / .h / .txt / .md / .py 代码或题目文本文件（最多 2 个，≤ 32KB）',
+                        onClick: () => intakeFileInputRef.current?.click?.(),
+                      },
+                      (st.intakeFiles || []).length > 0 ? `📎 传文件 (${st.intakeFiles.length}/2)` : '📎 传文件',
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
                         className: `oi-chip ${st.intakePreviewMd ? 'oi-chip-active' : ''}`,
                         title: '预览你写的 Markdown 排版效果',
                         onClick: () => setState({ intakePreviewMd: !st.intakePreviewMd }),
@@ -8389,7 +8616,9 @@ window.__ModuleLoader__.load({
                       {
                         type: 'button',
                         className: 'oi-btn oi-btn-primary',
-                        disabled: !!st.busy || (!st.intakeText.trim() && (st.intakeImages || []).length === 0),
+                        disabled:
+                          !!st.busy ||
+                          (!st.intakeText.trim() && (st.intakeImages || []).length === 0 && (st.intakeFiles || []).length === 0),
                         style: { padding: '8px 18px', fontSize: 13.5 },
                         onClick: handleStartNew,
                       },
@@ -9357,7 +9586,25 @@ window.__ModuleLoader__.load({
                         )
                       : pv.statementZh && st.previewLang === 'zh'
                         ? h('div', null, ...renderRichMessage(pv.statementZh, 'pv-zh-only'))
-                        : h('div', null, ...renderRichMessage(pv.statement, 'pv')),
+                        : pv.geoQuadCard
+                          ? h(
+                              'div',
+                              {
+                                style: {
+                                  display: 'flex',
+                                  gap: 14,
+                                  alignItems: 'flex-start',
+                                  flexWrap: 'wrap',
+                                },
+                              },
+                              h(
+                                'div',
+                                { style: { flexShrink: 0, maxWidth: 230 } },
+                                renderGeoGridSvg(pv.geoQuadCard, pv.geoQuadDraft || { points: [] }, null),
+                              ),
+                              h('div', { style: { flex: '1 1 260px', minWidth: 220 } }, ...renderRichMessage(pv.statement, 'pv-gq')),
+                            )
+                          : h('div', null, ...renderRichMessage(pv.statement, 'pv')),
                 )
               })()
             : null
@@ -9555,6 +9802,13 @@ window.__ModuleLoader__.load({
                   replyImages: (st.replyImages || []).filter((_, i) => i !== rmIdx),
                 }),
             }),
+            renderFileAttachmentStrip(st.replyFiles || [], {
+              keyPrefix: 'reply-file',
+              onRemove: (rmIdx) =>
+                setState({
+                  replyFiles: (st.replyFiles || []).filter((_, i) => i !== rmIdx),
+                }),
+            }),
             h('input', {
               ref: replyImgInputRef,
               type: 'file',
@@ -9568,6 +9822,19 @@ window.__ModuleLoader__.load({
                 try { e.target.value = '' } catch { /* ignore */ }
               },
             }),
+            h('input', {
+              ref: replyFileInputRef,
+              type: 'file',
+              accept: TEXT_FILE_ACCEPT,
+              multiple: true,
+              style: { display: 'none' },
+              onChange: async (e) => {
+                const files = e.target?.files
+                const nextFiles = await readTextAttachments(files, st.replyFiles || [])
+                setState({ replyFiles: nextFiles })
+                try { e.target.value = '' } catch { /* ignore */ }
+              },
+            }),
             h(
               'div',
               { style: { display: 'flex', gap: 8, alignItems: 'flex-end' } },
@@ -9575,16 +9842,32 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { display: 'grid', gap: 5, flexShrink: 0 } },
                 h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'oi-btn',
-                    title: '上传或 Ctrl+V 粘贴截图',
-                    disabled: chat.sending,
-                    style: { padding: '6px 10px', fontSize: 12.5 },
-                    onClick: () => replyImgInputRef.current?.click?.(),
-                  },
-                  (st.replyImages || []).length > 0 ? `🖼️ ${st.replyImages.length}/3` : '🖼️ 加图',
+                  'div',
+                  { style: { display: 'flex', gap: 4 } },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn',
+                      title: '上传或 Ctrl+V 粘贴截图',
+                      disabled: chat.sending,
+                      style: { padding: '6px 9px', fontSize: 12 },
+                      onClick: () => replyImgInputRef.current?.click?.(),
+                    },
+                    (st.replyImages || []).length > 0 ? `🖼️ ${st.replyImages.length}/3` : '🖼️ 加图',
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn',
+                      title: '附带 .cpp / .h / .txt / .md / .py 代码或文本文件（最多 2 个，≤ 32KB）',
+                      disabled: chat.sending,
+                      style: { padding: '6px 9px', fontSize: 12 },
+                      onClick: () => replyFileInputRef.current?.click?.(),
+                    },
+                    (st.replyFiles || []).length > 0 ? `📎 ${st.replyFiles.length}/2` : '📎 文件',
+                  ),
                 ),
                 h(
                   'button',
@@ -9630,7 +9913,9 @@ window.__ModuleLoader__.load({
                       if (handleTextareaSelectAll(e)) return
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault()
-                        void sendAgyMessage(chat.draft, { images: st.replyImages || [] })
+                        const rFilesMd = formatAttachedFilesForMessage(st.replyFiles || [])
+                        const composedReply = [chat.draft.trim(), rFilesMd].filter(Boolean).join('\n\n')
+                        void sendAgyMessage(composedReply, { images: st.replyImages || [] })
                       }
                     },
                   }),
@@ -9640,8 +9925,14 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'oi-btn oi-btn-primary',
                   style: { padding: '11px 20px', fontSize: 14 },
-                  disabled: chat.sending || (!chat.draft.trim() && (st.replyImages || []).length === 0),
-                  onClick: () => sendAgyMessage(chat.draft, { images: st.replyImages || [] }),
+                  disabled:
+                    chat.sending ||
+                    (!chat.draft.trim() && (st.replyImages || []).length === 0 && (st.replyFiles || []).length === 0),
+                  onClick: () => {
+                    const rFilesMd = formatAttachedFilesForMessage(st.replyFiles || [])
+                    const composedReply = [chat.draft.trim(), rFilesMd].filter(Boolean).join('\n\n')
+                    return sendAgyMessage(composedReply, { images: st.replyImages || [] })
+                  },
                 },
                 chat.sending ? '思考中…' : '发送',
               ),
