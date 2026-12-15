@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14T12:43:29.320Z",
+  "updatedAt": "2026-12-15T12:59:21.193Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -622,5 +622,61 @@
       "attempts": [],
       "lastResult": null
     }
+  },
+  "geoQuadPilot": {
+    "cards": {
+      "gq-s1-c1": {
+        "attempts": 1,
+        "askedCoachBeforeFirst": false,
+        "passed": true,
+        "firstRaw": "7",
+        "firstCorrect": true,
+        "firstIndependent": true,
+        "lastErrorType": "",
+        "passedAt": "2026-12-15T12:59:21.193Z",
+        "draft": {
+          "points": [
+            {
+              "x": 1,
+              "y": 1
+            },
+            {
+              "x": 2,
+              "y": 1
+            },
+            {
+              "x": 3,
+              "y": 1
+            },
+            {
+              "x": 4,
+              "y": 1
+            },
+            {
+              "x": 5,
+              "y": 1
+            },
+            {
+              "x": 5,
+              "y": 2
+            },
+            {
+              "x": 5,
+              "y": 3
+            },
+            {
+              "x": 5,
+              "y": 4
+            }
+          ],
+          "input": "7",
+          "direction": "",
+          "exprIdx": null
+        }
+      }
+    },
+    "retest": {},
+    "stage1CompletedDate": "",
+    "retestDueDate": ""
   }
 }
