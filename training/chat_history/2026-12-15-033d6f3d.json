@@ -1,0 +1,42 @@
+{
+  "id": "2026-12-15-033d6f3d",
+  "title": "排列组合 · 第 4 关 · 数字位计数与有序循环代码",
+  "mode": "coach",
+  "subMode": "combo-lab-drill",
+  "comboLabId": "cb-s4-q2",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-15T13:43:47.745Z",
+  "updatedAt": "2026-12-15T13:45:06.480Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "这题我错选了「D. 253500」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！",
+      "ts": "2026-12-15T13:43:47.745Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎲 第 1 关｜找出容易漏算或多算的地方\n\n把口令缩小成 4 位：\n- 前 3 位只能用数字 1、2，恰好有 1 个偶数，允许重复。\n- 最后 1 位从 F、I、O、Z 中选，但禁用 I 和 O。\n\n例如：211F 合法，211I 不合法。\n\n请你在演草纸上按数字 2 所在的位置分行，列出所有合法口令，一共有多少种？",
+      "model": "gpt-6.3-astra",
+      "duration": 7.5,
+      "ts": "2026-12-15T13:43:55.335Z"
+    },
+    {
+      "role": "user",
+      "text": "一共有三种，然后是3×2=6。",
+      "ts": "2026-12-15T13:44:59.268Z"
+    },
+    {
+      "role": "assistant",
+      "text": "✅ 第 1 关通过！3×2＝6，完全正确！你既考虑了偶数的位置，也排除了禁用字母。\n\n🎲 第 2 关｜变式挑战\n生成 5 位口令，前 3 位从数字 0、1、2、3 中选，恰好有 1 位偶数；后 2 位从 F、I、O、Z 中选，禁用 I 和 O。数字和字母均允许重复。\n共有多少种不同的口令？\nA. 32　　B. 48　　C. 96　　D. 384\n\n请报出「选项＋简短算式」，独立答对即可解锁！",
+      "model": "gpt-6.3-astra",
+      "duration": 7.1,
+      "ts": "2026-12-15T13:45:06.480Z"
+    }
+  ]
+}
