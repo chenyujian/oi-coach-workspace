@@ -1,0 +1,30 @@
+{
+  "id": "2026-12-15-00d9be85",
+  "title": "看图读式 · 第 3 题",
+  "mode": "coach",
+  "subMode": "geo-quad-drill",
+  "geoQuadCardId": "gq-s1-c3",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "看图读式 · 第 3 题",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-15T13:26:17.678Z",
+  "updatedAt": "2026-12-15T13:26:20.239Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "📐 请带我看看这道「看图读式」第 3 题",
+      "ts": "2026-12-15T13:26:17.678Z"
+    },
+    {
+      "role": "assistant",
+      "text": "先不看算式，回到图上，用手指沿着直线从 C 走到 D。\n\n👀 随着手指向右移动，高度是在上升，还是在下降？",
+      "model": "gpt-6.3-astra",
+      "duration": 2.5,
+      "ts": "2026-12-15T13:26:20.239Z"
+    }
+  ]
+}
