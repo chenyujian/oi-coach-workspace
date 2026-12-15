@@ -10,14 +10,21 @@
   "activeProbKey": "",
   "noteFullInjectedFor": {},
   "skipProblemContext": true,
-  "pending": true,
+  "pending": false,
   "createdAt": "2026-12-15T13:38:23.632Z",
-  "updatedAt": "2026-12-15T13:38:23.632Z",
+  "updatedAt": "2026-12-15T13:38:31.379Z",
   "messages": [
     {
       "role": "user",
       "text": "这题我错选了「C. 21」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！",
       "ts": "2026-12-15T13:38:23.632Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎯 第 1 关：允许分到 0 颗，怎么办？\n\n把 2 颗相同的糖分给甲、乙两人，允许有人拿 0 颗。\n直接用隔板法，会漏掉有人拿 0 颗的情况。\n\n💡 小技巧：给每人额外补 1 颗，就变成了 4 颗糖，每人至少拿 1 颗。最后各减去 1 颗就能还原。\n\n🍬 ˽ 🍬 ˽ 🍬 ˽ 🍬\n\n现在只在糖与糖之间插一块隔板，有几种插法？",
+      "model": "gpt-6.3-astra",
+      "duration": 7.7,
+      "ts": "2026-12-15T13:38:31.379Z"
     }
   ]
 }
