@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15T13:04:05.270Z",
+  "updatedAt": "2026-12-15T13:04:34.859Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -708,8 +708,8 @@
         "passed": false,
         "draft": {
           "points": [],
-          "input": "4/-2",
-          "direction": "",
+          "input": "",
+          "direction": "down",
           "exprIdx": 2
         }
       }
