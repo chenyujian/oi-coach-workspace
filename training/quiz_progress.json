@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15T13:00:16.889Z",
+  "updatedAt": "2026-12-15T13:03:02.435Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -675,12 +675,11 @@
       },
       "gq-s1-c2": {
         "attempts": 1,
-        "askedCoachBeforeFirst": false,
-        "passed": true,
         "firstRaw": "5",
         "firstCorrect": true,
         "firstIndependent": true,
-        "lastErrorType": "",
+        "askedCoachBeforeFirst": false,
+        "passed": true,
         "passedAt": "2026-12-15T13:00:16.889Z",
         "draft": {
           "points": [
@@ -696,6 +695,22 @@
           "input": "5",
           "direction": "",
           "exprIdx": null
+        }
+      },
+      "gq-s1-c3": {
+        "attempts": 1,
+        "askedCoachBeforeFirst": false,
+        "passed": false,
+        "firstRaw": ":3/2|expr=1",
+        "firstCorrect": false,
+        "firstIndependent": false,
+        "firstErrorType": "sign_flip",
+        "lastErrorType": "sign_flip",
+        "draft": {
+          "points": [],
+          "input": "3/2",
+          "direction": "",
+          "exprIdx": 1
         }
       }
     },
