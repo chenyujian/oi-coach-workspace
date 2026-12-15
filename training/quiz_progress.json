@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15T12:59:21.193Z",
+  "updatedAt": "2026-12-15T13:00:16.889Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -627,12 +627,11 @@
     "cards": {
       "gq-s1-c1": {
         "attempts": 1,
-        "askedCoachBeforeFirst": false,
-        "passed": true,
         "firstRaw": "7",
         "firstCorrect": true,
         "firstIndependent": true,
-        "lastErrorType": "",
+        "askedCoachBeforeFirst": false,
+        "passed": true,
         "passedAt": "2026-12-15T12:59:21.193Z",
         "draft": {
           "points": [
@@ -670,6 +669,31 @@
             }
           ],
           "input": "7",
+          "direction": "",
+          "exprIdx": null
+        }
+      },
+      "gq-s1-c2": {
+        "attempts": 1,
+        "askedCoachBeforeFirst": false,
+        "passed": true,
+        "firstRaw": "5",
+        "firstCorrect": true,
+        "firstIndependent": true,
+        "lastErrorType": "",
+        "passedAt": "2026-12-15T13:00:16.889Z",
+        "draft": {
+          "points": [
+            {
+              "x": 5,
+              "y": 4
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "input": "5",
           "direction": "",
           "exprIdx": null
         }
