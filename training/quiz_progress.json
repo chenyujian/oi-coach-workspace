@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15T13:06:48.368Z",
+  "updatedAt": "2026-12-15T13:08:21.872Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -500,7 +500,13 @@
   "mockSessions": {},
   "retestRecords": {},
   "habitChecks": {},
-  "dailyModeling": {},
+  "dailyModeling": {
+    "dm-w2": {
+      "status": "paused",
+      "date": "2026-12-15",
+      "ts": "2026-12-15T13:08:21.872Z"
+    }
+  },
   "combinatorics": {
     "practice": {
       "cb-s1-q1": {
