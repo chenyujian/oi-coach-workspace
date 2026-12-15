@@ -1,0 +1,30 @@
+{
+  "id": "2026-12-15-ff9a7509",
+  "title": "排列组合 · 第 4 关 · 数字位计数与有序循环代码",
+  "mode": "coach",
+  "subMode": "combo-lab-drill",
+  "comboLabId": "cb-s4-q3",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-15T13:53:58.846Z",
+  "updatedAt": "2026-12-15T13:54:06.073Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "这题我错选了「C. 271」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！",
+      "ts": "2026-12-15T13:53:58.846Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎲 第 1 关｜分清「至少一次」和「恰好一次」\n\n咱们把数字都写进三个格子，不够就在左边补 0：\n7 → 007　　70 → 070\n77 → 077　707 → 707\n\n拿演草纸圈出每个 7，这四个数中，哪些符合「7 恰好出现一次」？",
+      "model": "gpt-6.3-astra",
+      "duration": 7.1,
+      "ts": "2026-12-15T13:54:06.073Z"
+    }
+  ]
+}
