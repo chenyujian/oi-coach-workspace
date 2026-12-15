@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15T13:03:26.023Z",
+  "updatedAt": "2026-12-15T13:03:35.990Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -698,7 +698,7 @@
         }
       },
       "gq-s1-c3": {
-        "attempts": 6,
+        "attempts": 7,
         "firstRaw": ":3/2|expr=1",
         "firstCorrect": false,
         "firstIndependent": false,
@@ -708,7 +708,7 @@
         "passed": false,
         "draft": {
           "points": [],
-          "input": "3/2",
+          "input": "2/3",
           "direction": "",
           "exprIdx": 1
         }
