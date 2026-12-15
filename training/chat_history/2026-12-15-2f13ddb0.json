@@ -1,0 +1,89 @@
+{
+  "id": "2026-12-15-2f13ddb0",
+  "title": "八级客观复盘 · 2024.09",
+  "mode": "coach",
+  "subMode": "gesp8-obj-review",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "1694",
+  "activeProbKey": "1694",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": false,
+  "createdAt": "2026-12-15T13:27:00.619Z",
+  "updatedAt": "2026-12-15T13:28:28.515Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "慢放复盘【[GESP202409 八级] 客观题】的错题（先从第 1 题切入，当前最高折算 34/50 分）",
+      "ts": "2026-12-15T13:27:00.619Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎯 第 1 题｜第 1 关：拆解误选原因\n\n你可能把构造函数和析构函数的规则记反了。\n构造函数负责创建对象，不能写 virtual；析构函数负责销毁对象，可以写 virtual。\n举个例子：动物 → 猫 → 小猫，三层继承，动物的析构函数是虚函数。\n创建时依次构造：动物 → 猫 → 小猫。\n\n如果用动物指针删除这只小猫，三个析构函数应该按什么顺序执行？",
+      "model": "gpt-6.3-astra",
+      "duration": 7.1,
+      "ts": "2026-12-15T13:27:07.757Z"
+    },
+    {
+      "role": "user",
+      "text": "哦，应该是构造函数不能是虚函数。",
+      "ts": "2026-12-15T13:27:23.253Z"
+    },
+    {
+      "role": "assistant",
+      "text": "对！构造函数不能是虚函数，析构函数可以。\n\n🧪 第 1 题 · 第 2 关：变式验真\n\nC++ 中，class 和 struct 的成员默认访问权限分别是什么？\nA. public、private　　B. private、public\nC. private、private　 D. public、public",
+      "model": "gpt-6.3-astra",
+      "duration": 3.8,
+      "ts": "2026-12-15T13:27:27.237Z"
+    },
+    {
+      "role": "user",
+      "text": "但是Struct的里面的默认访问权限是Public吧？",
+      "ts": "2026-12-15T13:27:39.772Z"
+    },
+    {
+      "role": "assistant",
+      "text": "对！struct 的成员默认访问权限就是 public。\n\n🧪 第 1 题 · 第 2 关（继续）\n\n那 class 的成员默认访问权限是什么？请补全刚才的变式题答案。",
+      "model": "gpt-6.3-astra",
+      "duration": 3.1,
+      "ts": "2026-12-15T13:27:42.956Z"
+    },
+    {
+      "role": "user",
+      "text": "那这题选D还是选B呢？",
+      "ts": "2026-12-15T13:27:51.012Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🧪 第 1 题 · 第 2 关（变式辨析）\n\n注意，原题选「错误的说法」，变式选「正确的搭配」。\n\nB 和 D 的区别只在 class：\n`class Box { int x = 3; };`\n\n这里的 x 默认是 private 还是 public？所以变式选哪个？",
+      "model": "gpt-6.3-astra",
+      "duration": 7.1,
+      "ts": "2026-12-15T13:27:58.163Z"
+    },
+    {
+      "role": "user",
+      "text": "不是，我说的就是原题。",
+      "ts": "2026-12-15T13:28:05.761Z"
+    },
+    {
+      "role": "assistant",
+      "text": "明白了，你问的是原题，是我刚才理解错了。\n\n原题要求选出「错误的说法」：\nB：构造函数不可以为虚函数。\nD：struct 中成员的默认访问权限为 private。\n\n你刚才已经说出了这两条知识点。哪一句和你掌握的规则矛盾？",
+      "model": "gpt-6.3-astra",
+      "duration": 5.7,
+      "ts": "2026-12-15T13:28:11.521Z"
+    },
+    {
+      "role": "user",
+      "text": "哦哦哦，是选D。",
+      "ts": "2026-12-15T13:28:23.609Z"
+    },
+    {
+      "role": "assistant",
+      "text": "明白，你说的是原题选 D。先完成变式验真，再正式点选原题。\n\n🧪 第 1 题 · 第 2 关｜变式辨析\n\nC++ 中，class 和 struct 的成员默认访问权限分别是什么？\nA. public、private　　B. private、public\nC. private、private　 D. public、public\n\n这道变式你选哪个？",
+      "model": "gpt-6.3-astra",
+      "duration": 4.8,
+      "ts": "2026-12-15T13:28:28.515Z"
+    }
+  ]
+}
