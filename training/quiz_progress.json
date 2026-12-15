@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15T13:03:21.403Z",
+  "updatedAt": "2026-12-15T13:03:26.023Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -698,19 +698,19 @@
         }
       },
       "gq-s1-c3": {
-        "attempts": 5,
+        "attempts": 6,
         "firstRaw": ":3/2|expr=1",
         "firstCorrect": false,
         "firstIndependent": false,
         "askedCoachBeforeFirst": false,
         "firstErrorType": "sign_flip",
-        "lastErrorType": "axis_swap",
+        "lastErrorType": "sign_flip",
         "passed": false,
         "draft": {
           "points": [],
           "input": "3/2",
           "direction": "",
-          "exprIdx": 2
+          "exprIdx": 1
         }
       }
     },
