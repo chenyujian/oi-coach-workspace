@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15T13:37:30.157Z",
+  "updatedAt": "2026-12-15T13:38:21.397Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -653,6 +653,12 @@
         "wrongCount": 0,
         "lastPickedIdx": 1,
         "passedAt": "2026-12-15T13:37:30.157Z"
+      },
+      "cb-s5-q4": {
+        "status": "locked",
+        "attempts": 1,
+        "wrongCount": 1,
+        "lastPickedIdx": 2
       }
     },
     "exam": {
