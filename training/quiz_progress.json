@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15T13:26:49.099Z",
+  "updatedAt": "2026-12-15T13:33:05.381Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -482,6 +482,15 @@
     }
   },
   "objClearedAttempts": {
+    "1694": {
+      "6b1fc98320b06cac15410f0e": {
+        "1": "2026-12-15T13:28:47.690Z",
+        "3": "2026-12-15T13:30:15.417Z",
+        "5": "2026-12-15T13:31:00.519Z",
+        "9": "2026-12-15T13:31:52.924Z",
+        "12": "2026-12-15T13:33:05.381Z"
+      }
+    },
     "1709": {
       "6b180b1c3a38b3956930672b": {
         "6": "2026-12-14T12:43:05.400Z",
@@ -710,15 +719,14 @@
         "firstIndependent": false,
         "askedCoachBeforeFirst": false,
         "firstErrorType": "sign_flip",
-        "lastErrorType": "",
         "passed": true,
+        "passedAt": "2026-12-15T13:26:49.099Z",
         "draft": {
           "points": [],
           "input": "0.5",
           "direction": "down",
           "exprIdx": 0
-        },
-        "passedAt": "2026-12-15T13:26:49.099Z"
+        }
       }
     },
     "retest": {},
