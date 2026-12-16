@@ -4304,5 +4304,44 @@
         "verdicts": []
       }
     ]
+  },
+  {
+    "tid": "6b225c9e20b06cac1541447a",
+    "kind": "homework",
+    "title": "1216_1630_1800_陈彦旭",
+    "rule": "homework",
+    "beginAt": "2026-12-15T16:00:00.000Z",
+    "endAt": "2026-12-25T16:00:00.000Z",
+    "startAt": null,
+    "dateSort": "2026-12-15T16:00:00.000Z",
+    "problems": [
+      {
+        "pid": "1777",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "1562",
+        "title": "[ABC375F] Road Blocked",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "809",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
   }
 ]

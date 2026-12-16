@@ -10,10 +10,12 @@
   ],
   "is_objective": false,
   "statement": "\n\n## 题目描述\n\n小杨有⼀棵包含 $n$ 个节点的树，这棵树上的任意⼀个节点要么是白色，要么是黑色。\n\n小杨想知道相距最远的一对不同颜色节点的距离是多少。\n\n## 输入格式\n\n第一行包含⼀个正整数 $n$，代表树的节点数。\n\n第二行包含 $n$ 个非负整数 $a_1, a_2, \\cdots, a_n$（对于所有的 $1 \\le i \\le n$，均有 $a_i$ 等于 $0$ 或 $1$），其中如果 $a_i = 0$，则节点 $i$ 的颜色为白色；如果 $a_i = 1$，则节点 $i$ 的颜色为黑色。\n\n之后 $(n - 1)$ 行，每行包含两个正整数 $x_i, y_i$，代表存在一条连接节点 $x_i$ 和 $y_i$ 的边。\n\n保证输入的树中存在不同颜色的点。\n\n## 输出格式\n\n输出⼀个整数，代表相距最远的一对不同颜色节点的距离。\n\n## 输入输出样例 #1\n\n### 输入 #1\n\n```\n5\n0 1 0 1 0\n1 2\n1 3\n3 4\n3 5\n```\n\n### 输出 #1\n\n```\n3\n```\n\n## 说明/提示\n\n#### 样例解释\n\n相距最远的不同颜色的一对节点为节点 $2$ 和 $5$。\n\n#### 数据范围\n\n**本题采用捆绑测试。**\n\n| 子任务编号 | 得分 | $n$ | $a_i$ | 特殊条件 |\n| :--: | :--: | :--: | :--: | :--: |\n| $1$ |  $30$ | $\\le 10^5$ | $0 \\le a_i \\le 1$ | 树的形态为一条链 |\n| $2$ | $30$ | $\\le 10^3$ | $0 \\le a_i \\le 1$ | |\t\n| $3$ | $40$ | $\\le 10^5$ | $0 \\le a_i \\le 1$ | |\t\n\n对于全部数据，保证有 $1 \\le n \\le 10^5$，$0 \\le a_i \\le 1$。",
-  "attempts": 0,
-  "best_score": 0,
-  "trajectory": "",
-  "latest_verdict": "",
-  "latest_score": null,
-  "latest_code": ""
+  "attempts": 1,
+  "best_score": 100,
+  "trajectory": "AC",
+  "latest_verdict": "AC",
+  "latest_score": 100,
+  "latest_record_id": "6b225f4c20b06cac154144bc",
+  "latest_judge_at": "2026-12-16T09:52:15.443Z",
+  "latest_code": "#include<bits/stdc++.h>\r\n#define int long long\r\nusing namespace std;\r\nstruct node{\r\n\tint x,y;\r\n};\r\nint c[111111];\r\nvector<int>v[111111];\r\n\r\nint tlwp,tlbp;\r\nint tlwpd,tlbpd;\r\nint answ,ansb;\r\nvoid dfs1(int p,int cd,int f){\r\n\tif(c[p]==0){\r\n\t\tif(cd>tlwpd){\r\n\t\t\ttlwpd=cd;\r\n\t\t\ttlwp=p;\r\n\t\t}\r\n\t}else{\r\n\t\tif(cd>tlbpd){\r\n\t\t\ttlbpd=cd;\r\n\t\t\ttlbp=p;\r\n\t\t}\r\n\t}\r\n\tfor(int i=0;i<v[p].size();i++){\r\n\t\tif(f!=v[p][i]){\r\n\t\t\tdfs1(v[p][i],cd+1,p);\r\n\t\t}\r\n\t}\r\n}\r\nvoid dfs2(int p,int cd,int f){\r\n\tif(c[p]==1){\r\n\t\tansw=max(answ,cd);\r\n\t}\r\n\tfor(int i=0;i<v[p].size();i++){\r\n\t\tif(f!=v[p][i]){\r\n\t\t\tdfs2(v[p][i],cd+1,p);\r\n\t\t}\r\n\t}\r\n}\r\nvoid dfs3(int p,int cd,int f){\r\n\tif(c[p]==0){\r\n\t\tansb=max(ansb,cd);\r\n\t}\r\n\tfor(int i=0;i<v[p].size();i++){\r\n\t\tif(f!=v[p][i]){\r\n\t\t\tdfs3(v[p][i],cd+1,p);\r\n\t\t}\r\n\t}\r\n}\r\nsigned main(){\r\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\r\n\tint n;\r\n\tcin>>n;\r\n\tfor(int i=1;i<=n;i++){\r\n\t\tcin>>c[i];\r\n\t}\r\n\tfor(int i=1;i<n;i++){\r\n\t\tint x;\r\n\t\tint y;\r\n\t\tcin>>x;\r\n\t\tcin>>y;\r\n\t\tv[x].push_back(y);\r\n\t\tv[y].push_back(x);\r\n\t}\r\n\t\r\n\tdfs1(1,0,0);\r\n\tdfs2(tlwp,0,0);\r\n\tdfs3(tlbp,0,0);\r\n\tcout<<max(answ,ansb);\r\n\treturn 0;\r\n}\r\n"
 }
