@@ -15321,5 +15321,21 @@
     "judgeAt": "2026-12-15T14:02:22.512Z",
     "rejudged": false,
     "files": {}
+  },
+  {
+    "_id": "6b2257ea20b06cac154143d8",
+    "status": 6,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 1800,
+    "domainId": "system",
+    "score": 15,
+    "time": 7435.127,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-16T09:20:49.960Z",
+    "rejudged": false,
+    "contest": "6b19256c3a38b395693070a7",
+    "files": {}
   }
 ]

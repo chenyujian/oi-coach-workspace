@@ -53,10 +53,11 @@
           "模拟",
           "GESP八级"
         ],
-        "submissions": 1,
+        "submissions": 2,
         "bestScore": 25,
         "bestStatus": "RE",
         "verdicts": [
+          "RE",
           "RE"
         ]
       }
