@@ -12,11 +12,25 @@
       {
         "pid": "1777",
         "title": "CF1196F K-th Path",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "最短路",
+          "堆",
+          "Codeforces"
+        ],
+        "submissions": 9,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "CE",
+          "WA",
+          "WA",
+          "WA",
+          "WA",
+          "WA",
+          "WA",
+          "AC"
+        ]
       },
       {
         "pid": "1562",
