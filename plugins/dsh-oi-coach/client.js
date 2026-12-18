@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.5'
+    const APP_VERSION = '1.6.6'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.6',
+        date: '2026-12-18',
+        items: [
+          '🔁 采纳麒麒建议：从「八级客观真题卷」点进「慢放复盘 / 继续清错」时，会自动回到你刚才那份卷子的原有复盘对话继续聊（再也不重复新开空对话啦！）',
+          '📐 采纳麒麒建议：给教练立下「六年级数学起点」硬规矩——只要题目里遇到 sin/cos/tan、弧度、对数 log、余弦定理或中学以上数学符号，必须先用小学大白话 + 具体小数字讲清楚它代表什么，再带你算和出变式题！',
+        ],
+      },
       {
         version: 'v1.6.5',
         date: '2026-12-18',
@@ -2701,6 +2709,7 @@ window.__ModuleLoader__.load({
               title,
               mode,
               subMode,
+              previewQuery: mode === 'parent' ? '' : String(previewQuery || ''),
               turns: 1,
               updatedAt: nowIso,
               lastPreview: displayText.slice(0, 80),
@@ -7234,10 +7243,42 @@ window.__ModuleLoader__.load({
       })
     }
 
-    function launchObjReview(
+    async function launchObjReview(
       paper,
       returnNav = { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' },
     ) {
+      const pidStr = String(paper?.pid || '').trim()
+      const sessionStr = String(paper?.session || '').trim()
+      const expectedTitle = sessionStr ? `八级客观复盘 · ${sessionStr}` : ''
+      const isSameObjSession = (c) => {
+        if (!c || c.mode === 'parent' || c.subMode !== 'gesp8-obj-review') return false
+        const cPid = String(c.previewQuery || '').trim()
+        if (pidStr && cPid) return cPid === pidStr
+        return Boolean(expectedTitle && String(c.title || '').trim() === expectedTitle)
+      }
+      if (state.agyChat?.open && isSameObjSession(state.agyChat)) {
+        setState({
+          tab: 'coach',
+          returnNav,
+          showHistoryRail: false,
+          ...(state.problemPreview ? { showProblemPreview: true } : {}),
+        })
+        if (!state.problemPreview && pidStr) {
+          void fetchProblemPreview(pidStr, true)
+        }
+        return
+      }
+      const existingHit = (state.chatHistory || [])
+        .slice()
+        .sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')))
+        .find(isSameObjSession)
+      if (existingHit) {
+        await openChatFromHistory(existingHit.id)
+        if (state.agyChat?.open && state.agyChat?.chatId === existingHit.id) {
+          setState({ returnNav, showHistoryRail: false })
+        }
+        return
+      }
       const clearedMap = getObjClearedMapForPaper(paper)
       const wrongList = Array.isArray(paper.wrongQuestions) ? paper.wrongQuestions : []
       const firstObjQ = wrongList.find((q) => !clearedMap[String(q)]) ?? wrongList[0] ?? null
@@ -7245,7 +7286,7 @@ window.__ModuleLoader__.load({
       return launchCoachSession({
         presetId: 'oi-coach',
         subMode: 'gesp8-obj-review',
-        title: `八级客观复盘 · ${paper.session}`,
+        title: sessionStr ? `八级客观复盘 · ${sessionStr}` : `八级客观复盘 · #${pidStr || '客观卷'}`,
         displayText: `慢放复盘【${paper.title}】的错题（${firstObjQ ? `先从第 ${firstObjQ} 题切入，` : ''}当前最高折算 ${paper.scaledBest ?? '--'}/50 分）`,
         previewQuery: paper.pid,
         autoOpenPreview: true,

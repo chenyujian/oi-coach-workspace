@@ -3871,9 +3871,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.5, stale wording cleanup & v1.6.5 fixes assertions
+      // 5. Version 1.6.6, stale wording cleanup & v1.6.6 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.5', 'package.json version must be 1.6.5')
+      assert.equal(pkgJson.version, '1.6.6', 'package.json version must be 1.6.6')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3881,7 +3881,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.5') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.5 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.6') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.6 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3891,13 +3891,15 @@ if (process.platform !== 'win32') {
           idxSrc.includes('fallbackAgyErr') &&
           idxSrc.includes('Authentication required') &&
           idxSrc.includes('讲清正确底层原理') &&
-          idxSrc.includes('紧扣第 1 关刚刚讲透的'),
-        'index.js must guard both direct & fallback agy auth/net errors and require Stage-1 objective review to explain the right rule before matching Stage-2 variant',
+          idxSrc.includes('紧扣第 1 关刚刚讲透的') &&
+          idxSrc.includes('六年级数学起点硬护栏') &&
+          idxSrc.includes('严禁预设初中/高中/高等数学前置知识'),
+        'index.js must guard agy auth/net errors, Stage-1 objective explanation, and 6th-grade math baseline for sin/cos/tan/radians',
       )
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.5'",
+        "APP_VERSION = '1.6.6'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5428,15 +5430,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.5
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.5'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.5 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.6
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.6'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.6 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.5'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.5 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.6'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.6 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -7261,6 +7263,233 @@ await test('v1.6.5 Problem Images: /api/problem-preview rewrites file://, /api/p
     globalThis.window = prevWin
   }
   return 'problem-preview rewrite + /api/problem-image 200/405/400/403 + safe <img> rendering verified'
+})
+
+await test('v1.6.6 Obj-Review Resume: real /api/chats returns subMode+previewQuery, launchObjReview resumes existing session & handles empty paper.session without false matches', async () => {
+  const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  const tmpObjDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-obj-resume-'))
+  let disposeObj = null
+  const prevWin = globalThis.window
+  const prevDoc = globalThis.document
+  const prevLs = globalThis.localStorage
+  const prevSs = globalThis.sessionStorage
+  const prevFetch = globalThis.fetch
+  const effectCleanups = []
+  const openedChatIds = []
+  const newChatBodies = []
+
+  try {
+    // 1. Verify REAL /api/chats returns subMode + previewQuery on persisted gesp8-obj-review session
+    await fs.mkdir(path.join(tmpObjDir, 'training', 'chat_history'), { recursive: true })
+    await fs.writeFile(
+      path.join(tmpObjDir, 'training', 'chat_history', '2026-12-18-old1677.json'),
+      JSON.stringify(
+        {
+          id: '2026-12-18-old1677',
+          title: '八级客观复盘 · 2024.03',
+          mode: 'coach',
+          subMode: 'gesp8-obj-review',
+          previewQuery: '1677',
+          updatedAt: '2026-12-18T14:58:00Z',
+          messages: [{ role: 'user', text: '慢放复盘' }],
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    )
+    const realRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => realRoutes.set(p, handler) } })
+          }
+        },
+        on(ev, cb) {
+          if (ev === 'dispose') disposeObj = cb
+        },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpObjDir, enablePrewarm: false },
+    )
+    const { res: rChats, out: oChats, json: jChats } = makeRes()
+    await realRoutes.get('/dsh-oi-coach/api/chats')(makeReq('GET', '/dsh-oi-coach/api/chats'), rChats)
+    assert.equal(oChats.status, 200)
+    const realChats = jChats().chats || []
+    assert.equal(realChats.length, 1)
+    assert.equal(realChats[0].subMode, 'gesp8-obj-review', 'Real GET /api/chats MUST include subMode')
+    assert.equal(realChats[0].previewQuery, '1677', 'Real GET /api/chats MUST include previewQuery')
+
+    let capDef = null
+    const lsStub = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+    globalThis.localStorage = lsStub
+    globalThis.sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+    globalThis.window = {
+      __ModuleLoader__: { load(def) { capDef = def } },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      localStorage: lsStub,
+      sessionStorage: globalThis.sessionStorage,
+    }
+    globalThis.document = {
+      getElementById: () => null,
+      createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {}, focus: () => {} }),
+      head: { appendChild: () => {} },
+      body: { classList: { toggle: () => {}, remove: () => {} } },
+    }
+    new Function(clientCode)()
+    const mockReact = {
+      Fragment: Symbol('Fragment'),
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+      useSyncExternalStore: (_sub, getSnap) => getSnap(),
+      useEffect: (fn) => {
+        const cl = fn()
+        if (typeof cl === 'function') effectCleanups.push(cl)
+      },
+      useRef: (init) => ({ current: init }),
+      useState: (init) => [init, () => {}],
+    }
+    const mod = capDef.factory(() => mockReact)
+    const slots = {}
+    mod.apply({
+      slots: { inject: (_n, fn) => fn(), register: (m, c) => { slots[m.name] = c } },
+      inject: () => {},
+    })
+
+    const fakePapers = [
+      {
+        pid: '1677',
+        session: '2024.03',
+        title: '[GESP202403 八级] 客观题',
+        attempts: 1,
+        scaledBest: 32,
+        wrongQuestions: [9, 10],
+        wrongDetailPending: false,
+      },
+      {
+        pid: '1686',
+        session: '',
+        title: '[GESP202406 八级] 客观题',
+        attempts: 2,
+        scaledBest: 30,
+        wrongQuestions: [4, 7],
+        wrongDetailPending: false,
+      },
+      {
+        pid: '1694',
+        session: '',
+        title: '[GESP202409 八级] 客观题',
+        attempts: 1,
+        scaledBest: 34,
+        wrongQuestions: [2],
+        wrongDetailPending: false,
+      },
+    ]
+
+    globalThis.fetch = async (u, init = {}) => {
+      const urlObj = new URL(String(u), 'http://localhost')
+      if (urlObj.pathname === '/dsh-oi-coach/api/overview') {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            ok: true,
+            data: {
+              isWindows: true,
+              openai: { ready: true, model: 'gpt-6.3-astra' },
+              agy: { ready: true },
+              gesp8: { objectivePapers: fakePapers, problems: [] },
+              dailyPlan: { today: '2026-12-18', mode: 'today', activeDate: '2026-12-18', plans: [], activePlan: null },
+            },
+          }),
+        }
+      }
+      if (urlObj.pathname === '/dsh-oi-coach/api/chats') {
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, chats: realChats }) }
+      }
+      if (urlObj.pathname === '/dsh-oi-coach/api/chat') {
+        const cid = urlObj.searchParams.get('id')
+        openedChatIds.push(cid)
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            ok: true,
+            chat: {
+              ...realChats[0],
+              messages: [
+                { role: 'user', text: '慢放复盘' },
+                { role: 'assistant', text: '继续第 9 题' },
+              ],
+            },
+          }),
+        }
+      }
+      if (urlObj.pathname === '/dsh-oi-coach/api/problem-preview') {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({ ok: true, found: true, problem: { pid: '1677', isObjective: true, statement: '9. 扇形面积' } }),
+        }
+      }
+      if (urlObj.pathname === '/dsh-oi-coach/api/agy-chat') {
+        newChatBodies.push(JSON.parse(String(init.body || '{}')))
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, response: '好的开始' }) }
+      }
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true }) }
+    }
+
+    let tree = slots.main()
+    await findButtons(tree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+    tree = slots.main()
+    findButtons(tree).find((b) => flattenText(b).includes('八级冲刺')).props.onClick()
+    tree = slots.main()
+    findButtons(tree).find((b) => flattenText(b).includes('客观题')).props.onClick()
+    tree = slots.main()
+
+    // 2. Clicking review on #1677 (persisted via real /api/chats) resumes via GET /api/chat
+    const revBtn1677 = findButtons(tree).find((b) => flattenText(b).includes('慢放复盘'))
+    assert.ok(revBtn1677, 'Expected objective review launch button for #1677')
+    await revBtn1677.props.onClick()
+    assert.deepEqual(openedChatIds, ['2026-12-18-old1677'], 'launchObjReview must resume existing chat for #1677')
+    assert.equal(newChatBodies.length, 0, 'launchObjReview must NOT start a duplicate new chat when one already exists')
+
+    // 3. Launching #1686 (empty session) creates new chat with fallback title #1686 & populates previewQuery in chatHistory; launching #1694 does NOT false-match #1686
+    tree = slots.main()
+    findButtons(tree).find((b) => flattenText(b).includes('返回八级客观真题卷')).props.onClick()
+    tree = slots.main()
+    const reviewBtns = findButtons(tree).filter((b) => flattenText(b).includes('慢放复盘'))
+    assert.ok(reviewBtns.length >= 3, `Expected review buttons for #1677/#1686/#1694, got ${reviewBtns.length}`)
+    await reviewBtns[1].props.onClick()
+    assert.equal(newChatBodies.length, 1)
+    assert.equal(newChatBodies[0].previewQuery, '1686')
+    assert.equal(newChatBodies[0].title, '八级客观复盘 · #1686')
+
+    tree = slots.main()
+    findButtons(tree).find((b) => flattenText(b).includes('返回八级客观真题卷')).props.onClick()
+    tree = slots.main()
+    const reviewBtnsAfter = findButtons(tree).filter((b) => flattenText(b).includes('慢放复盘'))
+    await reviewBtnsAfter[2].props.onClick()
+    assert.equal(newChatBodies.length, 2, 'Paper #1694 with empty session must NOT false-match #1686')
+    assert.equal(newChatBodies[1].previewQuery, '1694')
+    assert.equal(newChatBodies[1].title, '八级客观复盘 · #1694')
+  } finally {
+    try { disposeObj?.() } catch {}
+    await fs.rm(tmpObjDir, { recursive: true, force: true }).catch(() => {})
+    for (const cl of effectCleanups) {
+      try { cl() } catch {}
+    }
+    globalThis.window = prevWin
+    globalThis.document = prevDoc
+    globalThis.localStorage = prevLs
+    globalThis.sessionStorage = prevSs
+    globalThis.fetch = prevFetch
+  }
+  return 'real /api/chats subMode+previewQuery + launchObjReview resume + empty-session isolation verified'
 })
 
 // =========================================================================
