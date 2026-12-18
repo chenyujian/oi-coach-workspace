@@ -2137,6 +2137,30 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
   const confirmations = sanitizeDailyPlanConfirmations(rawDoc?.confirmations)
   const rawPlans = Array.isArray(rawDoc?.plans) ? rawDoc.plans : []
 
+  const toLocalYmd = (val) => {
+    const s = String(val || '').trim()
+    if (!s) return ''
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+    const dt = new Date(s)
+    if (!Number.isNaN(dt.getTime())) return localDateStamp(dt)
+    const m = /^(\d{4}-\d{2}-\d{2})/.exec(s)
+    return m ? m[1] : ''
+  }
+  const maxYmd = (arr) => {
+    let best = ''
+    for (const v of arr) {
+      const y = toLocalYmd(v)
+      if (y && y > best) best = y
+    }
+    return best
+  }
+  const weekdayZh = (ymd) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '').trim())
+    if (!m) return ''
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+    return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getUTCDay()] || ''
+  }
+
   const evaluateItem = (rawItem, idx, planDate) => {
     const id = String(rawItem?.id || `${planDate}-item-${idx + 1}`).trim()
     const order = Number(rawItem?.order || idx + 1) || idx + 1
@@ -2154,6 +2178,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
     let progressText = ''
     let canParentConfirm = false
     let parentNote = ''
+    let completedDate = ''
 
     if (checkType === 'geo_quad_pilot') {
       const total = Number(data?.geoQuad?.summary?.totalPilot || 3)
@@ -2163,6 +2188,14 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       progressText = done
         ? `✓ 第 1 关试水卡已全部通关（${passed}/${total} 张）`
         : `当前已过 ${passed}/${total} 张（建议先独立画图填数）`
+      if (done) {
+        completedDate =
+          toLocalYmd(data?.geoQuad?.stage1CompletedDate || quizProgress?.geoQuadPilot?.stage1CompletedDate) ||
+          maxYmd([
+            ...(Array.isArray(data?.geoQuad?.pilotCards) ? data.geoQuad.pilotCards.map((c) => c?.passedAt) : []),
+            ...Object.values(quizProgress?.geoQuadPilot?.cards || {}).map((c) => c?.passedAt),
+          ])
+      }
     } else if (checkType === 'geo_quad_retest') {
       const cards = Array.isArray(data?.geoQuad?.retestCards) ? data.geoQuad.retestCards : []
       const total = cards.length || 3
@@ -2170,6 +2203,12 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       done = total > 0 && passed >= total
       statusTag = done ? 'done' : passed > 0 ? 'in_progress' : 'todo'
       progressText = done ? `✓ 隔天换图复测已通关（${passed}/${total} 张）` : `当前已过 ${passed}/${total} 张`
+      if (done) {
+        completedDate = maxYmd([
+          ...cards.map((c) => c?.passedAt),
+          ...Object.values(quizProgress?.geoQuadPilot?.retest || {}).map((c) => c?.passedAt),
+        ])
+      }
     } else if (checkType === 'combo_stage') {
       const stageNum = Math.max(1, Math.min(6, Number(check.stage || 1) || 1))
       const stObj = comboStages.find((s) => Number(s.order) === stageNum || String(s.id) === `s${stageNum}`)
@@ -2182,6 +2221,11 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       progressText = done
         ? `✓ 排列组合第 ${stageNum} 关已全通（${passed}/${total}）`
         : `第 ${stageNum} 关已过 ${passed}/${total} 题${locked > 0 ? `（${locked} 题待变式解锁）` : `（还剩 ${Math.max(0, total - passed)} 题）`}`
+      if (done) {
+        completedDate = maxYmd(
+          qs.map((q) => q?.passedAt || quizProgress?.combinatorics?.practice?.[q?.id]?.passedAt),
+        )
+      }
     } else if (checkType === 'combo_exam') {
       const examPassed = Boolean(data?.combinatorics?.summary?.examPassed)
       const best = data?.combinatorics?.summary?.examBestScore
@@ -2194,6 +2238,16 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
         : best !== null && best !== undefined
           ? `已测最高 ${best}/${examTotal} 题（目标 ≥ ${examPassScore}/${examTotal} 题）`
           : '尚未参加第 7 关闭卷综合测'
+      if (done) {
+        const attempts = Array.isArray(quizProgress?.combinatorics?.exam?.attempts)
+          ? quizProgress.combinatorics.exam.attempts
+          : []
+        completedDate = maxYmd(
+          attempts
+            .filter((a) => a?.passed || Number(a?.score) >= examPassScore)
+            .map((a) => a?.at || a?.ts || a?.date),
+        )
+      }
     } else if (checkType === 'obj_paper_clear') {
       const pid = String(check.pid || '').trim()
       const targetScore = Number(check.targetScore || 44) || 44
@@ -2229,6 +2283,12 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
           : wrongList.length > 0
             ? `${scorePrefix} ${displayScore ?? '--'}/50 · 错题已清 ${clearedCnt}/${wrongList.length}（剩 ${remaining} 题）`
             : `${scorePrefix} ${displayScore ?? '--'}/50（目标 ≥ ${targetScore}/50）`
+        if (done) {
+          completedDate =
+            wrongList.length > 0
+              ? maxYmd(wrongList.map((q) => clearedMap[String(q)])) || toLocalYmd(paper.latestAt)
+              : toLocalYmd(paper.latestAt)
+        }
       }
     } else if (checkType === 'obj_paper_score') {
       const pid = String(check.pid || '').trim()
@@ -2254,6 +2314,16 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
           : matched.length > 0
             ? `重刷最高 ${bestSince >= 0 ? bestSince : '--'}/50（目标 ≥ ${targetScore}/50）`
             : `待闭卷重刷（目标 ≥ ${targetScore}/50）`
+        if (done) {
+          completedDate = maxYmd(
+            matched
+              .filter((s) => {
+                const sc = scaleObjectiveTo50(Number(s?.score), maxScore)
+                return sc !== null && sc >= targetScore
+              })
+              .map((s) => s?.date || s?.timestamp),
+          )
+        }
       } else {
         const best = paper?.scaledBest ?? null
         done = best !== null && best >= targetScore
@@ -2263,6 +2333,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
           : best !== null
             ? `当前最高 ${best}/50（目标 ≥ ${targetScore}/50）`
             : `尚未提交（目标 ≥ ${targetScore}/50）`
+        if (done) completedDate = toLocalYmd(paper?.latestAt)
       }
     } else if (checkType === 'oj_ac') {
       const pid = String(check.pid || '').trim()
@@ -2290,6 +2361,23 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
         : bestScore >= 0
           ? `已提交 ${matched.length} 次（当前最高 ${bestScore} 分 · 待 AC）`
           : '尚未提交（进教练室攻克并 AC）'
+      if (done) {
+        completedDate =
+          maxYmd(
+            matched
+              .filter((s) => String(s?.verdict || '').toUpperCase() === 'AC')
+              .map((s) => s?.date || s?.timestamp),
+          ) ||
+          maxYmd(
+            solved
+              .filter(
+                (s) =>
+                  String(s?.pid || '').trim().toLowerCase() === pidLower &&
+                  (!checkPlatform || !s?.platform || String(s.platform).trim() === checkPlatform),
+              )
+              .map((s) => s?.date || s?.timestamp),
+          )
+      }
     } else if (checkType === 'daily_modeling') {
       const dm = data?.dailyModeling || {}
       const total = Number(dm.total || 12)
@@ -2312,6 +2400,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
             : targetCard?.status === 'paused'
               ? `⏸️ 上次先留白（${targetCard.title} · 今日回看冲过关）`
               : `待完成微卡：${targetCard ? targetCard.title : targetCardId}（纸笔不写代码，双关防蒙）`
+        if (done) completedDate = toLocalYmd(targetCard?.date)
       } else {
         const passedCnt = items.filter((it) => it?.status === 'passed').length
         const passedOnPlanDate = items.some((it) => it?.status === 'passed' && String(it?.date || '') === planDate)
@@ -2320,6 +2409,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
         progressText = done
           ? `⭐ ${planDate === todayStr ? '今日' : planDate} 已完成 5 分钟建模打卡`
           : `当前累计已过 ${passedCnt}/${total} 关（${planDate === todayStr ? '今日' : planDate} 待打卡）`
+        if (done) completedDate = planDate
       }
     } else if (checkType === 'parent_confirm') {
       const rec = confirmations[id]
@@ -2330,6 +2420,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       progressText = done
         ? `✅ 家长已确认通过${rec?.confirmedAt ? `（${String(rec.confirmedAt).slice(0, 10)}）` : ''}`
         : '⏳ 完成后找爸爸口述抽查（由 Mac 家长端确认）'
+      if (done) completedDate = toLocalYmd(rec?.confirmedAt)
     } else {
       progressText = '按步骤完成即可'
     }
@@ -2351,23 +2442,41 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       statusTag,
       progressText,
       canParentConfirm,
+      ...(completedDate ? { completedDate } : {}),
+      ...(rawItem?.carriedFrom ? { carriedFrom: String(rawItem.carriedFrom) } : {}),
       ...(parentNote ? { parentNote } : {}),
     }
   }
 
+  const summarizePlanItems = (items) => {
+    const requiredItems = items.filter((it) => it.required)
+    const optionalItems = items.filter((it) => !it.required)
+    const requiredDone = requiredItems.filter((it) => it.done).length
+    const optionalDone = optionalItems.filter((it) => it.done).length
+    const totalMinutes = requiredItems.reduce((sum, it) => sum + (it.estMinutes || 0), 0)
+    const allMinutes = items.reduce((sum, it) => sum + (it.estMinutes || 0), 0)
+    return {
+      requiredTotal: requiredItems.length,
+      requiredDone,
+      optionalTotal: optionalItems.length,
+      optionalDone,
+      totalCount: items.length,
+      doneCount: requiredDone + optionalDone,
+      totalMinutes,
+      allMinutes,
+      allRequiredDone: requiredItems.length > 0 && requiredDone >= requiredItems.length,
+    }
+  }
+
+  const rawPlanByDate = new Map()
   const evaluatedPlans = rawPlans
     .filter((p) => p && /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '').trim()))
     .map((p) => {
       const date = String(p.date).trim()
+      rawPlanByDate.set(date, p)
       const items = (Array.isArray(p.items) ? p.items : [])
         .map((it, idx) => evaluateItem(it, idx, date))
         .sort((a, b) => a.order - b.order)
-      const requiredItems = items.filter((it) => it.required)
-      const optionalItems = items.filter((it) => !it.required)
-      const requiredDone = requiredItems.filter((it) => it.done).length
-      const optionalDone = optionalItems.filter((it) => it.done).length
-      const totalMinutes = requiredItems.reduce((sum, it) => sum + (it.estMinutes || 0), 0)
-      const allMinutes = items.reduce((sum, it) => sum + (it.estMinutes || 0), 0)
       return {
         date,
         title: String(p.title || `${date} 每日任务`).trim(),
@@ -2375,17 +2484,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
         timeWindow: String(p.timeWindow || '').trim(),
         targetNote: String(p.targetNote || '').trim(),
         items,
-        summary: {
-          requiredTotal: requiredItems.length,
-          requiredDone,
-          optionalTotal: optionalItems.length,
-          optionalDone,
-          totalCount: items.length,
-          doneCount: requiredDone + optionalDone,
-          totalMinutes,
-          allMinutes,
-          allRequiredDone: requiredItems.length > 0 && requiredDone >= requiredItems.length,
-        },
+        summary: summarizePlanItems(items),
       }
     })
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -2393,11 +2492,247 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
   const todayPlan = evaluatedPlans.find((p) => p.date === todayStr) || null
   const upcomingPlan = evaluatedPlans.find((p) => p.date > todayStr) || null
   const recentPlan = [...evaluatedPlans].reverse().find((p) => p.date < todayStr) || null
-  const activePlan = todayPlan || upcomingPlan || recentPlan || null
-  const mode = todayPlan ? 'today' : upcomingPlan ? 'upcoming' : recentPlan ? 'recent' : 'empty'
+
+  let autoTodayPlan = null
+  if (!todayPlan && !upcomingPlan && evalCtx.autoGenerateToday !== false) {
+    const autoRawItems = []
+    const seenIds = new Set()
+    const carriedObjPids = new Set()
+    let hasRequiredDm = false
+    let hasRequiredObj = false
+    let hasGeo = false
+    let hasCombo = false
+    let carriedCount = 0
+
+    if (recentPlan) {
+      const rawRecent = rawPlanByDate.get(recentPlan.date)
+      const rawItems = Array.isArray(rawRecent?.items) ? rawRecent.items : []
+      const evalById = new Map(recentPlan.items.map((it) => [it.id, it]))
+      for (let i = 0; i < rawItems.length; i++) {
+        const rawIt = rawItems[i]
+        const rawId = String(rawIt?.id || `${recentPlan.date}-item-${i + 1}`).trim()
+        const ev = evalById.get(rawId)
+        if (!ev) continue
+        // 泛化的每日 5 分钟建模打卡不跨天顺延，由下方生成当日新鲜打卡项
+        if (ev.checkType === 'daily_modeling' && !rawIt?.check?.cardId) continue
+        // 已在早于今天的日期完成的项自动归档，未完成或今日刚完成的保留在今日清单中
+        if (ev.done && (!ev.completedDate || ev.completedDate < todayStr)) continue
+        if (seenIds.has(rawId)) continue
+        seenIds.add(rawId)
+        carriedCount += 1
+        autoRawItems.push({ ...rawIt, carriedFrom: recentPlan.date })
+        if (ev.checkType === 'daily_modeling' && rawIt?.required !== false) hasRequiredDm = true
+        if (ev.checkType === 'obj_paper_clear' || ev.checkType === 'obj_paper_score') {
+          if (rawIt?.check?.pid) carriedObjPids.add(String(rawIt.check.pid).trim())
+          if (rawIt?.required !== false) hasRequiredObj = true
+        }
+        if (ev.checkType === 'geo_quad_pilot' || ev.checkType === 'geo_quad_retest') hasGeo = true
+        if (ev.checkType === 'combo_stage' || ev.checkType === 'combo_exam') hasCombo = true
+      }
+    }
+
+    // 1. 几何试水 / 到期隔天换图复测
+    if (!hasGeo && data?.geoQuad) {
+      const totalPilot = Number(data.geoQuad.summary?.totalPilot || 0)
+      const passedPilot = Number(data.geoQuad.summary?.passedCount || 0)
+      const pilotCompletedDate =
+        toLocalYmd(data.geoQuad.stage1CompletedDate || quizProgress?.geoQuadPilot?.stage1CompletedDate) ||
+        maxYmd((data.geoQuad.pilotCards || []).map((c) => c?.passedAt))
+      const retestCards = Array.isArray(data.geoQuad.retestCards) ? data.geoQuad.retestCards : []
+      const retestDueDate = toLocalYmd(data.geoQuad.retestDueDate || quizProgress?.geoQuadPilot?.retestDueDate)
+      const retestDueNow = Boolean(data.geoQuad.retestDueNow || (retestDueDate && retestDueDate <= todayStr))
+      const retestAllPassed = retestCards.length > 0 && retestCards.every((c) => c?.passed)
+      const retestCompletedDate = maxYmd([
+        ...retestCards.map((c) => c?.passedAt),
+        ...Object.values(quizProgress?.geoQuadPilot?.retest || {}).map((c) => c?.passedAt),
+      ])
+      if (totalPilot > 0 && (passedPilot < totalPilot || pilotCompletedDate === todayStr)) {
+        autoRawItems.push({
+          id: `auto-${todayStr}-geo-pilot`,
+          title: '看图读式｜几何第 1 关（3 张图热身）',
+          subtitle: '先独立在网格上点选与填数（沿格线走 / 拉直线 / 每右移 1 格高度变化），独立首答最有含金量',
+          category: 'geo',
+          estMinutes: 10,
+          required: true,
+          check: { type: 'geo_quad_pilot' },
+          action: { kind: 'geo_quad', scope: 'pilot', label: '📐 直达几何第 1 关 →' },
+        })
+      } else if (retestDueNow && retestCards.length > 0 && (!retestAllPassed || retestCompletedDate === todayStr)) {
+        autoRawItems.push({
+          id: `auto-${todayStr}-geo-retest`,
+          title: '看图读式｜隔天换图复测（3 张新图）',
+          subtitle: '隔天换一组坐标图闭卷检验，独立一次答对即稳过关',
+          category: 'geo',
+          estMinutes: 10,
+          required: true,
+          check: { type: 'geo_quad_retest' },
+          action: { kind: 'geo_quad', scope: 'retest', label: '📐 开始换图复测 →' },
+        })
+      }
+    }
+
+    // 2. 每日 5 分钟无代码建模热身
+    const dmItems = Array.isArray(data?.dailyModeling?.items) ? data.dailyModeling.items : []
+    if (!hasRequiredDm && dmItems.length > 0) {
+      const nextDmCard =
+        dmItems.find((x) => x?.id === data.dailyModeling.recommendedId && x?.status !== 'passed') ||
+        dmItems.find((x) => x?.status !== 'passed') ||
+        null
+      const dmPassedToday =
+        Boolean(data.dailyModeling.todayPassed) ||
+        dmItems.some((it) => it?.status === 'passed' && toLocalYmd(it?.date) === todayStr)
+      if (nextDmCard || dmPassedToday) {
+        autoRawItems.push({
+          id: `auto-${todayStr}-dm`,
+          title: '每日 5 分钟无代码建模打卡',
+          subtitle: nextDmCard
+            ? `推荐微卡：${nextDmCard.title}（先用纸笔推演，双关验真自动亮绿勾）`
+            : '今日已完成 5 分钟建模双关验真打卡',
+          category: 'modeling',
+          estMinutes: 6,
+          required: true,
+          check: { type: 'daily_modeling' },
+          action: {
+            kind: 'daily_modeling',
+            ...(nextDmCard?.id ? { cardId: nextDmCard.id } : {}),
+            label: '⏱️ 开始 5 分钟建模 →',
+          },
+        })
+      }
+    }
+
+    // 3. 排列组合下一未通关卡（或第 7 关综合测）
+    if (!hasCombo && comboStages.length > 0) {
+      const sortedStages = [...comboStages].sort((a, b) => Number(a?.order || 0) - Number(b?.order || 0))
+      let targetStage = null
+      for (const st of sortedStages) {
+        const qs = Array.isArray(st?.questions) ? st.questions : []
+        const allPassed = qs.length > 0 && qs.every((q) => q?.status === 'passed')
+        const stCompletedDate = maxYmd(
+          qs.map((q) => q?.passedAt || quizProgress?.combinatorics?.practice?.[q?.id]?.passedAt),
+        )
+        if (!allPassed || stCompletedDate === todayStr) {
+          targetStage = st
+          break
+        }
+      }
+      if (targetStage) {
+        const stNum = Number(targetStage.order || 1) || 1
+        autoRawItems.push({
+          id: `auto-${todayStr}-combo-s${stNum}`,
+          title: `攻克排列组合第 ${stNum} 关${targetStage.title ? ` · ${targetStage.title}` : ''}`,
+          subtitle: '先在演草纸画小例子列举规律，不要靠心算猜数',
+          category: 'combinatorics',
+          estMinutes: 25,
+          required: true,
+          check: { type: 'combo_stage', stage: stNum },
+          action: { kind: 'combinatorics', stage: stNum, label: `🎲 直达排列组合第 ${stNum} 关 →` },
+        })
+      } else if (data?.combinatorics?.summary) {
+        const examPassScore = Number(data.combinatorics.summary.examPassScore || 10) || 10
+        const examAttempts = Array.isArray(quizProgress?.combinatorics?.exam?.attempts)
+          ? quizProgress.combinatorics.exam.attempts
+          : Array.isArray(data?.combinatorics?.progress?.exam?.attempts)
+            ? data.combinatorics.progress.exam.attempts
+            : []
+        const examCompletedDate = maxYmd(
+          examAttempts
+            .filter((a) => a?.passed || Number(a?.score) >= examPassScore)
+            .map((a) => a?.at || a?.ts || a?.date),
+        )
+        if (!data.combinatorics.summary.examPassed || examCompletedDate === todayStr) {
+          autoRawItems.push({
+            id: `auto-${todayStr}-combo-exam`,
+            title: '挑战排列组合第 7 关闭卷综合测',
+            subtitle: '12 题限时闭卷检验，目标 ≥ 10/12 题稳过关',
+            category: 'combinatorics',
+            estMinutes: 25,
+            required: true,
+            check: { type: 'combo_exam' },
+            action: { kind: 'combinatorics', stage: 'exam', label: '🎯 开始第 7 关综合测 →' },
+          })
+        }
+      }
+    }
+
+    // 4. 待清零错题的八级客观真题卷
+    if (!hasRequiredObj && objPapers.length > 0) {
+      let targetPaper = null
+      for (const p of objPapers) {
+        const pid = String(p?.pid || '').trim()
+        if (!pid || carriedObjPids.has(pid) || Number(p?.attempts || 0) <= 0) continue
+        if (p.wrongDetailPending) {
+          targetPaper = p
+          break
+        }
+        const resolved = resolveObjClearedForSubmission(
+          p.pid,
+          p.submissionKey,
+          p.latestAt,
+          quizProgress?.objCleared || {},
+          quizProgress?.objClearedAttempts || {},
+        )
+        const clearedMap = resolved?.activeMap || {}
+        const wrongList = Array.isArray(p.wrongQuestions) ? p.wrongQuestions : []
+        const remaining = wrongList.filter((q) => !clearedMap[String(q)]).length
+        const clearedDate = maxYmd(wrongList.map((q) => clearedMap[String(q)]))
+        if (remaining > 0 || (wrongList.length > 0 && clearedDate === todayStr)) {
+          targetPaper = p
+          break
+        }
+      }
+      if (targetPaper) {
+        autoRawItems.push({
+          id: `auto-${todayStr}-obj-${targetPaper.pid}`,
+          title: `清零客观卷 #${targetPaper.pid}${targetPaper.title ? `（${targetPaper.title}）` : ''}`,
+          subtitle: '逐题过同考点变式验真清零，稳固 GESP 八级客观题 44+ 线',
+          category: 'objective',
+          estMinutes: 30,
+          required: true,
+          check: { type: 'obj_paper_clear', pid: String(targetPaper.pid), targetScore: 44 },
+          action: { kind: 'obj_review', pid: String(targetPaper.pid), label: `🩺 清零 #${targetPaper.pid} 错题 →` },
+        })
+      }
+    }
+
+    if (autoRawItems.length > 0) {
+      const reqRaw = autoRawItems.filter((it) => it.required !== false)
+      const optRaw = autoRawItems.filter((it) => it.required === false)
+      const orderedRaw = [...reqRaw, ...optRaw].map((it, idx) => ({ ...it, order: idx + 1 }))
+      const evaluatedAutoItems = orderedRaw.map((it, idx) => evaluateItem(it, idx, todayStr))
+      const focusNames = evaluatedAutoItems
+        .filter((it) => it.required)
+        .slice(0, 3)
+        .map((it) => it.title)
+        .join(' + ')
+      const wk = weekdayZh(todayStr)
+      autoTodayPlan = {
+        date: todayStr,
+        autoGenerated: true,
+        ...(recentPlan?.date ? { carriedFrom: recentPlan.date } : {}),
+        title: `${wk ? `${wk} ` : ''}GESP 八级冲刺任务单（自动更新）`,
+        subtitle:
+          carriedCount > 0
+            ? `已自动更新到 ${todayStr}，自动顺延未完成项并结合最新学情补齐今日清单；每做完一项系统自动点亮绿勾`
+            : `已自动更新到 ${todayStr}，按当前最新进度生成今日任务单；每做完一项系统自动点亮绿勾`,
+        timeWindow: '放学后自由时段',
+        targetNote: focusNames || '按序号逐项推进，状态好再做选做加餐，不求贪多，只求真懂',
+        items: evaluatedAutoItems,
+        summary: summarizePlanItems(evaluatedAutoItems),
+      }
+      evaluatedPlans.push(autoTodayPlan)
+      evaluatedPlans.sort((a, b) => a.date.localeCompare(b.date))
+    }
+  }
+
+  const effectiveTodayPlan = todayPlan || autoTodayPlan
+  const activePlan = effectiveTodayPlan || upcomingPlan || recentPlan || null
+  const mode = effectiveTodayPlan ? 'today' : upcomingPlan ? 'upcoming' : recentPlan ? 'recent' : 'empty'
   const modeLabel =
     mode === 'today'
-      ? '今日任务'
+      ? activePlan?.autoGenerated
+        ? '今日任务（自动更新）'
+        : '今日任务'
       : mode === 'upcoming'
         ? activePlan.date === tomorrowStr
           ? '明日任务预告'
@@ -3774,15 +4109,18 @@ export function apply(ctx, config) {
       if (changed.some((f) => f === 'plugins/dsh-oi-coach/client.js')) {
         syncState.pluginUpdated = true
       }
-      if (changed.some((f) => f === 'plugins/dsh-oi-coach/index.js' || f === 'plugins/dsh-oi-coach/review-center.js' || f === 'plugins/dsh-oi-coach/cordis.patch.yml')) {
+      if (
+        changed.some(
+          (f) =>
+            f === 'plugins/dsh-oi-coach/index.js' ||
+            f === 'plugins/dsh-oi-coach/review-center.js' ||
+            f === 'plugins/dsh-oi-coach/cordis.patch.yml' ||
+            f === 'plugins/dsh-oi-coach/package.json',
+        )
+      ) {
+        // 不再在后台静默同步时 touch cordis.yml，避免学习途中触发宿主热重载把孩子踢出 OI 学习台；
+        // 仅置位 backendUpdated，等孩子主动点击顶栏升级提醒后提示重启 DeepSeek Harness 生效。
         syncState.backendUpdated = true
-        try {
-          const cordisYml = path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'cordis.yml')
-          const nowDate = new Date()
-          await fs.utimes(cordisYml, nowDate, nowDate)
-        } catch {
-          // ignore if host profile path differs
-        }
       }
     } catch {
       // ignore diff error
@@ -7828,8 +8166,8 @@ export function apply(ctx, config) {
                       '【专项模式 · GESP 八级客观真题卷错题三关清零（① 拆原题 → ② 同考点变式验真 → ③ 亲手选对原题选项才打绿勾）】',
                       '- 孩子已经在信奥李拜天交过本套客观卷，现在来逐道清零错题。**严禁一次性列出整套卷 1~25 题的完整答案表，也严禁直接报出正确答案！**',
                       '- 对每一道错题必须走完【三关解锁制】：',
-                      '  - **第 1 关（拆错因，严禁提前问原题选项字母）**：只聚焦他点名的那 1 道题（若未指定且上方已列出答错题号，优先挑第 1 道未清零错题），先用极简小例子（如 N = 3~4、小二叉树、3 行 C++ 继承小片段）拆穿他误选思路为什么错、讲清判定规则；**严禁在第 1 关就让孩子说出原题的最终选项字母或原题数值答案**（避免和第 3 关重复作答，引起厌烦）！只要孩子明白错因或算出小例子，立刻直接进入第 2 关出变式题。',
-                      '  - **第 2 关（🧪 同考点变式验真）**：基于同一考点只改极小参数（如 N = 3~6）或微调 1 个条件，现出 **1 道可手算核验的新客观变式题**（单选 A/B/C/D 或判断 对/错，不给提示、不露答案）；当孩子**独立答对变式题**后，请简短肯定并提醒“变式已过关，左侧原题答题入口已解锁，请一次选出原题正确选项”，且必须在回复最后一行单独附上系统隐藏标记 `[[OBJ_VARIANT_PASS:题号]]`（例如 `[[OBJ_VARIANT_PASS:15]]`）。若变式答错则绝不附该标记，继续拆 1 步直到真懂。',
+                      '  - **第 1 关（拆错因 + 讲清正确底层原理，严禁提前问原题选项字母）**：只聚焦他点名的那 1 道题（若未指定且上方已列出答错题号，优先挑第 1 道未清零错题），必须同时讲透两件事：① 用极简小例子（如 N = 3~4、小二叉树、3 行 C++ 继承小片段）拆穿他误选思路为什么错；② 用 1~2 句大白话讲清楚**本题真正成立的核心规则/为什么正确概念是对的**（严禁只排除了他选的那个错选项、没讲清正确知识点就直接跳去考变式，也严禁用半截子标题把孩子误导到另一个错选项！若孩子指出你刚才表述不严谨或讲偏了，必须先坦诚认错致谢再纠正）；**严禁在第 1 关就让孩子说出原题的最终选项字母或原题数值答案**（避免和第 3 关重复作答，引起厌烦）！确认他听懂错因和正确原理后，再进入第 2 关出变式题。',
+                      '  - **第 2 关（🧪 同考点变式验真）**：必须紧扣第 1 关刚刚讲透的**同一个知识点/判定规则**（严禁突然换一个第 1 关完全没讲过的新语法或新概念来考！），只改极小参数（如 N = 3~6）或微调 1 个条件，现出 **1 道可手算核验的新客观变式题**（单选 A/B/C/D 或判断 对/错，不给提示、不露答案）；当孩子**独立答对变式题**后，请简短肯定并提醒“变式已过关，左侧原题答题入口已解锁，请一次选出原题正确选项”，且必须在回复最后一行单独附上系统隐藏标记 `[[OBJ_VARIANT_PASS:题号]]`（例如 `[[OBJ_VARIANT_PASS:15]]`）。若变式答错则绝不附该标记，继续拆 1 步直到真懂。',
                       '  - **第 3 关（🎯 原题一次终选）**：当孩子通过左侧原题入口提交原题最终答案时，请严格手算核对原题：**只有在确认完全选对时**，用极简 1 句肯定 + 1 句防坑口诀回复，并在最后一行单独附上系统隐藏标记 `[[OBJ_CLEARED:题号]]`（例如 `[[OBJ_CLEARED:15]]`，前端会自动打绿勾并自动切换下一题开讲）；若选错了**严禁附上 `[[OBJ_CLEARED:...]]` 也严禁报出答案**，点出算错点让他重新在左侧点选！',
                       '- 【防 AI 编题算错硬护栏】：出任何变式题前，必须在内部先逐步手算核对，确保题干无歧义、4 个选项互斥且唯一正确；严禁凭空编造超长复杂 C++ 读程序题或无法口算核验的题！若孩子直接点「出 1 道变式题考我」，直接进入第 2 关出题考他。',
                     ]
@@ -8206,6 +8544,13 @@ export function apply(ctx, config) {
             onDelta: onStreamDelta,
           })
 
+        const isTransientAgyNetErrMsg = (msg) =>
+          /FetchAvailableModels|Eligibility check|loadCodeAssist|\bEOF\b|ECONNRESET|ETIMEDOUT/i.test(String(msg || ''))
+        const isAgyAuthErrMsg = (msg) =>
+          /Authentication required|Please visit the URL to log in|accounts\.google\.com\/o\/oauth2|\boauth2\b|invalid_grant|unauthenticated|login required/i.test(
+            String(msg || ''),
+          )
+
         if (useOpenAiFirst) {
           try {
             turnOut = await runViaOpenAi(chosenModel, finalPrompt)
@@ -8226,7 +8571,18 @@ export function apply(ctx, config) {
                 res.write(JSON.stringify({ type: 'meta', model: chosenModel, chatId: resolvedChatId }) + '\n')
               }
               const agyPrompt = await buildFinalPrompt(hasPriorMessagesWithoutConv, { statelessOpenAi: false })
-              turnOut = await runViaAgy(chosenModel, agyPrompt)
+              try {
+                turnOut = await runViaAgy(chosenModel, agyPrompt)
+              } catch (fallbackAgyErr) {
+                const fbMsg = String(fallbackAgyErr?.stderr || fallbackAgyErr?.message || '')
+                if (isAgyAuthErrMsg(fbMsg)) {
+                  throw new Error('主力 GPT-6.3 Astra 刚才网络波动，备用 Gemini 外脑登录态已过期；请点重新发送重试一次，或让爸爸帮忙重新登录 agy。')
+                }
+                if (isTransientAgyNetErrMsg(fbMsg)) {
+                  throw new Error('主力通道与备用 Gemini 网络代理均出现短暂波动（EOF），请稍等 3 秒后重试。')
+                }
+                throw fallbackAgyErr
+              }
             } else {
               throw oaErr
             }
@@ -8236,15 +8592,18 @@ export function apply(ctx, config) {
             turnOut = await runViaAgy(chosenModel, finalPrompt)
           } catch (agyErr) {
             const agyErrMsg = String(agyErr?.stderr || agyErr?.message || '')
-            const isTransientAgyNetErr = /FetchAvailableModels|Eligibility check|loadCodeAssist|\bEOF\b|ECONNRESET|ETIMEDOUT/i.test(agyErrMsg)
+            const isTransientAgyNetErr = isTransientAgyNetErrMsg(agyErrMsg)
+            const isAgyAuthErr = isAgyAuthErrMsg(agyErrMsg)
             const isRecoverableAgyErr =
-              isTransientAgyNetErr || /quota|resource_exhausted|429|limit|not recognized|启动失败/i.test(agyErrMsg)
+              isTransientAgyNetErr ||
+              isAgyAuthErr ||
+              /quota|resource_exhausted|429|limit|not recognized|启动失败/i.test(agyErrMsg)
             if (
               mode === 'coach' &&
               hasOpenAiKey &&
               !emittedDelta &&
               !ac.signal.aborted &&
-              (reqModel === 'auto' ? isRecoverableAgyErr : isTransientAgyNetErr)
+              (reqModel === 'auto' ? isRecoverableAgyErr : isTransientAgyNetErr || isAgyAuthErr)
             ) {
               chosenModel = OPENAI_COACH_MODEL
               job.model = OPENAI_COACH_MODEL
@@ -8253,6 +8612,8 @@ export function apply(ctx, config) {
               }
               const oaPrompt = await buildFinalPrompt(false, { statelessOpenAi: true })
               turnOut = await runViaOpenAi(chosenModel, oaPrompt)
+            } else if (isAgyAuthErr) {
+              throw new Error('Gemini 外脑登录态已过期，请直接切换顶部模型为 GPT-6.3 Astra (High)，或让爸爸帮忙重新登录一次 agy 账号。')
             } else if (isTransientAgyNetErr) {
               throw new Error('Gemini 外脑网络代理暂时波动（EOF），请直接切换顶部模型为 GPT-6.3 Astra (High) 或稍后重试。')
             } else {

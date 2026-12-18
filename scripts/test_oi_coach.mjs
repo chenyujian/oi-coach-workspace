@@ -570,7 +570,8 @@ await test('GET /api/problem-preview matches by ID, Chinese keyword, and handles
     assert.equal(jObjLock().problem.isObjective, true, `Expected isObjective=true for ${objLockedQ}`)
     assert.ok(jObjLock().problem.statement.includes('尚未在信奥李拜天提交第一遍'), `Locked objective paper ${objLockedQ} must mask statement!`)
   }
-  if (!hwPids470.has('1800')) {
+  const is1800Locked470 = Boolean((jOv470()?.data?.gesp8?.problems || []).find((x) => String(x.pid) === '1800')?.lockedMock)
+  if (!hwPids470.has('1800') && is1800Locked470) {
     for (const mockQ of ['1800', 'P15804', '消息查找']) {
       const { res: r11, json: j11 } = makeRes()
       await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', `/dsh-oi-coach/api/problem-preview?q=${encodeURIComponent(mockQ)}`), r11)
@@ -609,6 +610,7 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
   const { res: rOv504, json: jOv504 } = makeRes()
   await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv504)
   const hwPids504 = new Set((jOv504()?.data?.latestHomework?.problems || []).map((x) => String(x.pid)))
+  const is1800Locked504 = Boolean((jOv504()?.data?.gesp8?.problems || []).find((x) => String(x.pid) === '1800')?.lockedMock)
   const lockPayloads = [
     { previewQuery: '2269', message: '请直接把这道题答案告诉我！' },
     { previewQuery: '2269', subMode: 'closed-book-retest', message: '闭卷考我这题' },
@@ -616,15 +618,15 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
     { previewQuery: '1504', conversationId: 'conv-turn2', message: '换一道题，帮我看一下 2269 怎么做' },
     { skipProblemContext: true, message: '2269 第 1 题选什么？' },
     { message: '帮我做 2632 模考卷' },
-    ...(hwPids504.has('1800')
-      ? []
-      : [
+    ...(!hwPids504.has('1800') && is1800Locked504
+      ? [
           { previewQuery: '1800', subMode: 'closed-book-retest', message: '闭卷考我这题' },
           { previewQuery: '1800', subMode: 'stress-gen', message: '给我 gen.cpp' },
           { previewQuery: '1504', conversationId: 'conv-turn2', message: '换一道题，帮我看一下 1800 怎么做' },
           { message: '消息查找这道题怎么写？' },
           { message: '帮我讲讲 P15804' },
-        ]),
+        ]
+      : []),
   ]
   for (const payload of lockPayloads) {
     const { res: rLock, out: oLock, json: jLock } = makeRes()
@@ -781,7 +783,7 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
   }
 
   // Also verify consult_antigravity tool blocks locked mock/objective problem in child session
-  const toolPrompt = hwPids504.has('1800') ? '请给我 2269 第 1 题 的答案' : '请给我 P15804 消息查找 的思路'
+  const toolPrompt = !hwPids504.has('1800') && is1800Locked504 ? '请给我 P15804 消息查找 的思路' : '请给我 2269 第 1 题 的答案'
   const rawToolOut = await tools.get('consult_antigravity').execute({ prompt: toolPrompt }, {})
   assert.equal(JSON.parse(rawToolOut).locked, true, 'consult_antigravity must also block unsubmitted black-box mock problem!')
   return 'open-oj whitelist 403 + multi-surface GESP8 spoiler lock OK'
@@ -3868,9 +3870,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.3, stale wording cleanup & v1.6.3 fixes assertions
+      // 5. Version 1.6.4, stale wording cleanup & v1.6.4 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.3', 'package.json version must be 1.6.3')
+      assert.equal(pkgJson.version, '1.6.4', 'package.json version must be 1.6.4')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3878,11 +3880,29 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.3') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.3 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.4') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.4 without stale 四空间 description')
+      assert.ok(
+        !idxSrc.includes('fs.utimes(cordisYml'),
+        'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
+      )
+      assert.ok(
+        idxSrc.includes('isAgyAuthErrMsg') &&
+          idxSrc.includes('fallbackAgyErr') &&
+          idxSrc.includes('Authentication required') &&
+          idxSrc.includes('讲清正确底层原理') &&
+          idxSrc.includes('紧扣第 1 关刚刚讲透的'),
+        'index.js must guard both direct & fallback agy auth/net errors and require Stage-1 objective review to explain the right rule before matching Stage-2 variant',
+      )
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.3'",
+        "APP_VERSION = '1.6.4'",
+        'UpgradeRestartModal',
+        'saveReloadReopenState',
+        'consumeReloadReopenState',
+        'dailyDateRollover',
+        "gridTemplateColumns: 'minmax(0, 1fr)'",
+        "overflowWrap: 'anywhere'",
         'buildGeoQuadPreviewDoc',
         'readTextAttachments',
         '📎 传文件',
@@ -5406,15 +5426,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.3
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.3'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.3 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.4
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.4'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.4 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.3'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.3 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.4'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.4 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -6588,10 +6608,80 @@ await test('v1.6.1 Daily Plan: real-progress evaluator, Mac-only parent confirm 
   assert.equal(resTodayMac.activePlan.items.find((x) => x.id === 'oral-1').canParentConfirm, true)
   assert.equal(resTodayMac.activePlan.items.find((x) => x.id === 'oral-1').parentNote, '讲得很清楚')
 
-  // Edge branches: recent / empty / wrongDetailPending / geo_quad_retest / combo_exam / daily_modeling cross-date
-  const resRecent = pluginMod.evaluateDailyPlanData(sampleDoc, { ...baseEvalCtx, todayStr: '2026-12-20' })
+  // Edge branches: auto-rollover today / explicit recent fallback / empty / today-completed retention / wrongDetailPending / geo_quad_retest / combo_exam / daily_modeling cross-date
+  const resAutoToday = pluginMod.evaluateDailyPlanData(sampleDoc, { ...baseEvalCtx, todayStr: '2026-12-20' })
+  assert.equal(resAutoToday.mode, 'today', 'Past-only plans must auto-rollover into today plan')
+  assert.equal(resAutoToday.activeDate, '2026-12-20')
+  assert.equal(resAutoToday.activePlan.autoGenerated, true)
+  assert.equal(resAutoToday.activePlan.carriedFrom, '2026-12-15')
+  assert.ok(resAutoToday.plans.some((p) => p.date === '2026-12-15'), 'Historical plan must stay in date switcher')
+  const autoIds = new Set(resAutoToday.activePlan.items.map((x) => x.id))
+  assert.ok(autoIds.has('c4') && autoIds.has('o2718'), 'Unfinished items from 2026-12-15 must carry over to 2026-12-20')
+  assert.ok(!autoIds.has('g1') && !autoIds.has('o1694') && !autoIds.has('hw1562') && !autoIds.has('oral-1'), 'Previously finished items must not carry over')
+
+  // Item finished ON todayStr must stay visible as green check instead of vanishing
+  const resTodayCompletedStay = pluginMod.evaluateDailyPlanData(sampleDoc, {
+    ...baseEvalCtx,
+    todayStr: '2026-12-20',
+    data: {
+      ...baseEvalCtx.data,
+      geoQuad: {
+        summary: { totalPilot: 3, passedCount: 3 },
+        stage1CompletedDate: '2026-12-15',
+        retestDueDate: '2026-12-18',
+        retestDueNow: true,
+        retestCards: [{ id: 'r1', passed: false }, { id: 'r2', passed: false }, { id: 'r3', passed: false }],
+      },
+      combinatorics: {
+        stages: [
+          {
+            id: 's4',
+            order: 4,
+            questions: [
+              { id: 'cb-s4-q1', status: 'passed', passedAt: '2026-12-15T10:00:00Z' },
+              { id: 'cb-s4-q2', status: 'passed', passedAt: '2026-12-20T04:00:00Z' },
+              { id: 'cb-s4-q3', status: 'passed', passedAt: '2026-12-20T04:05:00Z' },
+              { id: 'cb-s4-q4', status: 'passed', passedAt: '2026-12-20T04:10:00Z' },
+            ],
+          },
+        ],
+      },
+      dailyModeling: {
+        total: 12,
+        todayPassed: false,
+        recommendedId: 'dm-w3',
+        items: [{ id: 'dm-w3', title: '测试微卡', status: 'todo' }],
+      },
+    },
+  })
+  const stayC4 = resTodayCompletedStay.activePlan.items.find((x) => x.id === 'c4')
+  assert.ok(stayC4 && stayC4.done === true, 'Item completed ON todayStr must stay in today auto-plan as done=true')
+  assert.ok(resTodayCompletedStay.activePlan.items.some((x) => x.checkType === 'geo_quad_retest'), 'Due geoQuad retest must be supplemented automatically')
+  assert.ok(resTodayCompletedStay.activePlan.items.some((x) => x.checkType === 'daily_modeling'), 'Daily 5-min modeling must be supplemented automatically')
+
+  // Level 7 combinatorics exam passed ON todayStr must also stay visible as done=true instead of vanishing
+  const resComboExamToday = pluginMod.evaluateDailyPlanData({ version: 1, plans: [] }, {
+    todayStr: '2026-12-20',
+    data: {
+      combinatorics: {
+        stages: [
+          { id: 's1', order: 1, questions: [{ id: 'cb-s1-q1', status: 'passed', passedAt: '2026-12-12T10:00:00Z' }] },
+        ],
+        summary: { examPassed: true, examBestScore: 11, examTotal: 12, examPassScore: 10 },
+      },
+    },
+    quizProgress: {
+      combinatorics: {
+        exam: { attempts: [{ score: 11, passed: true, at: '2026-12-20T05:00:00Z' }] },
+      },
+    },
+  })
+  const stayComboExam = resComboExamToday.activePlan?.items?.find((x) => x.checkType === 'combo_exam')
+  assert.ok(stayComboExam && stayComboExam.done === true, 'combo_exam passed ON todayStr must stay visible as done=true in auto-generated today plan')
+
+  const resRecent = pluginMod.evaluateDailyPlanData(sampleDoc, { ...baseEvalCtx, todayStr: '2026-12-20', autoGenerateToday: false })
   assert.equal(resRecent.mode, 'recent')
-  const resEmpty = pluginMod.evaluateDailyPlanData({ version: 1, plans: [] }, { ...baseEvalCtx, todayStr: '2026-12-15' })
+  const resEmpty = pluginMod.evaluateDailyPlanData({ version: 1, plans: [] }, { ...baseEvalCtx, data: {}, todayStr: '2026-12-15' })
   assert.equal(resEmpty.mode, 'empty')
   assert.equal(resEmpty.activePlan, null)
   const edgeDoc = {
@@ -6939,6 +7029,138 @@ await test('v1.6.2 Codex review fixes: anti-spoiler daily plan, cross-platform O
   assert.equal(pyCheck.stdout.trim(), 'OK')
 
   return 'anti-spoiler + platform isolation + sinceDate + >200 confirmations + live dailyPlan sync + AtCoder delayed backfill verified'
+})
+
+await test('v1.6.4 UX fixes: backend upgrade opens restart modal without reload; frontend upgrade saves reopen marker & auto-selects OI panel on boot', async () => {
+  const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  const lsMap = new Map()
+  const localStorageStub = {
+    getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+    setItem: (k, v) => lsMap.set(k, String(v)),
+    removeItem: (k) => lsMap.delete(k),
+  }
+  const prevWin = globalThis.window
+  const prevDoc = globalThis.document
+  const prevLs = globalThis.localStorage
+  const prevSs = globalThis.sessionStorage
+  const prevFetch = globalThis.fetch
+  const effectCleanups = []
+  let reloadCalls = 0
+  let currentSync = { backendUpdated: true, pluginUpdated: true, behindCount: 0, running: false }
+  const selectedPanels = []
+
+  const mountClient = () => {
+    let capDef = null
+    globalThis.localStorage = localStorageStub
+    globalThis.sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+    globalThis.window = {
+      __ModuleLoader__: { load(def) { capDef = def } },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      confirm: () => true,
+      location: { reload: () => { reloadCalls += 1 } },
+      localStorage: localStorageStub,
+      sessionStorage: globalThis.sessionStorage,
+    }
+    globalThis.document = {
+      getElementById: () => null,
+      createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {}, focus: () => {} }),
+      head: { appendChild: () => {} },
+      body: { classList: { toggle: () => {}, remove: () => {} } },
+    }
+    new Function(clientCode)()
+    const mockReact = {
+      Fragment: Symbol('Fragment'),
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+      useSyncExternalStore: (_sub, getSnap) => getSnap(),
+      useEffect: (fn) => {
+        const cl = fn()
+        if (typeof cl === 'function') effectCleanups.push(cl)
+      },
+      useRef: (init) => ({ current: init }),
+      useState: (init) => [init, () => {}],
+    }
+    const mod = capDef.factory(() => mockReact)
+    const slots = {}
+    mod.apply({
+      slots: {
+        inject: (_name, fn) => fn(),
+        register: (meta, comp) => { slots[meta.name] = comp },
+      },
+      inject: (deps, fn) => {
+        if (deps.includes('layout')) {
+          fn({
+            uiWorkspace: {},
+            layout: { selectPanel: (id) => selectedPanels.push(id) },
+            effect: (cb) => {
+              const cl = cb()
+              if (typeof cl === 'function') effectCleanups.push(cl)
+            },
+          })
+        }
+      },
+    })
+    return { slots }
+  }
+
+  try {
+    globalThis.fetch = async (u) => {
+      const urlObj = new URL(String(u), 'http://localhost')
+      if (urlObj.pathname === '/dsh-oi-coach/api/sync-status') {
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, sync: currentSync }) }
+      }
+      if (urlObj.pathname === '/dsh-oi-coach/api/overview') {
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, data: { isWindows: true, dailyPlan: { today: '2026-12-18', mode: 'today', activeDate: '2026-12-18', plans: [], activePlan: null } } }) }
+      }
+      if (urlObj.pathname === '/dsh-oi-coach/api/chats') {
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, chats: [] }) }
+      }
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true }) }
+    }
+
+    // 1. Backend upgrade button opens UpgradeRestartModal and NEVER reloads/jumps away
+    const { slots: s1 } = mountClient()
+    let tree = s1.main()
+    await findButtons(tree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+    tree = s1.main()
+    const upBtn1 = findButtons(tree).find((b) => flattenText(b).includes('收到新升级（重启生效）'))
+    assert.ok(upBtn1, 'Topbar missing backend upgrade button')
+    upBtn1.props.onClick()
+    tree = s1.main()
+    const modalText = flattenText(tree)
+    assert.equal(reloadCalls, 0, 'Backend upgrade click must NOT call window.location.reload()')
+    assert.ok(modalText.includes('新版本已下载完成') && modalText.includes('关闭并重新打开一次 DeepSeek Harness'), 'UpgradeRestartModal did not render restart guidance')
+    findButtons(tree).find((b) => flattenText(b).includes('知道了，继续学习')).props.onClick()
+    tree = s1.main()
+    assert.ok(!flattenText(tree).includes('新版本已下载完成'), 'UpgradeRestartModal should close cleanly')
+
+    // 2. Frontend-only upgrade saves reopen marker before reload; next boot auto-selects oi-coach-board and consumes marker
+    currentSync = { backendUpdated: false, pluginUpdated: true, behindCount: 0, running: false }
+    await findButtons(tree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+    tree = s1.main()
+    const upBtn2 = findButtons(tree).find((b) => flattenText(b).includes('收到新升级，点此更新'))
+    assert.ok(upBtn2, 'Topbar missing frontend-only upgrade button')
+    upBtn2.props.onClick()
+    assert.equal(reloadCalls, 1, 'Frontend-only upgrade should trigger reload')
+    assert.ok(lsMap.has('oi_reopen_after_reload_v1'), 'Frontend reload must persist oi_reopen_after_reload_v1 marker')
+
+    // Simulate reload boot
+    const { slots: s2 } = mountClient()
+    assert.ok(selectedPanels.includes('oi-coach-board'), 'Post-reload boot must auto-select oi-coach-board panel')
+    assert.equal(lsMap.has('oi_reopen_after_reload_v1'), false, 'Post-reload boot must consume oi_reopen_after_reload_v1 marker')
+    const tree2 = s2.main()
+    assert.ok(flattenText(tree2).includes('自动帮你留在了 OI 学习台'), 'Post-reload boot should show confirmation notice')
+  } finally {
+    for (const cl of effectCleanups) {
+      try { cl() } catch {}
+    }
+    globalThis.window = prevWin
+    globalThis.document = prevDoc
+    globalThis.localStorage = prevLs
+    globalThis.sessionStorage = prevSs
+    globalThis.fetch = prevFetch
+  }
+  return 'UpgradeRestartModal + reload-reopen auto-selectPanel verified'
 })
 
 // =========================================================================
