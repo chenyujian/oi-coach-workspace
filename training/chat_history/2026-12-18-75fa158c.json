@@ -3,7 +3,7 @@
   "title": "八级客观复盘 · 2024.12",
   "mode": "coach",
   "subMode": "gesp8-obj-review",
-  "model": "gemini-4-hydrogen-medium",
+  "model": "gpt-6.3-astra",
   "conversationId": null,
   "previewQuery": "1702",
   "activeProbKey": "1702",
@@ -11,12 +11,24 @@
   "skipProblemContext": false,
   "pending": false,
   "createdAt": "2026-12-18T13:50:33.940Z",
-  "updatedAt": "2026-12-18T13:51:20.407Z",
+  "updatedAt": "2026-12-18T13:53:59.576Z",
   "messages": [
     {
       "role": "user",
       "text": "慢放复盘【[GESP202412 八级] 客观题】的错题（先从第 2 题切入，当前最高折算 36/50 分）",
       "ts": "2026-12-18T13:50:33.940Z"
+    },
+    {
+      "role": "user",
+      "text": "hello？",
+      "ts": "2026-12-18T13:53:49.332Z"
+    },
+    {
+      "role": "assistant",
+      "text": "麒麒，我在！咱们从第 2 题开始，逐道清零。\n\n🔍 第 2 题 · 第 1 关：圆桌藏着什么坑？\n\n缩小成一张圆桌，顺时针标着 ①②③④ 四个座位。\n爸爸和妈妈必须相邻，暂时不考虑两人交换位置。\n\n请你画个小圆圈，列出他们能占据的所有相邻座位组合，一共有几组？",
+      "model": "gpt-6.3-astra",
+      "duration": 10.1,
+      "ts": "2026-12-18T13:53:59.576Z"
     }
   ]
 }
