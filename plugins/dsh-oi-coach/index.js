@@ -5752,11 +5752,11 @@ export function apply(ctx, config) {
 
   async function httpsFetchWithOptionalProxy(
     canonicalUrl,
-    { method = 'GET', headers = {}, body = '', timeoutMs = 8000, maxBytes = 512 * 1024 } = {},
+    { method = 'GET', headers = {}, body = '', timeoutMs = 8000, maxBytes = 512 * 1024, binary = false } = {},
     redirectsLeft = 1,
   ) {
     if (typeof config?._httpFetch === 'function') {
-      return config._httpFetch(canonicalUrl, { method, headers, body, timeoutMs, maxBytes })
+      return config._httpFetch(canonicalUrl, { method, headers, body, timeoutMs, maxBytes, binary })
     }
     const u = new URL(canonicalUrl)
     if (u.protocol !== 'https:') {
@@ -5849,11 +5849,13 @@ export function apply(ctx, config) {
               : res.headers['set-cookie']
                 ? [res.headers['set-cookie']]
                 : []
+            const mergedBuf = Buffer.concat(chunks)
             finish(null, {
               status: res.statusCode || 0,
               headers: res.headers || {},
               setCookies: rawSetCookies,
-              body: Buffer.concat(chunks).toString('utf8'),
+              body: binary ? '' : mergedBuf.toString('utf8'),
+              ...(binary ? { bodyBuffer: mergedBuf } : {}),
             })
           })
           res.on('error', (err) => finish(err))
@@ -5877,7 +5879,7 @@ export function apply(ctx, config) {
         return { ...out, redirectedToLogin: true }
       }
       if (nextU.protocol === 'https:' && nextU.hostname === u.hostname && (!nextU.port || nextU.port === '443')) {
-        return httpsFetchWithOptionalProxy(nextU.toString(), { method, headers, timeoutMs, maxBytes }, redirectsLeft - 1)
+        return httpsFetchWithOptionalProxy(nextU.toString(), { method, headers, timeoutMs, maxBytes, binary }, redirectsLeft - 1)
       }
       throw new Error('Blocked unsafe cross-host redirect')
     }
@@ -8843,6 +8845,163 @@ export function apply(ctx, config) {
     }
   }
 
+  const PROBLEM_IMAGE_FILE_RE = /^[A-Za-z0-9._-]{1,120}\.(png|jpe?g|gif|webp)$/i
+
+  function normalizeProblemImagePlatform(platformStr) {
+    const p = String(platformStr || '').trim().toLowerCase()
+    if (p === 'oilibaitian' || p.includes('李拜天')) return 'oilibaitian'
+    if (p === 'haoba' || p.includes('好吧') || p.includes('号爸')) return 'haoba'
+    return ''
+  }
+
+  function detectImageMimeFromBuffer(buf) {
+    if (!Buffer.isBuffer(buf) || buf.length < 12) return ''
+    if (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    ) {
+      return 'image/png'
+    }
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg'
+    if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return 'image/gif'
+    if (
+      buf[0] === 0x52 &&
+      buf[1] === 0x49 &&
+      buf[2] === 0x46 &&
+      buf[3] === 0x46 &&
+      buf[8] === 0x57 &&
+      buf[9] === 0x45 &&
+      buf[10] === 0x42 &&
+      buf[11] === 0x50
+    ) {
+      return 'image/webp'
+    }
+    return ''
+  }
+
+  function rewriteProblemStatementImages(text, platformStr, pidStr) {
+    const src = String(text || '')
+    const platKey = normalizeProblemImagePlatform(platformStr)
+    const cleanPid = String(pidStr || '').trim()
+    if (!src || !platKey || !/^[A-Za-z0-9_-]{1,32}$/.test(cleanPid) || !src.includes('file://')) return src
+    return src.replace(/!\[([^\]\n]*)\]\(file:\/\/([^)\s]+)\)/g, (full, alt, rawFile) => {
+      const fname = String(rawFile || '').trim()
+      if (!PROBLEM_IMAGE_FILE_RE.test(fname) || fname.includes('..')) return full
+      return `![${alt}](${API_BASE}/problem-image?platform=${encodeURIComponent(platKey)}&pid=${encodeURIComponent(cleanPid)}&file=${encodeURIComponent(fname)})`
+    })
+  }
+
+  async function handleProblemImage(req, res) {
+    if ((req.method || 'GET').toUpperCase() !== 'GET') {
+      return sendJson(res, { ok: false, error: '仅支持 GET' }, 405)
+    }
+    try {
+      const url = new URL(req.url || '/', 'http://localhost')
+      const platKey = normalizeProblemImagePlatform(url.searchParams.get('platform'))
+      const pid = String(url.searchParams.get('pid') || '').trim()
+      const fname = String(url.searchParams.get('file') || '').trim()
+      if (!platKey || !/^[A-Za-z0-9_-]{1,32}$/.test(pid) || !PROBLEM_IMAGE_FILE_RE.test(fname) || fname.includes('..')) {
+        return sendJson(res, { ok: false, error: '无效的题目图片参数' }, 400)
+      }
+
+      if (platKey === 'oilibaitian') {
+        const isObjPaper = GESP8_OBJ_PID_SET.has(pid)
+        const isMockProtected = !isObjPaper && GESP8_MOCK_PID_SET.has(pid) && !(await isAssignedInOiliHomework(pid))
+        if (isObjPaper || isMockProtected) {
+          const cachedMeta = await readJsonFile(path.join(workspace, 'training', 'problem_cache', `oilibaitian_${pid}.json`))
+          const liveAttempts = Math.max(Number(cachedMeta?.attempts ?? 0), await countLocalOiliAttempts(pid))
+          if (liveAttempts === 0) {
+            return sendJson(res, { ok: false, error: '该题尚未在信奥李拜天提交第一遍，图片暂未解锁' }, 403)
+          }
+        }
+      }
+
+      const assetsRoot = path.join(workspace, 'training', 'problem_cache', 'assets')
+      const probAssetDir = path.join(assetsRoot, `${platKey}_${pid}`)
+      await fs.mkdir(probAssetDir, { recursive: true })
+      const realRoot = await fs.realpath(assetsRoot)
+      const realDir = await fs.realpath(probAssetDir)
+      if (!realDir.startsWith(realRoot + path.sep)) {
+        return sendJson(res, { ok: false, error: '非法路径' }, 403)
+      }
+
+      const targetPath = path.join(realDir, fname)
+      let imgBuf = null
+      let mime = ''
+      const realTarget = await fs.realpath(targetPath).catch(() => null)
+      if (realTarget && realTarget.startsWith(realDir + path.sep)) {
+        const diskBuf = await fs.readFile(realTarget).catch(() => null)
+        const diskMime = detectImageMimeFromBuffer(diskBuf)
+        if (diskBuf && diskMime) {
+          imgBuf = diskBuf
+          mime = diskMime
+        }
+      }
+
+      if (!imgBuf) {
+        const baseUrl = platKey === 'haoba' ? 'https://haoba.vip' : 'https://www.oilibaitian.cn'
+        let auth = await loginHydroSession(platKey).catch(() => ({ cookie: '', hasCreds: false }))
+        if (!auth.cookie) {
+          return sendJson(res, { ok: false, error: '本地未缓存该图片且尚未绑定 OJ 账号' }, 404)
+        }
+        const candidatePaths = [
+          `${baseUrl}/p/${encodeURIComponent(pid)}/file/${encodeURIComponent(fname)}?type=additional_file`,
+          `${baseUrl}/p/${encodeURIComponent(pid)}/file/${encodeURIComponent(fname)}`,
+        ]
+        let retriedFresh = false
+        for (const imgUrl of candidatePaths) {
+          let r = await httpsFetchWithOptionalProxy(imgUrl, {
+            headers: { Accept: 'image/*,*/*;q=0.8', Cookie: auth.cookie },
+            timeoutMs: 12000,
+            maxBytes: 4 * 1024 * 1024,
+            binary: true,
+          }).catch(() => null)
+          if (r && (r.redirectedToLogin || r.status === 401 || r.status === 403) && !retriedFresh) {
+            retriedFresh = true
+            const fresh = await loginHydroSession(platKey, { forceRefresh: true }).catch(() => ({ cookie: '' }))
+            if (fresh.cookie) {
+              auth = fresh
+              r = await httpsFetchWithOptionalProxy(imgUrl, {
+                headers: { Accept: 'image/*,*/*;q=0.8', Cookie: auth.cookie },
+                timeoutMs: 12000,
+                maxBytes: 4 * 1024 * 1024,
+                binary: true,
+              }).catch(() => null)
+            }
+          }
+          if (r && r.status === 200 && Buffer.isBuffer(r.bodyBuffer)) {
+            const fetchedMime = detectImageMimeFromBuffer(r.bodyBuffer)
+            if (fetchedMime) {
+              imgBuf = r.bodyBuffer
+              mime = fetchedMime
+              await writeFileAtomic(targetPath, imgBuf).catch(() => {})
+              break
+            }
+          }
+        }
+      }
+
+      if (!imgBuf || !mime) {
+        return sendJson(res, { ok: false, error: '题目图片不存在或拉取失败' }, 404)
+      }
+      res.writeHead(200, {
+        'content-type': mime,
+        'content-length': String(imgBuf.length),
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'private, max-age=86400',
+      })
+      res.end(imgBuf)
+    } catch (err) {
+      return sendJson(res, { ok: false, error: err?.message || '读取题目图片失败' }, 500)
+    }
+  }
+
   async function handleProblemPreview(req, res) {
     try {
       const url = new URL(req.url || '/', 'http://localhost')
@@ -8871,9 +9030,17 @@ export function apply(ctx, config) {
       } else if (isObjPaper && liveAttempts === 0) {
         safeStatement = '🔒 本套八级客观真题卷你尚未在信奥李拜天提交第一遍！请先前往信奥李拜天限时完成作答（交卷后即自动解锁整卷复盘与逐题拆解）。'
       } else if (matched?.statement) {
-        safeStatement = String(matched.statement).slice(0, isObjPaper ? 12000 : 4000)
+        safeStatement = rewriteProblemStatementImages(
+          String(matched.statement).slice(0, isObjPaper ? 12000 : 4000),
+          matched?.platform,
+          mPid,
+        )
         if (matched?.statement_zh) {
-          safeStatementZh = String(matched.statement_zh).slice(0, 4000)
+          safeStatementZh = rewriteProblemStatementImages(
+            String(matched.statement_zh).slice(0, 4000),
+            matched?.platform,
+            mPid,
+          )
         }
       } else if (noteHit?.abstract) {
         safeStatement = `【课堂例题题面摘要（无剧透）】${noteHit.abstract}`
@@ -10367,6 +10534,7 @@ export function apply(ctx, config) {
       [`${API_BASE}/open-math-lab`, handleOpenMathLab],
       [`${API_BASE}/open-oj`, handleOpenOj],
       [`${API_BASE}/chat-image`, handleChatImage],
+      [`${API_BASE}/problem-image`, handleProblemImage],
       [`${API_BASE}/problem-preview`, handleProblemPreview],
       ['/dsh-oi-coach/math-lab', handleMathLab],
     ]

@@ -196,6 +196,7 @@ await test('Route & tool registration completeness', async () => {
     '/dsh-oi-coach/api/agy-chat',
     '/dsh-oi-coach/api/chat-stop',
     '/dsh-oi-coach/api/chat-image',
+    '/dsh-oi-coach/api/problem-image',
     '/dsh-oi-coach/api/oj-credentials',
     '/dsh-oi-coach/api/chats',
     '/dsh-oi-coach/api/chat',
@@ -3870,9 +3871,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.4, stale wording cleanup & v1.6.4 fixes assertions
+      // 5. Version 1.6.5, stale wording cleanup & v1.6.5 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.4', 'package.json version must be 1.6.4')
+      assert.equal(pkgJson.version, '1.6.5', 'package.json version must be 1.6.5')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3880,7 +3881,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.4') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.4 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.5') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.5 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3896,7 +3897,8 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.4'",
+        "APP_VERSION = '1.6.5'",
+        'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
         'consumeReloadReopenState',
@@ -5426,15 +5428,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.4
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.4'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.4 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.5
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.5'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.5 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.4'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.4 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.5'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.5 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -7161,6 +7163,104 @@ await test('v1.6.4 UX fixes: backend upgrade opens restart modal without reload;
     globalThis.fetch = prevFetch
   }
   return 'UpgradeRestartModal + reload-reopen auto-selectPanel verified'
+})
+
+await test('v1.6.5 Problem Images: /api/problem-preview rewrites file://, /api/problem-image serves cached PNG & enforces security/spoiler locks, frontend renders safe <img> only', async () => {
+  // 1. /api/problem-preview rewrites file:// images to /dsh-oi-coach/api/problem-image
+  {
+    const { res, out, json } = makeRes()
+    await routes.get('/dsh-oi-coach/api/problem-preview')(makeReq('GET', '/dsh-oi-coach/api/problem-preview?q=1677'), res)
+    assert.equal(out.status, 200)
+    const stmt = String(json().problem?.statement || '')
+    assert.ok(!stmt.includes('file://'), 'Rewritten 1677 statement must not expose raw file:// image URLs')
+    assert.ok(
+      stmt.includes('/dsh-oi-coach/api/problem-image?platform=oilibaitian&pid=1677&file=Na1Rke2wLaFjWFlcj_e4t.png'),
+      'Expected rewritten /api/problem-image URL for #1677 Q9 diagram',
+    )
+  }
+
+  // 2. /api/problem-image serves cached image with real magic-byte MIME + nosniff, and blocks POST/bad params/unattempted spoiler-locked papers
+  const imgRoute = routes.get('/dsh-oi-coach/api/problem-image')
+  {
+    const { res, out } = makeRes()
+    await imgRoute(
+      makeReq('GET', '/dsh-oi-coach/api/problem-image?platform=oilibaitian&pid=1677&file=Na1Rke2wLaFjWFlcj_e4t.png'),
+      res,
+    )
+    assert.equal(out.status, 200)
+    assert.equal(out.headers['content-type'], 'image/jpeg')
+    assert.equal(out.headers['x-content-type-options'], 'nosniff')
+    assert.deepEqual([...out.body.slice(0, 3)], [0xff, 0xd8, 0xff], 'Expected valid JPEG magic bytes matching detected content-type')
+  }
+  {
+    const { res, out } = makeRes()
+    await imgRoute(makeReq('POST', '/dsh-oi-coach/api/problem-image'), res)
+    assert.equal(out.status, 405)
+  }
+  for (const badQs of [
+    'platform=evil&pid=1677&file=a.png',
+    'platform=oilibaitian&pid=1677&file=../../etc/passwd.png',
+    'platform=oilibaitian&pid=../1677&file=a.png',
+    'platform=oilibaitian&pid=1677&file=shell.sh',
+  ]) {
+    const { res, out } = makeRes()
+    await imgRoute(makeReq('GET', `/dsh-oi-coach/api/problem-image?${badQs}`), res)
+    assert.equal(out.status, 400, `Expected 400 for invalid problem-image query: ${badQs}`)
+  }
+  {
+    // Unattempted locked objective paper #2269 must return 403
+    const { res, out } = makeRes()
+    await imgRoute(makeReq('GET', '/dsh-oi-coach/api/problem-image?platform=oilibaitian&pid=2269&file=secret.png'), res)
+    assert.equal(out.status, 403, 'Expected 403 for unattempted locked objective paper #2269')
+  }
+
+  // 3. Frontend renderRichMessage renders <img> for whitelisted URLs & keeps untrusted URLs as plain text
+  const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  const prevWin = globalThis.window
+  let capDef = null
+  try {
+    globalThis.window = {
+      __ModuleLoader__: { load(def) { capDef = def } },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    }
+    new Function(clientCode)()
+    const mockReact = {
+      Fragment: Symbol('Fragment'),
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+      useSyncExternalStore: (_sub, getSnap) => getSnap(),
+      useEffect: () => {},
+      useRef: (init) => ({ current: init }),
+      useState: (init) => [init, () => {}],
+    }
+    const mod = capDef.factory(() => mockReact)
+    const { renderRichMessage } = mod.__testHooks
+    const mdSample = [
+      '9. 下面哪个表达式能求阴影面积？',
+      '![图9](/dsh-oi-coach/api/problem-image?platform=oilibaitian&pid=1677&file=Na1Rke2wLaFjWFlcj_e4t.png)',
+      '![洛谷](https://cdn.luogu.com.cn/upload/image_hosting/zyz3v6jo.png)',
+      '![坏图](https://evil.example.com/a.png)',
+      '![xss](javascript:alert(1))',
+      '查看 [题面链接](https://www.oilibaitian.cn/p/1677) 和 **加粗文本**',
+    ].join('\n\n')
+    const nodes = renderRichMessage(mdSample, 'img-test')
+    const imgs = findByType({ children: nodes }, 'img')
+    assert.equal(imgs.length, 2, `Expected exactly 2 safe <img> elements, got ${imgs.length}`)
+    assert.ok(imgs[0].props.src.startsWith('/dsh-oi-coach/api/problem-image?'))
+    assert.equal(imgs[1].props.src, 'https://cdn.luogu.com.cn/upload/image_hosting/zyz3v6jo.png')
+    const links = findByType({ children: nodes }, 'a')
+    assert.equal(links.length, 1)
+    assert.equal(links[0].props.href, 'https://www.oilibaitian.cn/p/1677')
+    const strongs = findByType({ children: nodes }, 'strong')
+    assert.equal(strongs.length, 1)
+    const fullText = flattenText({ children: nodes })
+    assert.ok(fullText.includes('https://evil.example.com/a.png') && fullText.includes('javascript:alert(1)'), 'Untrusted image markdown must stay plain text')
+  } finally {
+    globalThis.window = prevWin
+  }
+  return 'problem-preview rewrite + /api/problem-image 200/405/400/403 + safe <img> rendering verified'
 })
 
 // =========================================================================

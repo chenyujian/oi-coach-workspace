@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.4'
+    const APP_VERSION = '1.6.5'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.5',
+        date: '2026-12-18',
+        items: [
+          '🖼️ 采纳麒麒建议：全面支持左侧原题栏显示题目配图！已打通八级客观真题卷与号爸/信奥李拜天 Hydro 题面图片（含几何阴影图与代码截图），并一次性离线缓存 29 张客观卷原图，秒开清晰显示，再也不显示成一串 file:// 代码啦',
+        ],
+      },
       {
         version: 'v1.6.4',
         date: '2026-12-18',
@@ -6419,14 +6426,23 @@ window.__ModuleLoader__.load({
       return nodes.length ? nodes : [norm]
     }
 
+    function isSafeMarkdownImageUrl(url) {
+      const u = String(url || '').trim()
+      if (!u) return false
+      if (u.startsWith(`${API}/problem-image?`)) return true
+      return /^https:\/\/(?:cdn\.luogu\.com\.cn|pic\.luogu\.com\.cn|img\.atcoder\.jp|www\.oilibaitian\.cn|oilibaitian\.cn|haoba\.vip)\//i.test(
+        u,
+      )
+    }
+
     function renderInlineRich(line, keyPrefix) {
       // Protect escaped dollar signs (\$ -> placeholder)
       const ESC_DOLLAR = '\uE000'
       const src = String(line || '').replace(/\\\$/g, ESC_DOLLAR)
       const restore = (s) => s.replaceAll(ESC_DOLLAR, '$')
-      // Match inline code, inline math ($...$ including OJ-style "$ n $" with inner spaces, or \(...\)), safe https links, bold, strikethrough, or tight *italic*
+      // Match inline code, inline math ($...$ including OJ-style "$ n $" with inner spaces, or \(...\)), safe markdown images, safe https links, bold, strikethrough, or tight *italic*
       const tokenRe =
-        /`([^`\n]+)`|\\\((.+?)\\\)|\$(?!\$)(?!\s*\$)([^$\n]+?)\$|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|\*\*([^*\n]+?)\*\*|~~([^~\n]+?)~~|\*([^\s*](?:[^*\n]*?[^\s*])?)\*/g
+        /`([^`\n]+)`|\\\((.+?)\\\)|\$(?!\$)(?!\s*\$)([^$\n]+?)\$|!\[([^\]\n]*)\]\(([^\s)]+)\)|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|\*\*([^*\n]+?)\*\*|~~([^~\n]+?)~~|\*([^\s*](?:[^*\n]*?[^\s*])?)\*/g
       const out = []
       let last = 0
       let idx = 0
@@ -6452,41 +6468,77 @@ window.__ModuleLoader__.load({
             out.push(`$${expr}$`)
           }
         } else if (m[4] !== undefined && m[5] !== undefined) {
+          const imgUrl = restore(m[5])
+          if (isSafeMarkdownImageUrl(imgUrl)) {
+            out.push(
+              h(
+                'span',
+                {
+                  key: `${keyPrefix}-imgw-${idx++}`,
+                  style: {
+                    display: 'block',
+                    margin: '8px 0',
+                    padding: 6,
+                    borderRadius: 8,
+                    background: '#ffffff',
+                    border: `1px solid ${C.border}`,
+                    maxWidth: '100%',
+                    boxSizing: 'border-box',
+                  },
+                },
+                h('img', {
+                  src: imgUrl,
+                  alt: restore(m[4]) || '题目配图',
+                  loading: 'lazy',
+                  referrerPolicy: 'no-referrer',
+                  style: {
+                    display: 'block',
+                    maxWidth: '100%',
+                    height: 'auto',
+                    borderRadius: 4,
+                  },
+                }),
+              ),
+            )
+          } else {
+            out.push(restore(m[0]))
+          }
+        } else if (m[6] !== undefined && m[7] !== undefined) {
           out.push(
             h(
               'a',
               {
                 key: `${keyPrefix}-a-${idx++}`,
-                href: m[5],
+                href: m[7],
                 target: '_blank',
                 rel: 'noopener noreferrer',
                 style: { color: C.accent, textDecoration: 'underline' },
               },
-              restore(m[4]),
-            ),
-          )
-        } else if (m[6] !== undefined) {
-          out.push(
-            h(
-              'strong',
-              { key: `${keyPrefix}-b-${idx++}`, style: { fontWeight: 700 } },
-              ...renderInlineRich(restore(m[6]), `${keyPrefix}-bi-${idx}`),
-            ),
-          )
-        } else if (m[7] !== undefined) {
-          out.push(
-            h(
-              'del',
-              { key: `${keyPrefix}-s-${idx++}`, style: { opacity: 0.72 } },
-              ...renderInlineRich(restore(m[7]), `${keyPrefix}-si-${idx}`),
+              restore(m[6]),
             ),
           )
         } else if (m[8] !== undefined) {
           out.push(
             h(
+              'strong',
+              { key: `${keyPrefix}-b-${idx++}`, style: { fontWeight: 700 } },
+              ...renderInlineRich(restore(m[8]), `${keyPrefix}-bi-${idx}`),
+            ),
+          )
+        } else if (m[9] !== undefined) {
+          out.push(
+            h(
+              'del',
+              { key: `${keyPrefix}-s-${idx++}`, style: { opacity: 0.72 } },
+              ...renderInlineRich(restore(m[9]), `${keyPrefix}-si-${idx}`),
+            ),
+          )
+        } else if (m[10] !== undefined) {
+          out.push(
+            h(
               'em',
               { key: `${keyPrefix}-em-${idx++}`, style: { fontStyle: 'italic' } },
-              ...renderInlineRich(restore(m[8]), `${keyPrefix}-emi-${idx}`),
+              ...renderInlineRich(restore(m[10]), `${keyPrefix}-emi-${idx}`),
             ),
           )
         }
@@ -14196,6 +14248,7 @@ window.__ModuleLoader__.load({
         isCodeGateEligibleChat,
         extractMarkdownFromClipboardHtml,
         cleanKatexPlainPaste,
+        renderRichMessage,
       },
       apply(ctx) {
         ensureStyles()
