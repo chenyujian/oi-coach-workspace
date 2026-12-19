@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.15",
+  "version": "1.6.16",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.15：支持上传老师讲课录屏片段（MP4/MOV/WEBM，上限50MB，仅存本机临时目录不入Git，发送时自动切换Gemini Helium看画面+听讲解且严禁静音回退OpenAI）；模型选择器精简为仅保留主力GPT-6.3 Astra与备选Gemini Helium。",
+  "description": "麒麒 OI 学习台 v1.6.16：上机前自检卡新增「拍演草纸直交验卡」模式，支持手机拍照/Ctrl+V贴图直交手写草稿过关，服务端强制真实图片校验并严格四项核验，过关提醒记1枚「草稿章」兑换游戏时间。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

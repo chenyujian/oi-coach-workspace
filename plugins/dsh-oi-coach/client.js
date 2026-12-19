@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.15'
+    const APP_VERSION = '1.6.16'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.16',
+        date: '2026-12-19',
+        items: [
+          '📷 上机前自检卡新增「拍演草纸直交（免打字 · 换草稿章）」模式！在纸上写好数组标牌 + 3~4 个小数字手算过程后，拍照上传或 Ctrl+V 直接粘贴即可交教练看图验卡（最多 3 张）；服务端强制要求至少 1 张真实图片并按 4 项严格核验，过关提醒找爸爸盖 1 枚「草稿章」兑换游戏时间。仍保留「⌨️ 键盘填 3 栏」切换，无跳过按钮。',
+        ],
+      },
       {
         version: 'v1.6.15',
         date: '2026-12-19',
@@ -1420,7 +1427,13 @@ window.__ModuleLoader__.load({
       showProblemPreview: false,
       objFocusQid: null,
       objShowFullPaper: false,
-      objAutoStartNext: typeof localStorage !== 'undefined' ? localStorage.getItem('oi_obj_auto_next_v1') !== '0' : true,
+      objAutoStartNext: (() => {
+        try {
+          return typeof localStorage !== 'undefined' ? localStorage.getItem('oi_obj_auto_next_v1') !== '0' : true
+        } catch {
+          return true
+        }
+      })(),
       showSymbolBoard: false,
       placardSymDraft: '',
       placardMeanDraft: '',
@@ -1440,14 +1453,31 @@ window.__ModuleLoader__.load({
       feedbackModal: null,
       showChangelogModal: false,
       showUpgradeRestartModal: false,
-      focusMode: typeof localStorage !== 'undefined' && localStorage.getItem('oi_focus_mode_v1') === '1',
+      focusMode: (() => {
+        try {
+          return typeof localStorage !== 'undefined' && localStorage.getItem('oi_focus_mode_v1') === '1'
+        } catch {
+          return false
+        }
+      })(),
       intakePreviewMd: false,
       replyPreviewMd: false,
       activePrimerId: 'combo-mod',
       primerAnswers: {},
       codeGateOpen: false,
       codeGateCollapsed: false,
+      codeGateMode: (() => {
+        try {
+          return typeof localStorage !== 'undefined' && localStorage.getItem('oi_code_gate_mode_v1') === 'photo'
+            ? 'photo'
+            : 'text'
+        } catch {
+          return 'text'
+        }
+      })(),
       codeGateDraft: { a1: '', a2: '', a3: '' },
+      codeGatePhotos: [],
+      codeGatePhotoNote: '',
       docModal: null,
     }
     let seenPullAt = undefined
@@ -2494,10 +2524,21 @@ window.__ModuleLoader__.load({
             setState({
               ...(inf?.error ? { error: inf.error } : {}),
               ...(polledGate?.key && state.agyChat.codeGate?.key && polledGate.key !== state.agyChat.codeGate.key && polledGate.status === 'locked'
-                ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
+                ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' }
                 : {}),
               ...(polledGate?.status === 'requested' && state.agyChat.codeGate?.status !== 'requested' ? { codeGateOpen: true, codeGateCollapsed: false } : {}),
-              ...(polledGate?.status === 'passed' ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
+              ...(polledGate?.status === 'passed'
+                ? {
+                    codeGateOpen: false,
+                    codeGateCollapsed: false,
+                    codeGateDraft: { a1: '', a2: '', a3: '' },
+                    codeGatePhotos: [],
+                    codeGatePhotoNote: '',
+                    ...(state.agyChat.codeGate?.status !== 'passed' && polledGate?.passedByPhoto
+                      ? { notice: { text: '🏆 演草纸验卡过关！记得把这张手写草稿给爸爸看，记 1 枚「草稿章」兑换游戏时间！' } }
+                      : {}),
+                  }
+                : {}),
               agyChat: {
                 ...state.agyChat,
                 title: rec.title || state.agyChat.title,
@@ -2637,7 +2678,7 @@ window.__ModuleLoader__.load({
           showCoachToolbox: false,
           confirmObjClearQid: null,
           replyPreviewMd: false,
-          ...(state.agyChat?.chatId !== rec.id ? { replyVideos: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
+          ...(state.agyChat?.chatId !== rec.id ? { replyVideos: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' } : {}),
           ...(rec.subMode === 'gesp8-obj-review' ? { showHistoryRail: false } : {}),
           agyChat: {
             open: true,
@@ -2969,6 +3010,11 @@ window.__ModuleLoader__.load({
               replyVideos: [],
               replyFiles: [],
               replyPreviewMd: false,
+              codeGateOpen: false,
+              codeGateCollapsed: false,
+              codeGateDraft: { a1: '', a2: '', a3: '' },
+              codeGatePhotos: [],
+              codeGatePhotoNote: '',
             }
           : {}),
         agyChat: {
@@ -3095,7 +3141,7 @@ window.__ModuleLoader__.load({
         intakePreviewMd: false,
         replyPreviewMd: false,
         ...(isNew
-          ? { chatHistory: nextChatHistory, intakeImages: [], intakeVideos: [], intakeFiles: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
+          ? { chatHistory: nextChatHistory, intakeImages: [], intakeVideos: [], intakeFiles: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' }
           : { replyImages: [], replyVideos: [], replyFiles: [] }),
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
         ...(isNew
@@ -3305,7 +3351,13 @@ window.__ModuleLoader__.load({
             previewQuery: nextPreviewQ,
             conversationId: res.conversationId || convId,
             ...(res.codeGate && typeof res.codeGate === 'object'
-              ? { codeGate: { key: String(res.codeGate.key || ''), status: String(res.codeGate.status || 'locked') } }
+              ? {
+                  codeGate: {
+                    key: String(res.codeGate.key || ''),
+                    status: String(res.codeGate.status || 'locked'),
+                    passedByPhoto: Boolean(res.codeGate.passedByPhoto),
+                  },
+                }
               : {}),
             activeModel: '',
             sending: false,
@@ -3313,10 +3365,21 @@ window.__ModuleLoader__.load({
             messages: nextChatMsgs,
           },
           ...(res.codeGate?.key && state.agyChat?.codeGate?.key && res.codeGate.key !== state.agyChat.codeGate.key && res.codeGate.status === 'locked'
-            ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
+            ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' }
             : {}),
           ...(res.codeGate?.status === 'requested' && state.agyChat?.codeGate?.status !== 'requested' ? { codeGateOpen: true, codeGateCollapsed: false } : {}),
-          ...(res.codeGate?.status === 'passed' ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
+          ...(res.codeGate?.status === 'passed'
+            ? {
+                codeGateOpen: false,
+                codeGateCollapsed: false,
+                codeGateDraft: { a1: '', a2: '', a3: '' },
+                codeGatePhotos: [],
+                codeGatePhotoNote: '',
+                ...(state.agyChat?.codeGate?.status !== 'passed' && res.codeGate?.passedByPhoto
+                  ? { notice: { text: '🏆 演草纸验卡过关！记得把这张手写草稿给爸爸看，记 1 枚「草稿章」兑换游戏时间！' } }
+                  : {}),
+              }
+            : {}),
         })
         if ((subMode || state.agyChat?.subMode) === 'gesp8-obj-review') {
           const syncRes = syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, {
@@ -3612,11 +3675,39 @@ window.__ModuleLoader__.load({
       if (!rec || rec.mode === 'parent') return null
       const key = String(rec.activeProbKey || '_chat').toLowerCase()
       const entry = rec.codeGate && typeof rec.codeGate === 'object' ? rec.codeGate[key] : null
-      return entry && entry.status ? { key, status: String(entry.status) } : null
+      return entry && entry.status
+        ? { key, status: String(entry.status), passedByPhoto: Boolean(entry.passedByPhoto) }
+        : null
     }
 
     function isCodeGateEligibleChat(chat) {
       return Boolean(chat) && (chat.mode || 'coach') === 'coach' && CODE_GATE_ELIGIBLE_SUBMODES.has(String(chat.subMode || ''))
+    }
+
+    function setCodeGateMode(mode) {
+      const next = mode === 'photo' ? 'photo' : 'text'
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem('oi_code_gate_mode_v1', next)
+      } catch {
+        // ignore storage errors
+      }
+      setState({ codeGateMode: next })
+    }
+
+    function submitCodeGatePhotoCard() {
+      const chat = state.agyChat
+      if (!isCodeGateEligibleChat(chat) || chat.sending || !chat.chatId) return
+      const photos = Array.isArray(state.codeGatePhotos) ? state.codeGatePhotos : []
+      if (photos.length === 0) {
+        setState({ notice: { text: '请先拍一张或粘贴你的手写演草纸照片（含数组标牌和小数字手算过程）再交验卡' } })
+        return
+      }
+      const note = String(state.codeGatePhotoNote || '').trim()
+      const displayText = [
+        '📷📝 上机前自检卡（演草纸拍照验卡）',
+        ...(note ? [`**补充说明 / 分段计划**：${note}`] : []),
+      ].join('\n\n')
+      void sendAgyMessage(displayText, { displayText, images: photos, codeGateCard: { photoMode: true, note } })
     }
 
     function submitCodeGateCard() {
@@ -3633,7 +3724,7 @@ window.__ModuleLoader__.load({
       void sendAgyMessage(displayText, { displayText, codeGateCard: { a1: vals[0], a2: vals[1], a3: vals[2] } })
     }
 
-    function renderCodeGateCard(chat, st) {
+    function renderCodeGateCard(chat, st, opts = {}) {
       if (!isCodeGateEligibleChat(chat) || !chat.chatId) return null
       const status = chat.codeGate?.status || 'locked'
       if (status === 'passed') return null
@@ -3668,7 +3759,11 @@ window.__ModuleLoader__.load({
         )
       }
       if (!(status === 'requested' || st.codeGateOpen)) return null
+      const gateMode = st.codeGateMode === 'photo' ? 'photo' : 'text'
       const d = st.codeGateDraft || {}
+      const photos = Array.isArray(st.codeGatePhotos) ? st.codeGatePhotos : []
+      const photoInputRef = opts.gatePhotoInputRef || null
+      const renderStrip = typeof opts.renderAttachmentStrip === 'function' ? opts.renderAttachmentStrip : null
       return h(
         'div',
         {
@@ -3699,26 +3794,169 @@ window.__ModuleLoader__.load({
             '收起 ▲',
           ),
         ),
-        ...CODE_GATE_FIELDS.map((f) =>
+        h(
+          'div',
+          { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
           h(
-            'label',
-            { key: f.k, style: { display: 'grid', gap: 4, fontSize: 12.5 } },
-            h('span', { style: { fontWeight: 700 } }, `${f.title}：`, h('span', { style: { fontWeight: 400, color: C.sub } }, f.hint)),
-            h('textarea', {
-              className: 'oi-textarea',
-              style: { minHeight: 52, border: `1px solid ${C.border}`, borderRadius: 8, padding: '6px 10px' },
-              rows: 2,
-              value: String(d[f.k] || ''),
+            'button',
+            {
+              type: 'button',
+              className: gateMode === 'photo' ? 'oi-chip oi-chip-active' : 'oi-chip',
               disabled: chat.sending,
-              onChange: (e) => setState({ codeGateDraft: { ...(state.codeGateDraft || {}), [f.k]: e.target.value } }),
-            }),
+              onClick: () => setCodeGateMode('photo'),
+            },
+            '📷 拍演草纸直交（免打字 · 换草稿章）',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: gateMode === 'text' ? 'oi-chip oi-chip-active' : 'oi-chip',
+              disabled: chat.sending,
+              onClick: () => setCodeGateMode('text'),
+            },
+            '⌨️ 键盘填 3 栏',
           ),
         ),
-        h(
-          'button',
-          { type: 'button', className: 'oi-btn oi-btn-primary', disabled: chat.sending, onClick: () => submitCodeGateCard() },
-          '交给教练验卡',
-        ),
+        ...(gateMode === 'photo'
+          ? [
+              h(
+                'div',
+                {
+                  style: {
+                    fontSize: 12.5,
+                    color: C.sub,
+                    lineHeight: 1.55,
+                    background: C.panel || C.bg,
+                    border: `1px dashed ${C.border}`,
+                    borderRadius: 8,
+                    padding: '8px 10px',
+                    display: 'grid',
+                    gap: 4,
+                  },
+                },
+                h('div', { style: { fontWeight: 700, color: C.text } }, '拍照前核对纸上写清这 3 件事（过关找爸爸盖 1 枚「草稿章」换游戏时间 🏆）：'),
+                h('div', null, '① 数组标牌：方括号里填什么（范围/单位）、格子里存什么'),
+                h('div', null, '② 核心表手算：拿 3~4 个小数字一步步算出至少 2 格的过程'),
+                h('div', null, '③ 分段计划：先写哪一段、打印什么验收（可写在纸上或填下方短句）'),
+              ),
+              h('input', {
+                ref: photoInputRef,
+                type: 'file',
+                accept: 'image/png,image/jpeg,image/webp',
+                multiple: true,
+                disabled: chat.sending,
+                style: { display: 'none' },
+                onChange: async (e) => {
+                  const files = e.target.files
+                  if (!files || files.length === 0) return
+                  const targetChatId = state.agyChat?.chatId
+                  if (state.agyChat?.sending) {
+                    e.target.value = ''
+                    return
+                  }
+                  const nextImgs = await readAndCompressImages(files, state.codeGatePhotos || [], 3)
+                  e.target.value = ''
+                  if (state.agyChat?.chatId !== targetChatId || state.agyChat?.codeGate?.status === 'passed') return
+                  setState({ codeGatePhotos: nextImgs })
+                },
+              }),
+              h(
+                'div',
+                {
+                  style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
+                  onPaste: async (e) => {
+                    if (state.agyChat?.sending) return
+                    const imgs = extractClipboardImages(e)
+                    if (imgs.length > 0) {
+                      e.preventDefault()
+                      const targetChatId = state.agyChat?.chatId
+                      const nextImgs = await readAndCompressImages(imgs, state.codeGatePhotos || [], 3)
+                      if (state.agyChat?.chatId !== targetChatId || state.agyChat?.codeGate?.status === 'passed') return
+                      setState({ codeGatePhotos: nextImgs })
+                    }
+                  },
+                },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn',
+                    disabled: chat.sending,
+                    onClick: () => photoInputRef?.current?.click?.(),
+                  },
+                  photos.length > 0 ? `📷 再加一张草稿 (${photos.length}/3)` : '📷 选择 / 拍摄演草纸照片',
+                ),
+                h('span', { style: { fontSize: 12, color: C.sub } }, '也可把照片 Ctrl+V 直接粘贴到下方输入框，最多 3 张'),
+              ),
+              renderStrip
+                ? renderStrip(photos, {
+                    removable: true,
+                    keyPrefix: 'codegate-photo',
+                    onRemove: (rmIdx) =>
+                      setState({
+                        codeGatePhotos: (state.codeGatePhotos || []).filter((_, i) => i !== rmIdx),
+                      }),
+                  })
+                : null,
+              h(
+                'label',
+                { style: { display: 'grid', gap: 4, fontSize: 12.5 } },
+                h('span', { style: { fontWeight: 700 } }, '③ 分段计划 / 补充说明（选填）：'),
+                h('textarea', {
+                  className: 'oi-textarea',
+                  style: { minHeight: 42, border: `1px solid ${C.border}`, borderRadius: 8, padding: '6px 10px' },
+                  rows: 1,
+                  placeholder: '如果纸上没写分段计划，可简短补一句（如“先写读入和表，打印 n=3 核对”）；也可直接 Ctrl+V 贴照片',
+                  value: String(st.codeGatePhotoNote || ''),
+                  disabled: chat.sending,
+                  onChange: (e) => setState({ codeGatePhotoNote: e.target.value }),
+                  onPaste: async (e) => {
+                    if (state.agyChat?.sending) return
+                    const imgs = extractClipboardImages(e)
+                    if (imgs.length > 0) {
+                      e.preventDefault()
+                      const targetChatId = state.agyChat?.chatId
+                      const nextImgs = await readAndCompressImages(imgs, state.codeGatePhotos || [], 3)
+                      if (state.agyChat?.chatId !== targetChatId || state.agyChat?.codeGate?.status === 'passed') return
+                      setState({ codeGatePhotos: nextImgs })
+                    }
+                  },
+                }),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'oi-btn oi-btn-primary',
+                  disabled: chat.sending,
+                  onClick: () => submitCodeGatePhotoCard(),
+                },
+                '📷 交演草纸给教练验卡',
+              ),
+            ]
+          : [
+              ...CODE_GATE_FIELDS.map((f) =>
+                h(
+                  'label',
+                  { key: f.k, style: { display: 'grid', gap: 4, fontSize: 12.5 } },
+                  h('span', { style: { fontWeight: 700 } }, `${f.title}：`, h('span', { style: { fontWeight: 400, color: C.sub } }, f.hint)),
+                  h('textarea', {
+                    className: 'oi-textarea',
+                    style: { minHeight: 52, border: `1px solid ${C.border}`, borderRadius: 8, padding: '6px 10px' },
+                    rows: 2,
+                    value: String(d[f.k] || ''),
+                    disabled: chat.sending,
+                    onChange: (e) => setState({ codeGateDraft: { ...(state.codeGateDraft || {}), [f.k]: e.target.value } }),
+                  }),
+                ),
+              ),
+              h(
+                'button',
+                { type: 'button', className: 'oi-btn oi-btn-primary', disabled: chat.sending, onClick: () => submitCodeGateCard() },
+                '交给教练验卡',
+              ),
+            ]),
       )
     }
 
@@ -8593,6 +8831,7 @@ window.__ModuleLoader__.load({
       const replyImgInputRef = React.useRef(null)
       const replyFileInputRef = React.useRef(null)
       const replyVideoInputRef = React.useRef(null)
+      const gatePhotoInputRef = React.useRef(null)
       const isActive = Boolean(chat?.open && (chat.messages.length > 0 || chat.sending))
 
       const userScrolledUpRef = React.useRef(false)
@@ -10643,9 +10882,15 @@ window.__ModuleLoader__.load({
                   ),
                 )
               : null,
-            renderCodeGateCard(chat, st),
+            renderCodeGateCard(chat, st, { gatePhotoInputRef, renderAttachmentStrip }),
             isCodeGateEligibleChat(chat) && chat.chatId && chat.codeGate?.status === 'passed'
-              ? h('div', { style: { fontSize: 12, color: C.ok, fontWeight: 700 } }, '✅ 已过上机前自检卡：分段写，先把中间表打印出来用小数据验收')
+              ? h(
+                  'div',
+                  { style: { fontSize: 12, color: C.ok, fontWeight: 700 } },
+                  chat.codeGate?.passedByPhoto
+                    ? '✅ 演草纸验卡过关！记得把这张手写草稿给爸爸看，记 1 枚「草稿章」兑换游戏时间；分段写先打印验收'
+                    : '✅ 已过上机前自检卡：分段写，先把中间表打印出来用小数据验收',
+                )
               : null,
             h(
               'div',

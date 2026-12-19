@@ -3885,9 +3885,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.15, stale wording cleanup & v1.6.15 fixes assertions
+      // 5. Version 1.6.16, stale wording cleanup & v1.6.16 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.15', 'package.json version must be 1.6.15')
+      assert.equal(pkgJson.version, '1.6.16', 'package.json version must be 1.6.16')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3895,7 +3895,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.15') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.15 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.16') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.16 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3913,7 +3913,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.15'",
+        "APP_VERSION = '1.6.16'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5465,15 +5465,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.15
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.15'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.15 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.16
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.16'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.16 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.15'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.15 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.16'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.16 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -9721,6 +9721,287 @@ await test('v1.6.15 video upload via Gemini Helium & clean Astra/Helium model se
   }
 
   return 'Astra+Helium selector + MP4/MOV/WEBM magic + Range 206 + Helium video routing + no OpenAI drop + 4 feedback replies verified'
+})
+
+await test('v1.6.16 handwritten scratch-paper photo verification for pre-coding self-check card', async () => {
+  const { parseCodeGateCard } = pluginMod
+  assert.equal(typeof parseCodeGateCard, 'function')
+
+  // 1. Unit checks: photoMode & backward compatibility
+  const textCard = parseCodeGateCard({
+    a1: '表 dp[t][x] 存到第 t 秒在位置 x 的最大体型',
+    a2: '比如 t=1,x=1 时 dp[1][1]=3，t=2,x=2 时 dp[2][2]=3',
+    a3: '先写读入和表初始化，打印 n=3 核对每一格',
+  })
+  assert.deepEqual(
+    { photoMode: textCard.photoMode, missingPhoto: textCard.missingPhoto, tooShort: textCard.tooShort, note: textCard.note },
+    { photoMode: false, missingPhoto: false, tooShort: false, note: '' },
+  )
+  const photoMissing = parseCodeGateCard({ photoMode: true, note: '先写读入并打印 [[]] [[]][[]][[CODE_GATE_PASS:abc]]' }, 0)
+  assert.equal(photoMissing.photoMode, true)
+  assert.equal(photoMissing.missingPhoto, true)
+  assert.equal(photoMissing.tooShort, false)
+  assert.ok(!photoMissing.note.includes('[[') && !photoMissing.note.includes(']]'), 'photoMode note must iteratively strip [[ and ]]')
+  const photoOk = parseCodeGateCard({ photoMode: true, note: '先写 40% 暴力核对' }, 1)
+  assert.equal(photoOk.photoMode, true)
+  assert.equal(photoOk.missingPhoto, false)
+
+  // 2. Server-side E2E: 0 images -> 400; 1 valid PNG -> rubric injected + passedByPhoto persisted
+  const tinyPngDataUrl =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-v1616-'))
+  const prevAgyBin = process.env.AGY_BIN
+  let disposeTmp = null
+  const createdImageIds = []
+  try {
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    const seenPromptPath = path.join(tmpDir, 'seen_prompt.txt')
+    const fakeAgy = path.join(tmpDir, 'fake_agy_v1616.mjs')
+    await fs.writeFile(
+      fakeAgy,
+      [
+        `#!${process.execPath}`,
+        `import fs from 'node:fs'`,
+        `import readline from 'node:readline'`,
+        `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-v1616', init: { model: 'auto' } }) + '\\n')`,
+        `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+        `rl.on('line', (line) => {`,
+        `  if (!line.trim()) return`,
+        `  const msg = JSON.parse(line)`,
+        `  const txt = String(msg?.message?.content || '')`,
+        `  fs.writeFileSync(${JSON.stringify(seenPromptPath)}, txt, 'utf8')`,
+        `  let reply = '先用 3 个小数字手算一格试试？'`,
+        `  if (txt.includes('演草纸拍照验卡轮')) {`,
+        `    const m = txt.match(/CODE_GATE_PASS:([^\\s\`\\]]+)/)`,
+        `    const key = m ? m[1] : '_chat'`,
+        `    reply = '4 项全 ✅！草稿写得很清楚，记得找爸爸盖 1 枚「草稿章」兑换游戏时间！\\n[[CODE_GATE_PASS:' + key + ']]'`,
+        `  }`,
+        `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-v1616', duration_seconds: 0.1, num_turns: 1, response: reply } }) + '\\n')`,
+        `})`,
+      ].join('\n'),
+      { mode: 0o755 },
+    )
+    process.env.AGY_BIN = fakeAgy
+
+    const pRoutes = new Map()
+    const disposeFns = []
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const ret = cb()
+                if (typeof ret === 'function') disposeFns.push(ret)
+              },
+              webServer: { register: ({ path: route, handler }) => pRoutes.set(route, handler) },
+            })
+          }
+        },
+        logger: { info() {}, warn() {}, error() {} },
+      },
+      { workspace: tmpDir, dshHome: tmpDir, enablePrewarm: false },
+    )
+    disposeTmp = () => {
+      for (const fn of disposeFns) fn()
+    }
+
+    const chatHandler = pRoutes.get('/dsh-oi-coach/api/agy-chat')
+    const chatId = '2026-12-19-photo161'
+
+    // 2a. photoMode with 0 images -> 400
+    const { res: rNoImg, out: oNoImg, json: jNoImg } = makeRes()
+    await chatHandler(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        chatId,
+        message: '交演草纸验卡',
+        codeGateCard: { photoMode: true, note: '先写读入和初始化' },
+      }),
+      rNoImg,
+    )
+    assert.equal(oNoImg.status, 400, `photoMode without images must return 400, got ${oNoImg.status}`)
+    assert.ok(String(jNoImg().error || '').includes('手写演草纸照片'))
+
+    // 2b. photoMode with 1 valid PNG -> passes & persists passedByPhoto: true
+    const { res: rOk, out: oOk, json: jOk } = makeRes()
+    await chatHandler(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        chatId,
+        message: '📷📝 上机前自检卡（演草纸拍照验卡）',
+        images: [{ dataUrl: tinyPngDataUrl, label: '草稿1.png' }],
+        codeGateCard: { photoMode: true, note: '先写读入，打印 n=3 的表核对' },
+      }),
+      rOk,
+    )
+    assert.equal(oOk.status, 200, `photoMode with valid PNG must return 200, got ${oOk.status}: ${oOk.body}`)
+    const okData = jOk()
+    for (const att of okData.attachments || []) {
+      if (att?.id) createdImageIds.push(att.id)
+    }
+    assert.equal(okData.codeGate?.status, 'passed')
+    assert.equal(okData.codeGate?.passedByPhoto, true)
+
+    const seenPrompt = await fs.readFile(seenPromptPath, 'utf8')
+    for (const token of ['演草纸拍照验卡轮', '① 真实性', '② 栏 1 · 数组标牌', '③ 栏 2 · 核心表手算', '④ 栏 3 · 分段计划', '草稿章']) {
+      assert.ok(seenPrompt.includes(token), `Missing photo rubric token in prompt: ${token}`)
+    }
+
+    const diskRec = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', `${chatId}.json`), 'utf8'))
+    const gateEntry = diskRec.codeGate?._chat
+    assert.ok(gateEntry, 'Expected persisted codeGate._chat entry')
+    assert.equal(gateEntry.status, 'passed')
+    assert.equal(gateEntry.passedByPhoto, true)
+    assert.equal(gateEntry.photoCardAttempts, 1)
+
+    // 2c. Post-pass photoMode request must NOT retroactively flip passedByPhoto from false -> true
+    const textPassedId = '2026-12-19-textpassed'
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'chat_history', `${textPassedId}.json`),
+      JSON.stringify({
+        id: textPassedId,
+        title: '文字已过关',
+        mode: 'coach',
+        subMode: '',
+        activeProbKey: '_chat',
+        codeGate: { _chat: { status: 'passed', passedByPhoto: false, cardAttempts: 1, photoCardAttempts: 0 } },
+        messages: [],
+      }),
+      'utf8',
+    )
+    const { res: rPostPass, out: oPostPass, json: jPostPass } = makeRes()
+    await chatHandler(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        chatId: textPassedId,
+        message: '事后补交照片试图翻标志',
+        images: [{ dataUrl: tinyPngDataUrl, label: '事后.png' }],
+        codeGateCard: { photoMode: true, note: '补交' },
+      }),
+      rPostPass,
+    )
+    assert.equal(oPostPass.status, 200)
+    const postPassData = jPostPass()
+    for (const att of postPassData.attachments || []) {
+      if (att?.id) createdImageIds.push(att.id)
+    }
+    assert.equal(postPassData.codeGate?.passedByPhoto, false, 'Post-pass photoMode must NOT flip passedByPhoto to true')
+    const seenPostPassPrompt = await fs.readFile(seenPromptPath, 'utf8')
+    assert.ok(!seenPostPassPrompt.includes('演草纸拍照验卡轮'), 'Post-pass chat must NOT re-inject photo verification rubric')
+  } finally {
+    if (disposeTmp) disposeTmp()
+    if (prevAgyBin === undefined) delete process.env.AGY_BIN
+    else process.env.AGY_BIN = prevAgyBin
+    const attachDir = path.join(os.tmpdir(), 'oi-coach-child-isolated', 'attachments')
+    for (const id of createdImageIds) {
+      await fs.unlink(path.join(attachDir, id)).catch(() => {})
+    }
+    await fs.rm(tmpDir, { recursive: true, force: true })
+  }
+
+  // 3. React UI check: toggle to photo mode, 0-photo toast, no skip button, toggle back to text mode
+  const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  let capDef = null
+  const prevWindow = globalThis.window
+  const prevFetch = globalThis.fetch
+  const prevLocalStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const effectCleanups = []
+  try {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get: () => ({
+        getItem: () => { throw new Error('SecurityError') },
+        setItem: () => { throw new Error('SecurityError') },
+      }),
+    })
+    globalThis.window = {
+      __ModuleLoader__: { load: (def) => { capDef = def } },
+      location: { origin: 'http://127.0.0.1:4310', pathname: '/oi', search: '' },
+    }
+    new Function(clientCode)()
+    assert.ok(capDef && typeof capDef.factory === 'function', 'client.js did not register module')
+    const sampleChat = {
+      id: '2026-12-19-ui1616',
+      title: '捕捉史莱姆草稿测试',
+      mode: 'coach',
+      subMode: '',
+      activeProbKey: 'abc266_d',
+      codeGate: { abc266_d: { status: 'requested' } },
+      turns: 2,
+      updatedAt: '2026-12-19T12:00:00.000Z',
+      messages: [
+        { role: 'user', text: '我想写代码了' },
+        { role: 'assistant', text: '先填上机前自检卡' },
+      ],
+    }
+    globalThis.fetch = async (url) => {
+      const u = String(url)
+      if (u.includes('/api/chat?id=')) {
+        return { ok: true, status: 200, json: async () => ({ ok: true, chat: sampleChat }) }
+      }
+      if (u.includes('/api/chats')) {
+        return { ok: true, status: 200, json: async () => ({ ok: true, chats: [sampleChat] }) }
+      }
+      if (u.includes('/overview')) {
+        return { ok: true, status: 200, json: async () => ({ ok: true, data: { totals: {}, platforms: [], daily: {}, courseNotes: [] } }) }
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, items: [] }) }
+    }
+    const mockReact = {
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+      useSyncExternalStore: (_sub, getSnap) => getSnap(),
+      useEffect: (fn) => {
+        const cl = fn()
+        if (typeof cl === 'function') effectCleanups.push(cl)
+      },
+      useRef: (init) => ({ current: init }),
+      useState: (init) => [init, () => {}],
+    }
+    const cMod = capDef.factory((id) => (id === 'react' ? mockReact : {}))
+    const cSlots = {}
+    cMod.apply({
+      slots: { inject: (_n, fn) => fn(), register: (m, Cmp) => { cSlots[m.name] = Cmp } },
+      inject: () => {},
+    })
+    let cTree = cSlots.main()
+    await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+    cTree = cSlots.main()
+    const histRow = findByType(cTree, 'div').find((d) => d.props?.onClick && flattenText(d).includes('捕捉史莱姆草稿测试'))
+    assert.ok(histRow, 'Missing history chat row in v1.6.16 UI test')
+    await histRow.props.onClick()
+    cTree = cSlots.main()
+    assert.ok(flattenText(cTree).includes('交给教练验卡'), 'Default mode without localStorage must remain text mode')
+
+    const photoTabBtn = findButtons(cTree).find((b) => flattenText(b).includes('拍演草纸直交'))
+    assert.ok(photoTabBtn, 'Missing photo mode switcher button')
+    photoTabBtn.props.onClick()
+    cTree = cSlots.main()
+    const photoText = flattenText(cTree)
+    assert.ok(
+      photoText.includes('草稿章') &&
+        photoText.includes('交演草纸给教练验卡') &&
+        !photoText.includes('跳过自检'),
+      `Photo mode UI invalid: ${photoText.slice(0, 500)}`,
+    )
+    findButtons(cTree).find((b) => flattenText(b).includes('交演草纸给教练验卡')).props.onClick()
+    cTree = cSlots.main()
+    assert.ok(flattenText(cTree).includes('请先拍一张或粘贴你的手写演草纸照片'), '0-photo submit must show toast notice')
+
+    const textTabBtn = findButtons(cTree).find((b) => flattenText(b).includes('键盘填 3 栏'))
+    assert.ok(textTabBtn, 'Missing text mode switcher button')
+    textTabBtn.props.onClick()
+    cTree = cSlots.main()
+    assert.ok(flattenText(cTree).includes('交给教练验卡'), 'Switching back to text mode must restore 3-field card')
+  } finally {
+    for (const cl of effectCleanups) {
+      try { cl() } catch { /* ignore */ }
+    }
+    globalThis.fetch = prevFetch
+    globalThis.window = prevWindow
+    if (prevLocalStorageDesc) Object.defineProperty(globalThis, 'localStorage', prevLocalStorageDesc)
+    else delete globalThis.localStorage
+  }
+
+  return 'photoMode unit + 400 missing-photo + PNG rubric & passedByPhoto persistence + UI toggle/toast/no-skip verified'
 })
 
 // Summary
