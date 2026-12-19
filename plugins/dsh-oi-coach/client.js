@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.9'
+    const APP_VERSION = '1.6.10'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.10',
+        date: '2026-12-19',
+        items: [
+          '🏷️ 采纳麒麒建议：遵循语义化版本号规则，v1.6.9 后顺延升级为 v1.6.10（后续小更新按 1.6.11、1.6.12 递增）！',
+          '🛡️ P0 同步数据安全加固：已无损恢复好吧平台 673 条历史提交与 65 场活动（完整保留 #1562 三条新提交）；好吧抓取改为 Python 3.14 并新增域/分页失败禁覆写、条数骤降暂存拦截、洛谷未登录显式标记与时间线失败阻断发布保护。',
+        ],
+      },
       {
         version: 'v1.6.9',
         date: '2026-12-19',

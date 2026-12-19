@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import http.client
 import http.cookiejar
 import json
 import os
@@ -31,6 +32,26 @@ from pathlib import Path
 BASE = "https://haoba.vip"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SYNC_DIR = REPO_ROOT / "training" / "sync_logs"
+PENDING_DIR = REPO_ROOT / ".dsh" / "cache"
+
+
+def _load_json_list(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"基线 JSON 损坏或不可读，已拒绝覆盖：{path} ({exc})") from exc
+    if not isinstance(data, list):
+        raise RuntimeError(f"基线 JSON 根结构不是数组，已拒绝覆盖：{path}")
+    return data
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(text, encoding="utf-8")
+    os.replace(tmp_path, path)
 
 HYDRO_STATUS = {
     0: "Waiting",
@@ -143,35 +164,61 @@ class HaobaClient:
 
     def get_json(self, path_or_url: str) -> dict:
         url = path_or_url if path_or_url.startswith("http") else f"{BASE}{path_or_url}"
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome Safari",
-                "Accept": "application/json",
-                "Accept-Language": "zh-CN,zh;q=0.9",
-            },
-        )
-        with self.opener.open(req, timeout=30) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        if self.delay > 0:
-            time.sleep(self.delay)
-        return data
+        last_err: Exception | None = None
+        for attempt in range(3):
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome Safari",
+                    "Accept": "application/json",
+                    "Accept-Language": "zh-CN,zh;q=0.9",
+                },
+            )
+            try:
+                with self.opener.open(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                if self.delay > 0:
+                    time.sleep(self.delay)
+                return data
+            except urllib.error.HTTPError as e:
+                last_err = e
+                if e.code != 429 and e.code < 500:
+                    raise
+            except (urllib.error.URLError, TimeoutError, OSError, http.client.IncompleteRead) as e:
+                last_err = e
+            if attempt < 2:
+                time.sleep(0.5 * (attempt + 1))
+        assert last_err is not None
+        raise last_err
 
     def get_text(self, path_or_url: str) -> str:
         url = path_or_url if path_or_url.startswith("http") else f"{BASE}{path_or_url}"
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome Safari",
-                "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
-                "Accept-Language": "zh-CN,zh;q=0.9",
-            },
-        )
-        with self.opener.open(req, timeout=30) as resp:
-            text = resp.read().decode("utf-8", "ignore")
-        if self.delay > 0:
-            time.sleep(self.delay)
-        return text
+        last_err: Exception | None = None
+        for attempt in range(3):
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome Safari",
+                    "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+                    "Accept-Language": "zh-CN,zh;q=0.9",
+                },
+            )
+            try:
+                with self.opener.open(req, timeout=30) as resp:
+                    text = resp.read().decode("utf-8", "ignore")
+                if self.delay > 0:
+                    time.sleep(self.delay)
+                return text
+            except urllib.error.HTTPError as e:
+                last_err = e
+                if e.code != 429 and e.code < 500:
+                    raise
+            except (urllib.error.URLError, TimeoutError, OSError, http.client.IncompleteRead) as e:
+                last_err = e
+            if attempt < 2:
+                time.sleep(0.5 * (attempt + 1))
+        assert last_err is not None
+        raise last_err
 
 
 def domain_prefix(domain: str) -> str:
@@ -202,7 +249,7 @@ def fetch_paginated_records(client: HaobaClient, query_path: str, max_pages: int
     return all_rdocs, pdict_merged
 
 
-def resolve_activity_detail(client: HaobaClient, prefix: str, tid: str, rule: str) -> tuple[str, dict | None]:
+def resolve_activity_detail(client: HaobaClient, prefix: str, tid: str, rule: str) -> tuple[str, dict | None, bool]:
     order = []
     if rule == "course":
         order = ["course", "homework", "contest"]
@@ -211,39 +258,65 @@ def resolve_activity_detail(client: HaobaClient, prefix: str, tid: str, rule: st
     else:
         order = ["contest", "course", "homework"]
 
+    had_network_error = False
     for kind in order:
         try:
             d = client.get_json(f"{prefix}/{kind}/{tid}")
             if d.get("tdoc"):
-                return kind, d
-        except Exception:
+                return kind, d, False
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 429) or e.code >= 500:
+                had_network_error = True
             continue
-    return order[0], None
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.IncompleteRead):
+            had_network_error = True
+            continue
+        except Exception:
+            had_network_error = True
+            continue
+    return order[0], None, had_network_error
 
 
-def run_sync(args: argparse.Namespace) -> int:
-    user, pwd = load_credentials()
-    client = HaobaClient(delay=args.delay)
-    print("1/4 登录好吧平台 (https://haoba.vip) ...")
-    client.login(user, pwd)
+def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int:
+    if client is None:
+        user, pwd = load_credentials()
+        client = HaobaClient(delay=args.delay)
+        print("1/4 登录好吧平台 (https://haoba.vip) ...")
+        client.login(user, pwd)
     uid = args.uid or client.uid
     if not uid:
         raise RuntimeError("未能解析用户 UID。")
     print(f"   已登录：{client.uname} (UID {uid})")
+
+    rec_path = SYNC_DIR / f"haoba_uid{uid}_records.json"
+    act_path = SYNC_DIR / f"haoba_uid{uid}_activities.json"
+    md_path = SYNC_DIR / f"haoba_uid{uid}_summary.md"
+    try:
+        existing_records = _load_json_list(rec_path)
+        existing_activities = _load_json_list(act_path)
+    except RuntimeError as exc:
+        print(f"[ABORT] {exc}")
+        return 2
+    existing_rec_count = len(existing_records)
+    existing_act_count = len(existing_activities)
 
     domains = [d.strip() for d in args.domains.split(",") if d.strip()]
     all_activities: list[dict] = []
     records_by_id: dict[str, dict] = {}
     pdict_all: dict[str, dict] = {}
     domain_stats: dict[str, dict] = {}
+    failed_domains: list[str] = []
+    failed_activities: list[str] = []
 
     for dom in domains:
         prefix = domain_prefix(dom)
         print(f"2/4 同步域 `{dom}` 的个人页与公共提交 ...")
         try:
             prof = client.get_json(f"{prefix}/user/{uid}")
+            gen_rdocs, gen_pdict = fetch_paginated_records(client, f"{prefix}/record?uidOrName={uid}")
         except Exception as exc:
-            print(f"   [跳过] 域 {dom} 访问失败: {exc}")
+            print(f"   [失败] 域 {dom} 访问/分页失败: {exc}")
+            failed_domains.append(dom)
             continue
 
         for p in prof.get("pdocs") or []:
@@ -255,7 +328,6 @@ def run_sync(args: argparse.Namespace) -> int:
                 "tag": p.get("tag") or [],
             }
 
-        gen_rdocs, gen_pdict = fetch_paginated_records(client, f"{prefix}/record?uidOrName={uid}")
         for pid, pinfo in gen_pdict.items():
             pdict_all[f"{dom}:{pid}"] = {
                 "domain": dom,
@@ -273,7 +345,11 @@ def run_sync(args: argparse.Namespace) -> int:
         for idx, t in enumerate(tdocs, 1):
             tid = str(t.get("docId") or t.get("_id"))
             rule = str(t.get("rule") or "")
-            kind, detail = resolve_activity_detail(client, prefix, tid, rule)
+            kind, detail, had_net_err = resolve_activity_detail(client, prefix, tid, rule)
+            if had_net_err:
+                print(f"   [失败] 活动 {dom}:{tid} 明细拉取网络异常")
+                failed_activities.append(f"{dom}:{tid}")
+                continue
             if not detail:
                 continue
 
@@ -292,8 +368,10 @@ def run_sync(args: argparse.Namespace) -> int:
                 act_rdocs, rec_pdict = fetch_paginated_records(
                     client, f"{prefix}/record?tid={tid}&uidOrName={uid}", max_pages=10
                 )
-            except Exception:
-                act_rdocs, rec_pdict = [], {}
+            except Exception as exc:
+                print(f"   [失败] 活动 {dom}:{tid} 提交分页失败: {exc}")
+                failed_activities.append(f"{dom}:{tid}")
+                continue
 
             for pid, pinfo in rec_pdict.items():
                 pdict_all.setdefault(f"{dom}:{pid}", {
@@ -369,21 +447,66 @@ def run_sync(args: argparse.Namespace) -> int:
             "publicRecords": len(gen_rdocs),
         }
 
+    # Rule A: 任意域或活动抓取失败即中止，绝不覆盖现有快照
+    if failed_domains or failed_activities:
+        print(
+            f"[ABORT] 好吧抓取不完整（failed_domains={failed_domains}, failed_activities={len(failed_activities)}），已保留现有快照不覆盖。"
+        )
+        return 2
+
+    # Rule B: 结果空集合或条数骤降（< 80%）时暂存待核验，绝不覆盖现有快照
+    fresh_rec_count = len(records_by_id)
+    fresh_act_count = len(all_activities)
+    rec_drop = existing_rec_count > 0 and (fresh_rec_count == 0 or fresh_rec_count < int(existing_rec_count * 0.8))
+    act_drop = existing_act_count > 0 and (fresh_act_count == 0 or fresh_act_count < int(existing_act_count * 0.8))
+    if rec_drop or act_drop:
+        PENDING_DIR.mkdir(parents=True, exist_ok=True)
+        pending_path = PENDING_DIR / f"haoba_uid{uid}_pending_verify.json"
+        _atomic_write_text(
+            pending_path,
+            json.dumps(
+                {
+                    "stagedAt": datetime.now().isoformat(timespec="seconds"),
+                    "baseline": {"records": existing_rec_count, "activities": existing_act_count},
+                    "fresh": {"records": fresh_rec_count, "activities": fresh_act_count},
+                    "records": sorted(records_by_id.values(), key=lambda x: x.get("judgeAt") or ""),
+                    "activities": all_activities,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+        )
+        print(
+            f"[BLOCKED] 好吧抓取结果条数骤降（records: {existing_rec_count}->{fresh_rec_count}, activities: {existing_act_count}->{fresh_act_count}），已保留旧快照并暂存待核验。"
+        )
+        return 3
+
+    # Rule C: 以现有快照为底做增量叠加，允许同 _id 重判更新并保留历史
+    merged_records: dict[str, dict] = {}
+    for r in existing_records:
+        if isinstance(r, dict) and r.get("_id") is not None:
+            merged_records[str(r["_id"])] = r
+    for rid, r in records_by_id.items():
+        merged_records[rid] = r
+
+    merged_activities: dict[tuple[str, str], dict] = {}
+    for a in existing_activities:
+        if isinstance(a, dict):
+            merged_activities[(str(a.get("domain") or ""), str(a.get("tid") or ""))] = a
+    for a in all_activities:
+        merged_activities[(str(a.get("domain") or ""), str(a.get("tid") or ""))] = a
+
+    final_records = sorted(merged_records.values(), key=lambda x: x.get("judgeAt") or "")
+    final_activities = list(merged_activities.values())
+
     print("4/4 保存 JSON 与生成 Markdown 汇总 ...")
     SYNC_DIR.mkdir(parents=True, exist_ok=True)
-    all_records = sorted(records_by_id.values(), key=lambda x: x.get("judgeAt") or "")
+    _atomic_write_text(act_path, json.dumps(final_activities, ensure_ascii=False, indent=2))
+    _atomic_write_text(rec_path, json.dumps(final_records, ensure_ascii=False, indent=2))
 
-    (SYNC_DIR / f"haoba_uid{uid}_activities.json").write_text(
-        json.dumps(all_activities, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    (SYNC_DIR / f"haoba_uid{uid}_records.json").write_text(
-        json.dumps(all_records, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    write_summary(uid, client.uname, domains, domain_stats, final_activities, final_records, pdict_all, args.days, md_path)
 
-    md_path = SYNC_DIR / f"haoba_uid{uid}_summary.md"
-    write_summary(uid, client.uname, domains, domain_stats, all_activities, all_records, pdict_all, args.days, md_path)
-
-    print(f"✅ 好吧平台同步完成：活动 {len(all_activities)} 场，去重提交 {len(all_records)} 条！")
+    print(f"✅ 好吧平台同步完成：活动 {len(final_activities)} 场（新抓 {fresh_act_count}），去重提交 {len(final_records)} 条（新抓 {fresh_rec_count}）！")
     print(f"📄 汇总已生成: {md_path}")
     return 0
 

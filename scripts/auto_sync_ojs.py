@@ -67,6 +67,143 @@ def snapshot_json_digest() -> str:
     return h.hexdigest()
 
 
+PLATFORM_RECORD_FILES: dict[str, str] = {
+    "AtCoder": "training/sync_logs/atcoder_chenyanxu.json",
+    "好吧平台": "training/sync_logs/haoba_uid957_records.json",
+    "信奥李拜天": "training/sync_logs/oilibaitian_uid79_records.json",
+    "洛谷 Luogu": "training/sync_logs/luogu_qiq2015_records.json",
+}
+
+
+def count_json_records(path: Path) -> int | None:
+    if not path.exists():
+        return 0
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return len(data) if isinstance(data, list) else None
+    except Exception:
+        return None
+
+
+def snapshot_platform_counts(repo_root: Path) -> dict[str, int | None]:
+    return {label: count_json_records(repo_root / rel) for label, rel in PLATFORM_RECORD_FILES.items()}
+
+
+def head_platform_counts(git_bin: str, repo_root: Path) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for label, rel in PLATFORM_RECORD_FILES.items():
+        proc = subprocess.run(
+            [git_bin, "show", f"HEAD:{rel}"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            counts[label] = 0
+            continue
+        try:
+            data = json.loads(proc.stdout)
+            counts[label] = len(data) if isinstance(data, list) else 0
+        except Exception:
+            counts[label] = 0
+    return counts
+
+
+def compute_durable_baseline(
+    before_counts: dict[str, int | None],
+    head_counts: dict[str, int],
+    prev_report: dict | None,
+) -> dict[str, int]:
+    prev_map = (prev_report or {}).get("platformStatus") if isinstance(prev_report, dict) else {}
+    if not isinstance(prev_map, dict):
+        prev_map = {}
+    baseline: dict[str, int] = {}
+    for label in PLATFORM_RECORD_FILES:
+        b_val = before_counts.get(label)
+        b_num = int(b_val) if isinstance(b_val, int) else 0
+        h_num = int(head_counts.get(label, 0))
+        prev_entry = prev_map.get(label) if isinstance(prev_map.get(label), dict) else {}
+        p_num = int(prev_entry.get("lastGoodCount") or 0)
+        baseline[label] = max(b_num, h_num, p_num)
+    return baseline
+
+
+def detect_platform_regressions(
+    baseline: dict[str, int],
+    after: dict[str, int | None],
+    min_ratio: float = 0.8,
+) -> list[dict]:
+    regressions: list[dict] = []
+    for label, base_cnt in baseline.items():
+        after_raw = after.get(label)
+        if after_raw is None:
+            regressions.append({"platform": label, "before": base_cnt, "after": None, "reason": "corrupt_json"})
+            continue
+        after_cnt = int(after_raw)
+        if base_cnt > 0 and (after_cnt == 0 or after_cnt < int(base_cnt * min_ratio)):
+            regressions.append({"platform": label, "before": base_cnt, "after": after_cnt, "reason": "drop"})
+    return regressions
+
+
+def classify_step_status(step: dict) -> str:
+    if not step.get("ok"):
+        return "failed"
+    blob = f"{step.get('summary', '')}\n{step.get('outputTail', '')}"
+    if "[SKIPPED_AUTH]" in blob:
+        return "skipped_auth"
+    return "ok"
+
+
+def build_platform_status_map(
+    prev_report: dict | None,
+    steps: list[dict],
+    counts: dict[str, int | None],
+    now_iso: str,
+    regressions: list[dict] | None = None,
+    baseline_counts: dict[str, int] | None = None,
+) -> dict[str, dict]:
+    prev_map = (prev_report or {}).get("platformStatus") if isinstance(prev_report, dict) else {}
+    if not isinstance(prev_map, dict):
+        prev_map = {}
+    step_by_label = {str(s.get("label") or ""): s for s in steps}
+    regressed_set = {str(r.get("platform") or "") for r in (regressions or [])}
+    result: dict[str, dict] = {}
+    for label in PLATFORM_RECORD_FILES:
+        step = step_by_label.get(label)
+        prev_entry = prev_map.get(label) if isinstance(prev_map.get(label), dict) else {}
+        prev_last_ok = str(prev_entry.get("lastSuccessAt") or "")
+        prev_good = int(prev_entry.get("lastGoodCount") or 0)
+        base_num = int((baseline_counts or {}).get(label, 0))
+        cur_raw = counts.get(label)
+        cur_count = int(cur_raw) if isinstance(cur_raw, int) else None
+        durable_good = max(prev_good, base_num)
+        if label in regressed_set:
+            result[label] = {
+                "status": "blocked_regression",
+                "recordCount": cur_count,
+                "lastSuccessAt": prev_last_ok,
+                "lastGoodCount": durable_good,
+            }
+            continue
+        if step is None:
+            result[label] = {
+                "status": "not_run",
+                "recordCount": cur_count,
+                "lastSuccessAt": prev_last_ok,
+                "lastGoodCount": max(durable_good, cur_count or 0),
+            }
+            continue
+        st = classify_step_status(step)
+        result[label] = {
+            "status": st,
+            "recordCount": cur_count,
+            "lastSuccessAt": now_iso if st == "ok" else prev_last_ok,
+            "lastGoodCount": max(durable_good, cur_count or 0) if st == "ok" else durable_good,
+        }
+    return result
+
+
 def run_step(label: str, cmd: list[str], timeout: int = 150) -> dict:
     t0 = time.time()
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
@@ -80,15 +217,32 @@ def run_step(label: str, cmd: list[str], timeout: int = 150) -> dict:
             timeout=timeout,
         )
         out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+        tail_lines = out.splitlines()[-6:] if out else []
         ok = proc.returncode == 0
-        print(f"[{'OK' if ok else 'WARN'}] {label} ({time.time() - t0:.1f}s)")
-        if out:
-            for line in out.splitlines()[-4:]:
-                print(f"    {line}")
-        return {"label": label, "ok": ok, "seconds": round(time.time() - t0, 1), "summary": out.splitlines()[-1] if out else ""}
+        step = {
+            "label": label,
+            "ok": ok,
+            "seconds": round(time.time() - t0, 1),
+            "summary": tail_lines[-1] if tail_lines else "",
+            "outputTail": "\n".join(tail_lines),
+        }
+        step["status"] = classify_step_status(step)
+        tag = "OK" if step["status"] == "ok" else "SKIP" if step["status"] == "skipped_auth" else "WARN"
+        print(f"[{tag}] {label} ({step['seconds']:.1f}s)")
+        for line in tail_lines[-4:]:
+            print(f"    {line}")
+        return step
     except Exception as exc:
+        step = {
+            "label": label,
+            "ok": False,
+            "seconds": round(time.time() - t0, 1),
+            "summary": str(exc),
+            "outputTail": str(exc),
+            "status": "failed",
+        }
         print(f"[WARN] {label} failed: {exc}")
-        return {"label": label, "ok": False, "seconds": round(time.time() - t0, 1), "summary": str(exc)}
+        return step
 
 
 RESTORABLE_DERIVED_PATHS = [
@@ -381,24 +535,84 @@ def main() -> int:
             )
         args.oilibaitian_only = True
 
-    # 抓取前先快照已脏路径，确保本轮绝不覆盖家长尚未提交的本地修改
+    # 抓取前先快照已脏路径与各平台提交数，用于非回归拦截和保护本地改动
     pre_dirty_paths = get_dirty_paths(git_bin, RESTORABLE_DERIVED_PATHS)
+    prev_report: dict | None = None
+    if CACHE_STATE.exists():
+        try:
+            loaded_prev = json.loads(CACHE_STATE.read_text(encoding="utf-8"))
+            if isinstance(loaded_prev, dict):
+                prev_report = loaded_prev
+        except Exception:
+            prev_report = None
+    before_counts = snapshot_platform_counts(REPO_ROOT)
+    head_counts = head_platform_counts(git_bin, REPO_ROOT)
+    baseline_counts = compute_durable_baseline(before_counts, head_counts, prev_report)
 
     if args.oilibaitian_only:
         steps = [
             run_step("信奥李拜天", [py_crypto, "scripts/fetch_oilibaitian.py", "--uid", "79", "--days", "30", "--incremental"], timeout=90),
-            run_step("重建跨站时间线", [py_std, "scripts/build_timeline.py"], timeout=45),
         ]
         cache_platform = "oilibaitian"
     else:
         steps = [
             run_step("AtCoder", [py_std, "scripts/fetch_atcoder.py", "--user", "chenyanxu", "--days", "30"], timeout=45),
-            run_step("好吧平台", [py_std, "scripts/fetch_haoba.py", "sync", "--domains", "cpptrain,Cpp2023", "--days", "60"], timeout=150),
+            run_step("好吧平台", [py_crypto, "scripts/fetch_haoba.py", "sync", "--domains", "cpptrain,Cpp2023", "--days", "60"], timeout=150),
             run_step("信奥李拜天", [py_crypto, "scripts/fetch_oilibaitian.py", "--uid", "79", "--days", "30", "--incremental"], timeout=90),
             run_step("洛谷 Luogu", [py_crypto, "scripts/fetch_luogu.py", "--uid", "1346216", "--user", "qiq2015", "--max-pages", "3"], timeout=45),
-            run_step("重建跨站时间线", [py_std, "scripts/build_timeline.py"], timeout=45),
         ]
         cache_platform = "all"
+
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    after_counts = snapshot_platform_counts(REPO_ROOT)
+    regressions = detect_platform_regressions(baseline_counts, after_counts)
+    platform_status = build_platform_status_map(
+        prev_report,
+        steps,
+        after_counts,
+        now_iso,
+        regressions=regressions,
+        baseline_counts=baseline_counts,
+    )
+    failed_platforms = [lbl for lbl, info in platform_status.items() if info["status"] in ("failed", "blocked_regression")]
+    skipped_platforms = [lbl for lbl, info in platform_status.items() if info["status"] == "skipped_auth"]
+
+    if regressions:
+        print(f"[BLOCKED] 检测到单站记录数骤降，中止重建与发布：{regressions}")
+        CACHE_STATE.parent.mkdir(parents=True, exist_ok=True)
+        report = {
+            "updatedAt": now_iso,
+            "status": "blocked_regression",
+            "hasNewSubmissions": False,
+            "gitResult": "blocked_regression",
+            "regressions": regressions,
+            "failedPlatforms": failed_platforms,
+            "skippedPlatforms": skipped_platforms,
+            "platformStatus": platform_status,
+            "steps": steps,
+        }
+        CACHE_STATE.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return 1
+
+    steps.append(run_step("重建跨站时间线", [py_std, "scripts/build_timeline.py"], timeout=45))
+    step_by_label = {s["label"]: s for s in steps}
+    timeline_ok = bool(step_by_label.get("重建跨站时间线", {}).get("ok"))
+
+    if not timeline_ok:
+        print("[ABORT] 跨站时间线重建失败，中止缓存更新与发布以避免半套数据！")
+        CACHE_STATE.parent.mkdir(parents=True, exist_ok=True)
+        report = {
+            "updatedAt": now_iso,
+            "status": "failed",
+            "hasNewSubmissions": False,
+            "gitResult": "blocked_timeline_failed",
+            "failedPlatforms": failed_platforms,
+            "skippedPlatforms": skipped_platforms,
+            "platformStatus": platform_status,
+            "steps": steps,
+        }
+        CACHE_STATE.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return 1
 
     has_new_submissions = has_real_json_changes_vs_head(git_bin)
 
@@ -439,9 +653,14 @@ def main() -> int:
     if args.oilibaitian_only:
         core_ok = oili_ok and timeline_ok and not git_failed
     else:
-        any_platform_ok = any(step_by_label.get(lbl, {}).get("ok") for lbl in ("AtCoder", "好吧平台", "信奥李拜天", "洛谷 Luogu"))
+        any_platform_ok = any(platform_status.get(lbl, {}).get("status") == "ok" for lbl in PLATFORM_RECORD_FILES)
         core_ok = timeline_ok and any_platform_ok and not git_failed
-    any_step_failed = any(not s.get("ok") for s in steps) or git_result.startswith(("deferred", "pull_skipped"))
+    any_step_failed = (
+        any(s.get("status") != "ok" for s in steps)
+        or bool(failed_platforms)
+        or bool(skipped_platforms)
+        or git_result.startswith(("deferred", "pull_skipped"))
+    )
     if not core_ok:
         run_status = "failed"
     elif any_step_failed:
@@ -456,10 +675,13 @@ def main() -> int:
 
     CACHE_STATE.parent.mkdir(parents=True, exist_ok=True)
     report = {
-        "updatedAt": datetime.now().isoformat(timespec="seconds"),
+        "updatedAt": now_iso,
         "status": run_status,
         "hasNewSubmissions": bool(has_new_submissions),
         "gitResult": git_result,
+        "failedPlatforms": failed_platforms,
+        "skippedPlatforms": skipped_platforms,
+        "platformStatus": platform_status,
         "steps": steps,
     }
     CACHE_STATE.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

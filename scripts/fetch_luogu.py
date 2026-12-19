@@ -237,7 +237,7 @@ def main() -> int:
 
     cookie = resolve_luogu_cookie(args.cookie)
     if not cookie or "_uid=" not in cookie:
-        print("ℹ️ [Luogu] 未检测到已登录 Cookie（可在 Mac Chrome 登录洛谷或在 .env.local 配置 LUOGU_COOKIE），本次跳过增量抓取，保留现有基线。")
+        print("ℹ️ [Luogu][SKIPPED_AUTH] 未检测到已登录 Cookie（可在 Mac Chrome 登录洛谷或在 .env.local 配置 LUOGU_COOKIE），本次跳过增量抓取，保留现有基线。")
         return 0
 
     opener = urllib.request.build_opener()
@@ -259,24 +259,24 @@ def main() -> int:
             with opener.open(req, timeout=20) as resp:
                 raw_text = resp.read().decode("utf-8", "ignore")
         except Exception as exc:
-            print(f"ℹ️ [Luogu] 请求返回异常（可能登录态已过期：{exc}），本次跳过。")
+            print(f"ℹ️ [Luogu][SKIPPED_AUTH] 请求返回异常（可能登录态已过期：{exc}），本次跳过。")
             return 0
 
         try:
             payload = json.loads(raw_text)
         except Exception:
-            print("ℹ️ [Luogu] 登录会话已过期或需要重新登录浏览器，本次安全跳过（不触碰验证码）。")
+            print("ℹ️ [Luogu][SKIPPED_AUTH] 登录会话已过期或需要重新登录浏览器，本次安全跳过（不触碰验证码）。")
             return 0
 
         if payload.get("code") not in (None, 200) or payload.get("currentTemplate") == "AuthLogin":
-            print("ℹ️ [Luogu] 登录会话已过期或未授权，本次安全跳过，保留现有记录。")
+            print("ℹ️ [Luogu][SKIPPED_AUTH] 登录会话已过期或未授权，本次安全跳过，保留现有记录。")
             return 0
 
         records_obj = ((payload.get("currentData") or payload.get("data") or {}).get("records") or {})
         items = records_obj.get("result") or []
         if not items:
             if page == 1:
-                print("ℹ️ [Luogu] 未返回提交列表（可能需要刷新浏览器洛谷登录态），保留现有记录。")
+                print("ℹ️ [Luogu][SKIPPED_AUTH] 未返回提交列表（可能需要刷新浏览器洛谷登录态），保留现有记录。")
                 return 0
             break
 

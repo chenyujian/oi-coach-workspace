@@ -229,6 +229,16 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
   assert.ok(d.totals.submissions > 100, `Expected >100 submissions, got ${d.totals.submissions}`)
   assert.ok(d.totals.uniqueAc > 100, `Expected >100 uniqueAc, got ${d.totals.uniqueAc}`)
   assert.equal(d.platforms.length, 4)
+  // Per-platform record floors so a single-platform wipe can never silently pass
+  const byPlat = Object.fromEntries(d.platforms.map((p) => [String(p.name || p.platform || ''), Number(p.submissions ?? p.total ?? p.count ?? 0)]))
+  const platSubCount = (kw) => {
+    const k = Object.keys(byPlat).find((n) => n.toLowerCase().includes(kw))
+    return k ? byPlat[k] : 0
+  }
+  assert.ok(platSubCount('号爸') >= 600 || platSubCount('好吧') >= 600, `Haoba record floor breached: ${JSON.stringify(byPlat)}`)
+  assert.ok(platSubCount('李拜天') >= 900, `Oilibaitian record floor breached: ${JSON.stringify(byPlat)}`)
+  assert.ok(platSubCount('洛谷') >= 800, `Luogu record floor breached: ${JSON.stringify(byPlat)}`)
+  assert.ok(platSubCount('atcoder') >= 250, `AtCoder record floor breached: ${JSON.stringify(byPlat)}`)
   assert.ok(Array.isArray(d.unsolvedRecent) && d.unsolvedRecent.length > 0, 'unsolvedRecent empty')
   assert.ok(Array.isArray(d.retentionQueue), 'retentionQueue missing')
   assert.ok(Array.isArray(d.mistakeCards), 'mistakeCards missing')
@@ -3871,9 +3881,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.9, stale wording cleanup & v1.6.9 fixes assertions
+      // 5. Version 1.6.10, stale wording cleanup & v1.6.10 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.9', 'package.json version must be 1.6.9')
+      assert.equal(pkgJson.version, '1.6.10', 'package.json version must be 1.6.10')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3881,7 +3891,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.9') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.9 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.10') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.10 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3899,7 +3909,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.9'",
+        "APP_VERSION = '1.6.10'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5430,15 +5440,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.9
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.9'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.9 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.10
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.10'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.10 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.9'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.9 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.10'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.10 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -8722,6 +8732,223 @@ await test('v1.6.9 learning loops: Stage 5/6 modeling #1 priority, 3-day objecti
   assert.ok(cliSrc.includes("String(streamedText || '').replace(/\\s*\\[\\[OBJ_VARIANT_PASS:\\d+\\]\\]/gi, '')"), 'Truncated stream fallback must strip [[OBJ_VARIANT_PASS:...]]')
 
   return 'Stage 5/6 modeling priority #1 + 3-day obj retest + Stage-2 bare-option guard + parent-only fast-clear UI verified'
+})
+
+await test('v1.6.10 P0 OJ sync guards: fetch_haoba fault simulations (all/single/pagination/empty/rejudge), fetch_luogu SKIPPED_AUTH & auto_sync_ojs non-regression helpers', async () => {
+  const tmpPy = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-haoba-guard-'))
+  try {
+    const pyScript = `
+import argparse, json, sys, urllib.error
+from pathlib import Path
+
+repo = Path(${JSON.stringify(REPO_ROOT)})
+tmp = Path(${JSON.stringify(tmpPy)})
+sys.path.insert(0, str(repo / "scripts"))
+import fetch_haoba as fh
+import auto_sync_ojs as aso
+
+sync_dir = tmp / "sync_logs"
+pending_dir = tmp / "pending"
+sync_dir.mkdir(parents=True, exist_ok=True)
+fh.SYNC_DIR = sync_dir
+fh.PENDING_DIR = pending_dir
+
+rec_path = sync_dir / "haoba_uid957_records.json"
+act_path = sync_dir / "haoba_uid957_activities.json"
+
+def seed():
+    base_recs = [
+        {"_id": "r1", "_domain": "cpptrain", "pid": 100, "status": 2, "score": 50, "judgeAt": "2026-12-01T01:00:00Z"},
+        {"_id": "r2", "_domain": "Cpp2023", "pid": 200, "status": 1, "score": 100, "judgeAt": "2026-12-02T01:00:00Z"},
+    ]
+    base_acts = [
+        {"domain": "cpptrain", "tid": "t1", "kind": "homework", "rule": "homework", "title": "HW1", "dateSort": "2026-12-01", "problems": []},
+    ]
+    rec_path.write_text(json.dumps(base_recs), encoding="utf-8")
+    act_path.write_text(json.dumps(base_acts), encoding="utf-8")
+    return base_recs, base_acts
+
+class FakeClient:
+    uname = "test"
+    uid = 957
+    def __init__(self, handler):
+        self.handler = handler
+    def get_json(self, path):
+        return self.handler(path)
+
+args = argparse.Namespace(domains="cpptrain,Cpp2023", uid=957, days=30, delay=0.0)
+
+# 1. All domains fail -> rc=2, baseline untouched
+b_recs, b_acts = seed()
+def h_all_fail(p):
+    raise urllib.error.URLError("simulated ssl eof")
+rc1 = fh.run_sync(args, client=FakeClient(h_all_fail))
+assert rc1 == 2, f"Expected 2, got {rc1}"
+assert json.loads(rec_path.read_text(encoding="utf-8")) == b_recs
+assert json.loads(act_path.read_text(encoding="utf-8")) == b_acts
+
+# 2. Single domain fails -> rc=2, baseline untouched
+seed()
+def h_one_fail(p):
+    if p.startswith("/d/Cpp2023"):
+        raise urllib.error.URLError("single domain ssl eof")
+    if "/user/" in p:
+        return {"tdocs": []}
+    return {"rdocs": [{"_id": "r1", "pid": 100, "status": 1, "score": 100, "judgeAt": "2026-12-01T01:00:00Z"}], "pdict": {}}
+rc2 = fh.run_sync(args, client=FakeClient(h_one_fail))
+assert rc2 == 2, f"Expected 2, got {rc2}"
+assert json.loads(rec_path.read_text(encoding="utf-8")) == b_recs
+
+# 3. Partial activity pagination fails -> rc=2, baseline untouched
+seed()
+def h_act_page_fail(p):
+    if p.startswith("/d/cpptrain/user/"):
+        return {"tdocs": [{"docId": "t1", "rule": "homework", "title": "HW1"}]}
+    if p.startswith("/d/cpptrain/homework/t1"):
+        return {"tdoc": {"docId": "t1", "title": "HW1", "pids": [100]}, "tsdoc": {}, "pdict": {"100": {"title": "P100"}}}
+    if "tid=t1" in p:
+        raise TimeoutError("page timeout")
+    if "/user/" in p:
+        return {"tdocs": []}
+    return {"rdocs": [], "pdict": {}}
+rc3 = fh.run_sync(args, client=FakeClient(h_act_page_fail))
+assert rc3 == 2, f"Expected 2, got {rc3}"
+assert json.loads(rec_path.read_text(encoding="utf-8")) == b_recs
+
+# 4. Empty result on non-empty baseline -> rc=3, baseline untouched, pending staged
+seed()
+def h_empty(p):
+    if "/user/" in p:
+        return {"tdocs": []}
+    return {"rdocs": [], "pdict": {}}
+rc4 = fh.run_sync(args, client=FakeClient(h_empty))
+assert rc4 == 3, f"Expected 3, got {rc4}"
+assert json.loads(rec_path.read_text(encoding="utf-8")) == b_recs
+pending_file = pending_dir / "haoba_uid957_pending_verify.json"
+assert pending_file.exists(), "Expected pending_verify.json to be staged"
+assert json.loads(pending_file.read_text(encoding="utf-8"))["fresh"]["records"] == 0
+
+# 5. Normal sync + same _id rejudged (WA 50 -> AC 100) -> rc=0, merged cleanly
+seed()
+def h_rejudge(p):
+    if p.startswith("/d/cpptrain/user/"):
+        return {"tdocs": [{"docId": "t1", "rule": "homework", "title": "HW1"}]}
+    if p.startswith("/d/cpptrain/homework/t1"):
+        return {"tdoc": {"docId": "t1", "title": "HW1", "pids": [100]}, "tsdoc": {}, "pdict": {"100": {"title": "P100"}}}
+    if p.startswith("/d/cpptrain/record?tid=t1"):
+        return {"rdocs": [{"_id": "r1", "pid": 100, "status": 1, "score": 100, "judgeAt": "2026-12-01T01:00:00Z"}], "pdict": {"100": {"title": "P100"}}}
+    if p.startswith("/d/Cpp2023/user/"):
+        return {"tdocs": []}
+    if p.startswith("/d/Cpp2023/record"):
+        return {"rdocs": [{"_id": "r2", "pid": 200, "status": 1, "score": 100, "judgeAt": "2026-12-02T01:00:00Z"}], "pdict": {}}
+    return {"rdocs": [], "pdict": {}}
+rc5 = fh.run_sync(args, client=FakeClient(h_rejudge))
+assert rc5 == 0, f"Expected 0, got {rc5}"
+after_recs = {r["_id"]: r for r in json.loads(rec_path.read_text(encoding="utf-8"))}
+assert after_recs["r1"]["status"] == 1 and after_recs["r1"]["score"] == 100, f"Rejudge not overlaid: {after_recs}"
+assert "r2" in after_recs
+
+# 6. auto_sync_ojs pure helpers
+regs = aso.detect_platform_regressions(
+    {"AtCoder": 311, "好吧平台": 673, "信奥李拜天": 995, "洛谷 Luogu": 867},
+    {"AtCoder": 311, "好吧平台": 0, "信奥李拜天": 998, "洛谷 Luogu": 867},
+)
+assert len(regs) == 1 and regs[0]["platform"] == "好吧平台", f"Unexpected regressions: {regs}"
+assert aso.classify_step_status({"ok": False, "summary": "err"}) == "failed"
+assert aso.classify_step_status({"ok": True, "summary": "ℹ️ [Luogu][SKIPPED_AUTH] skip"}) == "skipped_auth"
+assert aso.classify_step_status({"ok": True, "summary": "ok"}) == "ok"
+prev_rep = {"platformStatus": {"洛谷 Luogu": {"lastSuccessAt": "2026-11-14T10:00:00"}}}
+pmap = aso.build_platform_status_map(
+    prev_rep,
+    [
+        {"label": "AtCoder", "ok": True, "summary": "done"},
+        {"label": "好吧平台", "ok": False, "summary": "abort"},
+        {"label": "信奥李拜天", "ok": True, "summary": "done"},
+        {"label": "洛谷 Luogu", "ok": True, "summary": "[SKIPPED_AUTH] expired"},
+    ],
+    {"AtCoder": 311, "好吧平台": 673, "信奥李拜天": 998, "洛谷 Luogu": 867},
+    "2026-12-19T14:50:00",
+)
+assert pmap["AtCoder"]["status"] == "ok" and pmap["AtCoder"]["lastSuccessAt"] == "2026-12-19T14:50:00"
+assert pmap["好吧平台"]["status"] == "failed" and pmap["好吧平台"]["lastSuccessAt"] == ""
+assert pmap["洛谷 Luogu"]["status"] == "skipped_auth" and pmap["洛谷 Luogu"]["lastSuccessAt"] == "2026-11-14T10:00:00"
+
+# 7. Corrupted baseline JSON in fetch_haoba -> rc=2, corrupted file untouched (fail closed)
+corrupt_raw = "{not valid json"
+rec_path.write_text(corrupt_raw, encoding="utf-8")
+rc_corrupt = fh.run_sync(args, client=FakeClient(h_empty))
+assert rc_corrupt == 2, f"Expected 2 on corrupt baseline, got {rc_corrupt}"
+assert rec_path.read_text(encoding="utf-8") == corrupt_raw, "Corrupt baseline file must not be overwritten"
+
+# 8. Partial drop (<80%, non-zero) -> rc=3, baseline untouched
+base_10 = [{"_id": f"r{i}", "_domain": "cpptrain", "pid": i, "status": 1, "score": 100, "judgeAt": "2026-12-01T01:00:00Z"} for i in range(10)]
+rec_path.write_text(json.dumps(base_10), encoding="utf-8")
+act_path.write_text(json.dumps([{"domain": "cpptrain", "tid": "t1", "kind": "homework", "rule": "homework", "title": "HW1", "dateSort": "2026-12-01", "problems": []}]), encoding="utf-8")
+def h_partial_drop(p):
+    if p.startswith("/d/cpptrain/user/"):
+        return {"tdocs": [{"docId": "t1", "rule": "homework", "title": "HW1"}]}
+    if p.startswith("/d/cpptrain/homework/t1"):
+        return {"tdoc": {"docId": "t1", "title": "HW1", "pids": [0]}, "tsdoc": {}, "pdict": {"0": {"title": "P0"}}}
+    if p.startswith("/d/cpptrain/record?tid=t1"):
+        return {"rdocs": base_10[:5], "pdict": {}}
+    if "/user/" in p:
+        return {"tdocs": []}
+    return {"rdocs": [], "pdict": {}}
+rc_drop = fh.run_sync(args, client=FakeClient(h_partial_drop))
+assert rc_drop == 3, f"Expected 3 on partial drop (10->5), got {rc_drop}"
+assert len(json.loads(rec_path.read_text(encoding="utf-8"))) == 10
+
+# 9. auto_sync_ojs durable baseline & regression status preserve lastSuccessAt across consecutive runs
+prev_good_rep = {"platformStatus": {"好吧平台": {"lastSuccessAt": "2026-12-19T10:34:00", "lastGoodCount": 673}}}
+durable_b = aso.compute_durable_baseline({"好吧平台": 0}, {"好吧平台": 673}, prev_good_rep)
+assert durable_b["好吧平台"] == 673, f"Expected durable baseline 673 even when disk is 0, got {durable_b}"
+regs_r2 = aso.detect_platform_regressions(durable_b, {"AtCoder": 311, "好吧平台": 0, "信奥李拜天": 998, "洛谷 Luogu": 867})
+assert len(regs_r2) == 1 and regs_r2[0]["platform"] == "好吧平台", "2nd consecutive run must stay blocked"
+pmap_reg = aso.build_platform_status_map(
+    prev_good_rep,
+    [{"label": "好吧平台", "ok": True, "summary": "wiped with exit 0"}],
+    {"AtCoder": 311, "好吧平台": 0, "信奥李拜天": 998, "洛谷 Luogu": 867},
+    "2026-12-19T15:00:00",
+    regressions=regs_r2,
+    baseline_counts=durable_b,
+)
+assert pmap_reg["好吧平台"]["status"] == "blocked_regression"
+assert pmap_reg["好吧平台"]["lastSuccessAt"] == "2026-12-19T10:34:00", "Regressed platform must NOT overwrite lastSuccessAt"
+assert pmap_reg["好吧平台"]["lastGoodCount"] == 673
+regs_corrupt = aso.detect_platform_regressions({"好吧平台": 673}, {"好吧平台": None})
+assert len(regs_corrupt) == 1 and regs_corrupt[0]["reason"] == "corrupt_json"
+print("ALL_OK")
+`
+    const pyBin = existsSync('/opt/homebrew/bin/python3.14') ? '/opt/homebrew/bin/python3.14' : 'python3'
+    const stdout = execFileSync(pyBin, ['-c', pyScript], { encoding: 'utf8', timeout: 20_000 })
+    assert.ok(stdout.includes('ALL_OK'), `Python fault-sim unexpected output: ${stdout}`)
+
+    // Verify auto_sync_ojs.py runs fetch_haoba.py with py_crypto (Python 3.14) and fetch_luogu.py emits [SKIPPED_AUTH]
+    const autoSyncSrc = await fs.readFile(path.join(REPO_ROOT, 'scripts', 'auto_sync_ojs.py'), 'utf8')
+    assert.ok(
+      autoSyncSrc.includes('[py_crypto, "scripts/fetch_haoba.py"'),
+      'auto_sync_ojs.py must execute fetch_haoba.py with py_crypto (modern OpenSSL)',
+    )
+    const luoguSrc = await fs.readFile(path.join(REPO_ROOT, 'scripts', 'fetch_luogu.py'), 'utf8')
+    assert.ok((luoguSrc.match(/\[SKIPPED_AUTH\]/g) || []).length >= 5, 'fetch_luogu.py must tag all auth/skip exits with [SKIPPED_AUTH]')
+
+    // Verify exact recovered live counts in training/sync_logs/
+    const haobaRecs = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'sync_logs', 'haoba_uid957_records.json'), 'utf8'))
+    const haobaActs = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'sync_logs', 'haoba_uid957_activities.json'), 'utf8'))
+    const oiliRecs = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'sync_logs', 'oilibaitian_uid79_records.json'), 'utf8'))
+    assert.ok(haobaRecs.length >= 673, `Expected >=673 Haoba records, got ${haobaRecs.length}`)
+    assert.ok(haobaActs.length >= 65, `Expected >=65 Haoba activities, got ${haobaActs.length}`)
+    assert.ok(oiliRecs.some((r) => String(r._id) === '6b25fb7020b06cac15419948'), 'Missing #1562 AC submission after Haoba recovery')
+
+    // Verify child feedback reply for v1.6.10 semantic versioning suggestion
+    const fbDoc = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'student_feedback.json'), 'utf8'))
+    const fb10 = (fbDoc.items || []).find((x) => x.id === 'fb-1797657031052-c83d23')
+    assert.ok(fb10 && fb10.status === 'adopted' && fb10.reply.includes('1.6.10'), 'Expected reply to v1.6.10 versioning feedback')
+
+    return 'fetch_haoba 5 fault sims + auto_sync_ojs non-regression + Haoba 673/65 & #1562 AC + 1.6.10 feedback reply verified'
+  } finally {
+    await fs.rm(tmpPy, { recursive: true, force: true })
+  }
 })
 
 // Summary
