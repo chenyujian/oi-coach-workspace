@@ -2099,7 +2099,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
       try {
         const p = JSON.parse(opts.body)
         if (p.subMode === 'daily-modeling' && String(p.message || '').includes('防蒙过关测试')) {
-          mockReply = '第 1 关和防蒙题 99997 都完全正确！\n[[MODEL_PASS:dm-01]]'
+          mockReply = '第 1 关和防蒙题 99997 都完全正确！\n[[MODEL_PASS:dm-w1]]'
         } else if (String(p.message || '').includes('原题最终答案') && String(p.message || '').includes('第 15 题')) {
           mockReply = '完全正确！记住先父类构造、再子类构造。\n[[OBJ_CLEARED:15]]'
         } else if (String(p.message || '').includes('变式过关测试')) {
@@ -2358,7 +2358,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   await new Promise((r) => setTimeout(r, 15))
   const dmLaunchPayload = mockAgyPayloads.at(-1)
   assert.equal(dmLaunchPayload?.subMode, 'daily-modeling', 'Daily modeling launch must use subMode=daily-modeling')
-  assert.equal(dmLaunchPayload?.dailyModelingId, 'dm-01', 'Daily modeling launch must pass dailyModelingId=dm-01')
+  assert.equal(dmLaunchPayload?.dailyModelingId, 'dm-w1', 'Daily modeling launch must pass prioritized Stage 5 dailyModelingId=dm-w1')
   assert.equal(dmLaunchPayload?.skipProblemContext, true, 'Daily modeling launch must skip problem context')
   tree = slots.main()
   const dmActiveText = flattenText(tree)
@@ -2373,8 +2373,8 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   tree = slots.main()
   const afterDmPassText = flattenText(tree)
   assert.ok(
-    !afterDmPassText.includes('[[MODEL_PASS:dm-01]]') && afterDmPassText.includes('今日星星已点亮'),
-    'Passing daily modeling must strip [[MODEL_PASS:dm-01]] from UI and light today star notice!',
+    !afterDmPassText.includes('[[MODEL_PASS:dm-w1]]') && afterDmPassText.includes('今日星星已点亮'),
+    'Passing daily modeling must strip [[MODEL_PASS:dm-w1]] from UI and light today star notice!',
   )
   const backHomeFromDm = findButtons(tree).find((b) => flattenText(b).includes('返回今日首页'))
   assert.ok(backHomeFromDm, 'Missing ↩ 返回今日首页 button in active daily modeling chat')
@@ -3871,9 +3871,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.8, stale wording cleanup & v1.6.8 fixes assertions
+      // 5. Version 1.6.9, stale wording cleanup & v1.6.9 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.8', 'package.json version must be 1.6.8')
+      assert.equal(pkgJson.version, '1.6.9', 'package.json version must be 1.6.9')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3881,7 +3881,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.8') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.8 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.9') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.9 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3899,7 +3899,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.8'",
+        "APP_VERSION = '1.6.9'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5430,15 +5430,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.8
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.8'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.8 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.9
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.9'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.9 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.8'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.8 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.9'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.9 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -8356,6 +8356,373 @@ if (!SKIP_LIVE_AGY) {
     }
   })
 }
+
+await test('v1.6.9 learning loops: Stage 5/6 modeling #1 priority, 3-day objective closed-book retest, anti-single-letter Stage-2 guard & parent-only fast-clear metrics', async () => {
+  // 1. pickPriorityDailyModelingCard
+  const dmCards = [
+    { id: 'dm-01', stage: 'stage1', title: '奇偶', status: 'pending' },
+    { id: 'dm-w2', stage: 'stage5', title: '传送门', status: 'passed' },
+    { id: 'dm-w1', stage: 'stage5', title: '悬空木板', status: 'paused' },
+    { id: 'dm-w3', stage: 'stage5', title: '时间轴', status: 'todo' },
+    { id: 'dm-w5', stage: 'stage6', title: '毒代码1', status: 'pending' },
+  ]
+  assert.equal(pluginMod.pickPriorityDailyModelingCard(dmCards)?.id, 'dm-w3', 'Must prefer pending/todo stage5 over stage1 & paused')
+  const noS5Pending = dmCards.map((c) => (c.id === 'dm-w3' ? { ...c, status: 'passed' } : c))
+  assert.equal(pluginMod.pickPriorityDailyModelingCard(noS5Pending)?.id, 'dm-w5', 'Must fall through to pending stage6 when stage5 has no pending')
+  const noS56Pending = noS5Pending.map((c) => (c.id === 'dm-w5' ? { ...c, status: 'passed' } : c))
+  assert.equal(pluginMod.pickPriorityDailyModelingCard(noS56Pending)?.id, 'dm-01', 'Must fall back to other pending stage before paused stage5')
+  const allOtherDone = noS56Pending.map((c) => (c.id === 'dm-01' ? { ...c, status: 'passed' } : c))
+  assert.equal(pluginMod.pickPriorityDailyModelingCard(allOtherDone)?.id, 'dm-w1', 'Must pick paused stage5 if no pending remains')
+
+  // 2. computeObjClearMetrics
+  const fastMap = {
+    '1': '2026-12-10T02:00:00Z',
+    '2': '2026-12-10T02:01:00Z',
+    '3': '2026-12-10T02:02:00Z',
+    '4': '2026-12-10T02:03:00Z',
+  }
+  const mDay2 = pluginMod.computeObjClearMetrics({
+    wrongQuestions: [1, 2, 3, 4],
+    clearedMap: fastMap,
+    latestScaled: 30,
+    todayStr: '2026-12-12',
+  })
+  assert.equal(mDay2.allCleared, true)
+  assert.equal(mDay2.clearedDate, '2026-12-10')
+  assert.equal(mDay2.clearSpanSec, 180)
+  assert.equal(mDay2.avgSecPerQ, 60)
+  assert.equal(mDay2.suspectedFastClear, true)
+  assert.equal(mDay2.retestDueDate, '2026-12-13')
+  assert.equal(mDay2.retestDueNow, false, 'Day +2 must still be in cooldown')
+
+  const mDay3 = pluginMod.computeObjClearMetrics({
+    wrongQuestions: [1, 2, 3, 4],
+    clearedMap: fastMap,
+    latestScaled: 30,
+    todayStr: '2026-12-13',
+  })
+  assert.equal(mDay3.retestDueNow, true, 'Day +3 must trigger closed-book retest')
+
+  const mHighScore = pluginMod.computeObjClearMetrics({
+    wrongQuestions: [1, 2, 3, 4],
+    clearedMap: fastMap,
+    latestScaled: 42,
+    todayStr: '2026-12-15',
+  })
+  assert.equal(mHighScore.retestDueDate, '', 'Score >= 42 must not schedule retest')
+  assert.equal(mHighScore.retestDueNow, false)
+
+  const mPartial = pluginMod.computeObjClearMetrics({
+    wrongQuestions: [1, 2, 3, 4],
+    clearedMap: { '1': '2026-12-10T02:00:00Z' },
+    latestScaled: 30,
+    todayStr: '2026-12-15',
+  })
+  assert.equal(mPartial.allCleared, false)
+  assert.equal(mPartial.retestDueNow, false)
+  assert.equal(mPartial.clearSpanSec, null)
+
+  // 3. evaluateDailyPlanData: modeling hoisted to #1 + 3-day cooldown obj_paper_score (max 1/day, skip mock, fast-clear priority, stay green on pass day)
+  const slowMap = {
+    '1': '2026-12-10T02:00:00Z',
+    '2': '2026-12-10T02:05:00Z',
+    '3': '2026-12-10T02:10:00Z',
+    '4': '2026-12-10T02:15:00Z',
+  }
+  const baseData = {
+    geoQuad: {
+      retestDueDate: '2026-12-10',
+      retestDueNow: true,
+      retestCards: [{ id: 'gq-r1', passed: false }],
+      summary: { totalPilot: 3, passedCount: 3 },
+    },
+    dailyModeling: {
+      total: 5,
+      todayPassed: false,
+      recommendedId: 'dm-01',
+      items: [
+        { id: 'dm-01', stage: 'stage1', title: '奇偶', status: 'pending' },
+        { id: 'dm-w3', stage: 'stage5', title: '十亿秒时间轴压缩事件点', status: 'pending' },
+      ],
+    },
+    gesp8: {
+      objectivePapers: [
+        { pid: '1677', title: '2024.03', isMock: false, attempts: 1, maxScore: 50, latestScaled: 28, scaledBest: 28, submissionKey: 's1677', wrongQuestions: [1, 2, 3, 4], wrongDetailPending: false },
+        { pid: '1686', title: '2024.06', isMock: false, attempts: 1, maxScore: 50, latestScaled: 30, scaledBest: 30, submissionKey: 's1686', wrongQuestions: [1, 2, 3, 4], wrongDetailPending: false },
+        { pid: '2269', title: '2026.03 模考', isMock: true, attempts: 1, maxScore: 50, latestScaled: 20, scaledBest: 20, submissionKey: 's2269', wrongQuestions: [1, 2, 3, 4], wrongDetailPending: false },
+      ],
+    },
+  }
+  const baseQp = {
+    objClearedAttempts: {
+      '1677': { s1677: slowMap },
+      '1686': { s1686: fastMap },
+      '2269': { s2269: fastMap },
+    },
+  }
+  const planDay2 = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [{ date: '2026-12-11', title: '昨日', items: [{ id: 'carry-1', order: 1, title: '顺延题', check: { type: 'oj_ac', pid: '1800' } }] }] },
+    { todayStr: '2026-12-12', data: baseData, quizProgress: baseQp, allSubs: [] },
+  )
+  assert.equal(planDay2.activePlan.items[0].checkType, 'daily_modeling', 'daily_modeling must be hoisted to order #1 ahead of carried & geo items')
+  assert.equal(planDay2.activePlan.items[0].order, 1)
+  assert.equal(planDay2.activePlan.items[0].action.cardId, 'dm-w3', 'daily_modeling must select Stage 5 card over Stage 1')
+  assert.ok(planDay2.activePlan.items[0].subtitle.includes('状态瘦身'))
+  assert.ok(!planDay2.activePlan.items.some((x) => x.checkType === 'obj_paper_score'), 'Day +2 must NOT schedule closed-book retest yet')
+
+  const planDay3 = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [{ date: '2026-12-11', title: '昨日', items: [{ id: 'carry-1', order: 1, title: '顺延题', check: { type: 'oj_ac', pid: '1800' } }] }] },
+    {
+      todayStr: '2026-12-13',
+      data: baseData,
+      quizProgress: baseQp,
+      allSubs: [{ pid: '1686', platform: '信奥李拜天', date: '2026-12-10', score: 45 }],
+    },
+  )
+  const retests3 = planDay3.activePlan.items.filter((x) => x.checkType === 'obj_paper_score')
+  assert.equal(retests3.length, 1, 'Must schedule at most 1 closed-book retest per day')
+  assert.equal(retests3[0].action.pid, '1686', 'Must prioritize suspectedFastClear paper #1686 and skip mock #2269')
+  assert.equal(retests3[0].done, false, 'Pre-clear score on 2026-12-10 must NOT mark retest done')
+  assert.equal(retests3[0].id, 'auto-2026-12-13-obj-retest-1686')
+
+  const planDay3Passed = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [] },
+    {
+      todayStr: '2026-12-13',
+      data: {
+        ...baseData,
+        gesp8: {
+          objectivePapers: [
+            { pid: '1686', title: '2024.06', isMock: false, attempts: 2, maxScore: 50, latestScaled: 44, scaledBest: 44, submissionKey: 's1686-new', wrongQuestions: [5], wrongDetailPending: false },
+          ],
+        },
+      },
+      quizProgress: {
+        objClearedAttempts: {
+          '1686': {
+            s1686: {
+              '1': '2026-12-10T02:00:00Z',
+              '2': '2026-12-10T02:02:00Z',
+              '3': '2026-12-10T02:04:00Z',
+              '4': '2026-12-10T02:06:00Z',
+              '5': '2026-12-10T02:08:00Z',
+            },
+          },
+        },
+      },
+      allSubs: [
+        { pid: '1686', platform: '信奥李拜天', date: '2026-12-10', score: 40 },
+        { pid: '1686', platform: '信奥李拜天', date: '2026-12-13', score: 44 },
+      ],
+    },
+  )
+  const passedRetest = planDay3Passed.activePlan.items.find((x) => x.checkType === 'obj_paper_score')
+  assert.ok(passedRetest && passedRetest.done === true && passedRetest.action.pid === '1686', 'Retest passing >= 42 today after verified full clear of <42 attempt must stay visible as done=true')
+
+  // Negative 1: partial 1/10 prior clear on 30/50 + 44/50 today MUST NOT fabricate done=true retest card
+  const planPartialPrior = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [] },
+    {
+      todayStr: '2026-12-13',
+      data: {
+        ...baseData,
+        gesp8: {
+          objectivePapers: [
+            { pid: '1686', title: '2024.06', isMock: false, attempts: 2, maxScore: 50, latestScaled: 44, scaledBest: 44, submissionKey: 's1686-new', wrongQuestions: [5], wrongDetailPending: false },
+          ],
+        },
+      },
+      quizProgress: { objClearedAttempts: { '1686': { s1686: { '1': '2026-12-10T02:00:00Z' } } } },
+      allSubs: [
+        { pid: '1686', platform: '信奥李拜天', date: '2026-12-10', score: 30 },
+        { pid: '1686', platform: '信奥李拜天', date: '2026-12-13', score: 44 },
+      ],
+    },
+  )
+  assert.ok(!planPartialPrior.activePlan.items.some((x) => x.checkType === 'obj_paper_score'), 'Partial 1/10 prior clear must NOT fabricate completed retest card')
+
+  // Negative 2: prior >= 42 score (44/50) + 46/50 today MUST NOT fabricate done=true retest card
+  const planHighPrior = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [] },
+    {
+      todayStr: '2026-12-13',
+      data: {
+        ...baseData,
+        gesp8: {
+          objectivePapers: [
+            { pid: '1686', title: '2024.06', isMock: false, attempts: 2, maxScore: 50, latestScaled: 46, scaledBest: 46, submissionKey: 's1686-new', wrongQuestions: [5], wrongDetailPending: false },
+          ],
+        },
+      },
+      quizProgress: { objClearedAttempts: { '1686': { s1686: fastMap } } },
+      allSubs: [
+        { pid: '1686', platform: '信奥李拜天', date: '2026-12-10', score: 44 },
+        { pid: '1686', platform: '信奥李拜天', date: '2026-12-13', score: 46 },
+      ],
+    },
+  )
+  assert.ok(!planHighPrior.activePlan.items.some((x) => x.checkType === 'obj_paper_score'), 'Prior score >= 42 must NOT fabricate completed retest card')
+
+  // Legacy objCleared-only full clear (5/5 on 40/50) + 44/50 today MUST show done=true
+  const planLegacyPassed = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [] },
+    {
+      todayStr: '2026-12-13',
+      data: {
+        ...baseData,
+        gesp8: {
+          objectivePapers: [
+            { pid: '1717', title: '2025.09', isMock: false, attempts: 2, maxScore: 50, latestScaled: 44, scaledBest: 44, submissionKey: 's1717-new', wrongQuestions: [5], wrongDetailPending: false },
+          ],
+        },
+      },
+      quizProgress: {
+        objCleared: {
+          '1717': {
+            '1': '2026-12-10T02:00:00Z',
+            '2': '2026-12-10T02:02:00Z',
+            '3': '2026-12-10T02:04:00Z',
+            '4': '2026-12-10T02:06:00Z',
+            '5': '2026-12-10T02:08:00Z',
+          },
+        },
+      },
+      allSubs: [
+        { pid: '1717', platform: '信奥李拜天', date: '2026-12-10', score: 40 },
+        { pid: '1717', platform: '信奥李拜天', date: '2026-12-13', score: 44 },
+      ],
+    },
+  )
+  const legacyPassed = planLegacyPassed.activePlan.items.find((x) => x.checkType === 'obj_paper_score')
+  assert.ok(legacyPassed && legacyPassed.done === true && legacyPassed.action.pid === '1717', 'Legacy objCleared-only full clear passing >= 42 today must stay visible as done=true')
+
+  // dmPassedToday subtitle should show completion message instead of next card weakness copy
+  const planDmDone = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [] },
+    {
+      todayStr: '2026-12-13',
+      data: {
+        dailyModeling: {
+          total: 2,
+          todayPassed: true,
+          items: [
+            { id: 'dm-w2', stage: 'stage5', title: '传送门', status: 'passed', date: '2026-12-13' },
+            { id: 'dm-w3', stage: 'stage5', title: '十亿秒时间轴', status: 'pending' },
+          ],
+        },
+      },
+      quizProgress: {},
+      allSubs: [],
+    },
+  )
+  assert.equal(planDmDone.activePlan.items[0].subtitle, '今日已完成 5 分钟建模双关验真打卡')
+
+  // 4. isBareObjOptionAnswer & enforceObjVariantReasonGuard (including colloquial Chinese variants)
+  for (const bare of [
+    'B', ' b ', '选C', '我选 A。', '答案是 D', '对', '错误', '第12题选D', '第 3 题 B！', '变式题选 A',
+    '我选的是B', '我觉得是B', '我觉得选B', '应该是 B 吧', '应该选 B', '我猜是 B', '猜 B', '蒙一个 B',
+    '答：B', 'A吧', 'B啊', 'B哦', '对的', '错的', '正确啊', '错误吧', '1. B', '第2关 B', '不知道，B', 'B 不确定',
+  ]) {
+    assert.equal(pluginMod.isBareObjOptionAnswer(bare), true, `Expected bare answer: ${JSON.stringify(bare)}`)
+  }
+  for (const reasoned of [
+    'B，因为 2^3=8', '选C，一共 6 种排法', '对，因为完全图边数是 n*(n-1)/2', 'A 减掉重复的 2 个',
+    '我觉得是 B，因为 2^3=8', '对的，因为退化成链是 O(n)',
+  ]) {
+    assert.equal(pluginMod.isBareObjOptionAnswer(reasoned), false, `Expected reasoned answer: ${JSON.stringify(reasoned)}`)
+  }
+  const blockedRes = pluginMod.enforceObjVariantReasonGuard({
+    mode: 'coach',
+    subMode: 'gesp8-obj-review',
+    userMsg: '选 B',
+    replyText: '答对了！\n[[OBJ_VARIANT_PASS:12]]',
+  })
+  assert.equal(blockedRes.blocked, true)
+  assert.ok(!blockedRes.replyText.includes('[[OBJ_VARIANT_PASS:12]]'))
+  assert.ok(blockedRes.replyText.includes('防蒙小确认'))
+
+  const reasonedRes = pluginMod.enforceObjVariantReasonGuard({
+    mode: 'coach',
+    subMode: 'gesp8-obj-review',
+    userMsg: 'B，因为 2×3=6',
+    replyText: '答对了！\n[[OBJ_VARIANT_PASS:12]]',
+  })
+  assert.equal(reasonedRes.blocked, false)
+  assert.ok(reasonedRes.replyText.includes('[[OBJ_VARIANT_PASS:12]]'))
+
+  const stage3Res = pluginMod.enforceObjVariantReasonGuard({
+    mode: 'coach',
+    subMode: 'gesp8-obj-review',
+    userMsg: 'C',
+    replyText: '完全正确！\n[[OBJ_CLEARED:12]]',
+  })
+  assert.equal(stage3Res.blocked, false)
+  assert.ok(stage3Res.replyText.includes('[[OBJ_CLEARED:12]]'), 'Stage-3 OBJ_CLEARED must remain untouched')
+
+  const otherModeRes = pluginMod.enforceObjVariantReasonGuard({
+    mode: 'coach',
+    subMode: 'gesp8-quiz-drill',
+    userMsg: 'B',
+    replyText: 'OK [[OBJ_VARIANT_PASS:12]]',
+  })
+  assert.equal(otherModeRes.blocked, false)
+
+  // 5. Defense-in-depth: Windows /api/overview strips clearSpanSec/avgSecPerQ/suspectedFastClear
+  const tmpWinDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-win-ov-'))
+  let disposeWinOv = null
+  try {
+    await fs.mkdir(path.join(tmpWinDir, 'training', 'sync_logs'), { recursive: true })
+    await fs.mkdir(path.join(tmpWinDir, 'training', 'problem_cache'), { recursive: true })
+    await fs.writeFile(
+      path.join(tmpWinDir, 'training', 'sync_logs', 'oilibaitian_uid79_records.json'),
+      JSON.stringify([{ _id: 'rec-1686', pid: 1686, status: 2, score: 30, judgeAt: '2026-12-10T02:00:00Z' }]),
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(tmpWinDir, 'training', 'problem_cache', 'oilibaitian_1686.json'),
+      JSON.stringify({ pid: '1686', max_score: 50, latest_score: 30, latest_record_id: 'rec-1686', attempts: 1, wrong_questions: [1, 2, 3, 4] }),
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(tmpWinDir, 'training', 'quiz_progress.json'),
+      JSON.stringify({ objClearedAttempts: { '1686': { 'rec-1686': fastMap } } }),
+      'utf8',
+    )
+    const winRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => winRoutes.set(p, handler) } })
+          }
+        },
+        on(ev, cb) { if (ev === 'dispose') disposeWinOv = cb },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpWinDir, enablePrewarm: false, simulateWindows: true },
+    )
+    const { res: wRes, out: wOut, json: wJson } = makeRes()
+    await winRoutes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview?includeAgy=0'), wRes)
+    assert.equal(wOut.status, 200)
+    const p1686Win = (wJson().data?.gesp8?.objectivePapers || []).find((x) => x.pid === '1686')
+    assert.ok(p1686Win, 'Expected #1686 in simulated Windows overview')
+    assert.equal('clearSpanSec' in p1686Win, false, 'Windows /api/overview must strip clearSpanSec')
+    assert.equal('avgSecPerQ' in p1686Win, false, 'Windows /api/overview must strip avgSecPerQ')
+    assert.equal('suspectedFastClear' in p1686Win, false, 'Windows /api/overview must strip suspectedFastClear')
+    assert.ok(p1686Win.retestDueDate, 'Windows /api/overview should retain child-visible retestDueDate')
+  } finally {
+    if (disposeWinOv) disposeWinOv()
+    await fs.rm(tmpWinDir, { recursive: true, force: true })
+  }
+
+  // 6. Static checks: parent-only fast-clear UI gated on !data?.isWindows, pull-score button while !item.done, truncated stream strips OBJ_VARIANT_PASS
+  const cliSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  assert.ok(cliSrc.includes('!data?.isWindows && remainCnt === 0 && p.clearSpanSec !== null'), 'Fast-clear metrics must be gated on !data?.isWindows')
+  assert.ok(cliSrc.includes('linkedPaper && act.kind === \'obj_oj\' && !item.done'), 'Daily plan obj_oj must keep pull-score button while pending')
+  assert.ok(cliSrc.includes("String(streamedText || '').replace(/\\s*\\[\\[OBJ_VARIANT_PASS:\\d+\\]\\]/gi, '')"), 'Truncated stream fallback must strip [[OBJ_VARIANT_PASS:...]]')
+
+  return 'Stage 5/6 modeling priority #1 + 3-day obj retest + Stage-2 bare-option guard + parent-only fast-clear UI verified'
+})
 
 // Summary
 const passed = results.filter((r) => r.ok).length

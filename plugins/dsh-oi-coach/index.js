@@ -1249,6 +1249,32 @@ function localDateStamp(d = new Date()) {
   return `${y}-${m}-${day}`
 }
 
+function addLocalDays(dateStr, deltaDays) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim())
+  if (!m) return localDateStamp()
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Number(deltaDays || 0))
+  return localDateStamp(d)
+}
+
+function toLocalYmd(val) {
+  const s = String(val || '').trim()
+  if (!s) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const dt = new Date(s)
+  if (!Number.isNaN(dt.getTime())) return localDateStamp(dt)
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s)
+  return m ? m[1] : ''
+}
+
+function maxYmd(arr) {
+  let best = ''
+  for (const v of arr) {
+    const y = toLocalYmd(v)
+    if (y && y > best) best = y
+  }
+  return best
+}
+
 function sanitizeChatId(raw) {
   const s = String(raw || '').trim()
   if (!/^[a-z0-9_-]{4,80}$/i.test(s)) return ''
@@ -2095,6 +2121,111 @@ export function resolveObjClearedForSubmission(pid, submissionKey, latestAt, obj
   }
 }
 
+export function pickPriorityDailyModelingCard(items, priorityStages = ['stage5', 'stage6']) {
+  const list = Array.isArray(items) ? items.filter((it) => it && it.id) : []
+  if (list.length === 0) return null
+  const prio = Array.isArray(priorityStages) ? priorityStages.map((s) => String(s || '')) : []
+  const isPending = (it) => it.status !== 'passed' && it.status !== 'paused'
+  for (const st of prio) {
+    const hit = list.find((it) => isPending(it) && String(it.stage || '') === st)
+    if (hit) return hit
+  }
+  const anyPending = list.find((it) => isPending(it))
+  if (anyPending) return anyPending
+  for (const st of prio) {
+    const hit = list.find((it) => it.status !== 'passed' && String(it.stage || '') === st)
+    if (hit) return hit
+  }
+  return list.find((it) => it.status !== 'passed') || list[0] || null
+}
+
+export function computeObjClearMetrics({
+  wrongQuestions = [],
+  clearedMap = {},
+  latestScaled = null,
+  todayStr = localDateStamp(),
+  cooldownDays = 3,
+  retestTarget = 42,
+} = {}) {
+  const wList = Array.isArray(wrongQuestions) ? wrongQuestions : []
+  const cmap = clearedMap && typeof clearedMap === 'object' ? clearedMap : {}
+  const clearedCount = wList.filter((q) => Boolean(cmap[String(q)])).length
+  const remainingCount = Math.max(0, wList.length - clearedCount)
+  const allCleared = wList.length > 0 && remainingCount === 0
+  const clearedDate = allCleared ? maxYmd(wList.map((q) => cmap[String(q)])) : ''
+  const msList = wList
+    .map((q) => Date.parse(String(cmap[String(q)] || '')))
+    .filter((ms) => Number.isFinite(ms))
+    .sort((a, b) => a - b)
+  let clearSpanSec = null
+  let avgSecPerQ = null
+  if (allCleared && msList.length >= 2) {
+    clearSpanSec = Math.max(0, Math.round((msList[msList.length - 1] - msList[0]) / 1000))
+    avgSecPerQ = Math.round(clearSpanSec / (msList.length - 1))
+  }
+  const suspectedFastClear = Boolean(allCleared && msList.length >= 4 && avgSecPerQ !== null && avgSecPerQ < 90)
+  const numLatest = latestScaled === null || latestScaled === undefined || latestScaled === '' ? null : Number(latestScaled)
+  const retestDueDate =
+    allCleared && clearedDate && numLatest !== null && Number.isFinite(numLatest) && numLatest < retestTarget
+      ? addLocalDays(clearedDate, cooldownDays)
+      : ''
+  const retestDueNow = Boolean(retestDueDate && retestDueDate <= todayStr)
+  return {
+    clearedCount,
+    remainingCount,
+    allCleared,
+    clearedDate,
+    clearSpanSec,
+    avgSecPerQ,
+    suspectedFastClear,
+    retestDueDate,
+    retestDueNow,
+  }
+}
+
+export function isBareObjOptionAnswer(rawText) {
+  let s = String(rawText || '').trim()
+  if (!s) return false
+  const trimPunct = (v) => v.replace(/^[。，！？.!?,、：:；;()（）【】\s]+|[。，！？.!?,、：:；;()（）【】\s]+$/g, '')
+  s = trimPunct(s)
+  if (!s) return false
+  const prefixAlt =
+    '(?:第\\s*\\d+\\s*[题关]|\\d+\\s*[.、\\)）]|不知道|不太确定|不确定|好像|大概|可能|我猜是|我猜|猜是|猜|蒙一个|蒙个|蒙|我觉得选|我觉得是|我觉得|觉得选|觉得是|觉得|我选的是|我选|应该选|应该是|选的是|选|答案是|答案|变式题|变式|这题|本题|答|是)'
+  const trailAlt = '(?:不太确定|不确定|不知道|吧|啊|呢|哦|呀|吗|嘛|的|咯|哈)'
+  const bareChoice = '(?:[A-D]|对|错|正确|错误|true|false|T|F|√|×)'
+  const prefixRe = new RegExp(
+    `^${prefixAlt}(?=[\\s。，！？.!?,、：:；;()（）【】]|${prefixAlt}|${bareChoice}(?:[\\s。，！？.!?,、：:；;()（）【】]*${trailAlt})*$)`,
+    'i',
+  )
+  const trailRe = new RegExp(`[\\s。，！？.!?,、：:；;()（）【】]*${trailAlt}$`, 'i')
+  for (let i = 0; i < 5; i++) {
+    const next = trimPunct(s.replace(prefixRe, ''))
+    if (next === s) break
+    s = next
+  }
+  for (let i = 0; i < 3; i++) {
+    const next = trimPunct(s.replace(trailRe, ''))
+    if (next === s) break
+    s = next
+  }
+  return new RegExp(`^${bareChoice}$`, 'i').test(s)
+}
+
+export function enforceObjVariantReasonGuard({ mode, subMode, userMsg, replyText }) {
+  const raw = String(replyText || '')
+  if (
+    mode === 'coach' &&
+    subMode === 'gesp8-obj-review' &&
+    /\[\[OBJ_VARIANT_PASS:\d+\]\]/i.test(raw) &&
+    isBareObjOptionAnswer(userMsg)
+  ) {
+    const stripped = raw.replace(/\s*\[\[OBJ_VARIANT_PASS:\d+\]\]/gi, '').trimEnd()
+    const guarded = `${stripped}\n\n🔒 防蒙小确认：只发一个选项字母先不解锁原题哦！请补上 **1 句理由或算式**（比如怎么算出来的，或依据哪条规则），发出来立刻帮你解锁原题入口。`
+    return { replyText: guarded, blocked: true }
+  }
+  return { replyText: raw, blocked: false }
+}
+
 function shiftDateYmd(dateStr, deltaDays = 0) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim())
   if (!m) return ''
@@ -2264,23 +2395,6 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
   const confirmations = sanitizeDailyPlanConfirmations(rawDoc?.confirmations)
   const rawPlans = Array.isArray(rawDoc?.plans) ? rawDoc.plans : []
 
-  const toLocalYmd = (val) => {
-    const s = String(val || '').trim()
-    if (!s) return ''
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
-    const dt = new Date(s)
-    if (!Number.isNaN(dt.getTime())) return localDateStamp(dt)
-    const m = /^(\d{4}-\d{2}-\d{2})/.exec(s)
-    return m ? m[1] : ''
-  }
-  const maxYmd = (arr) => {
-    let best = ''
-    for (const v of arr) {
-      const y = toLocalYmd(v)
-      if (y && y > best) best = y
-    }
-    return best
-  }
   const weekdayZh = (ymd) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '').trim())
     if (!m) return ''
@@ -2698,23 +2812,31 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       }
     }
 
-    // 2. 每日 5 分钟无代码建模热身
+    // 2. 每日 5 分钟无代码建模热身（优先攻克 Stage 5 状态瘦身 → Stage 6 量纲找茬）
     const dmItems = Array.isArray(data?.dailyModeling?.items) ? data.dailyModeling.items : []
     if (!hasRequiredDm && dmItems.length > 0) {
       const nextDmCard =
+        pickPriorityDailyModelingCard(dmItems.filter((x) => x?.status !== 'passed')) ||
         dmItems.find((x) => x?.id === data.dailyModeling.recommendedId && x?.status !== 'passed') ||
-        dmItems.find((x) => x?.status !== 'passed') ||
         null
       const dmPassedToday =
         Boolean(data.dailyModeling.todayPassed) ||
         dmItems.some((it) => it?.status === 'passed' && toLocalYmd(it?.date) === todayStr)
       if (nextDmCard || dmPassedToday) {
+        const dmStage = String(nextDmCard?.stage || '')
+        const dmSubtitle = dmPassedToday
+          ? '今日已完成 5 分钟建模双关验真打卡'
+          : nextDmCard
+            ? dmStage === 'stage5'
+              ? `优先攻克弱项「状态瘦身」：${nextDmCard.title}（先纸笔推演，双关验真自动亮绿勾）`
+              : dmStage === 'stage6'
+                ? `优先攻克弱项「量纲找茬」：${nextDmCard.title}（先纸笔推演，双关验真自动亮绿勾）`
+                : `推荐微卡：${nextDmCard.title}（先用纸笔推演，双关验真自动亮绿勾）`
+            : '今日已完成 5 分钟建模双关验真打卡'
         autoRawItems.push({
           id: `auto-${todayStr}-dm`,
           title: '每日 5 分钟无代码建模打卡',
-          subtitle: nextDmCard
-            ? `推荐微卡：${nextDmCard.title}（先用纸笔推演，双关验真自动亮绿勾）`
-            : '今日已完成 5 分钟建模双关验真打卡',
+          subtitle: dmSubtitle,
           category: 'modeling',
           estMinutes: 6,
           required: true,
@@ -2783,6 +2905,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
     }
 
     // 4. 待清零错题的八级客观真题卷
+    const usedObjPids = new Set(carriedObjPids)
     if (!hasRequiredObj && objPapers.length > 0) {
       let targetPaper = null
       for (const p of objPapers) {
@@ -2809,6 +2932,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
         }
       }
       if (targetPaper) {
+        usedObjPids.add(String(targetPaper.pid).trim())
         autoRawItems.push({
           id: `auto-${todayStr}-obj-${targetPaper.pid}`,
           title: `清零客观卷 #${targetPaper.pid}${targetPaper.title ? `（${targetPaper.title}）` : ''}`,
@@ -2822,10 +2946,175 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       }
     }
 
+    // 4b. 冷却满 3 天的客观卷闭卷重交（每天最多排 1 套，只认信奥李拜天 ≥ 42/50 新提交）
+    const hasObjRetest = autoRawItems.some((it) => it?.check?.type === 'obj_paper_score')
+    if (!hasObjRetest && objPapers.length > 0) {
+      const RETEST_COOLDOWN_DAYS = 3
+      const RETEST_TARGET = 42
+      let completedRetestToday = null
+      for (const p of objPapers) {
+        const pid = String(p?.pid || '').trim()
+        if (!pid || p.isMock || p.tier === 'mock' || carriedObjPids.has(pid) || Number(p?.attempts || 0) <= 0) continue
+        const maxScore = Number(p?.maxScore || 50) || 50
+        const currentSubKey = String(p?.submissionKey || '').trim()
+        const resolved = resolveObjClearedForSubmission(
+          pid,
+          currentSubKey,
+          p.latestAt,
+          quizProgress?.objCleared || {},
+          quizProgress?.objClearedAttempts || {},
+        )
+        const curMetrics = computeObjClearMetrics({
+          wrongQuestions: p.wrongQuestions || [],
+          clearedMap: resolved?.activeMap || {},
+          latestScaled: p.latestScaled ?? p.scaledBest ?? null,
+          todayStr,
+          cooldownDays: RETEST_COOLDOWN_DAYS,
+          retestTarget: RETEST_TARGET,
+        })
+        const priorCandidates = []
+        if (curMetrics.allCleared && curMetrics.clearedDate) {
+          priorCandidates.push({
+            clearedDate: curMetrics.clearedDate,
+            clearedCount: curMetrics.clearedCount,
+            verifiedFull: true,
+          })
+        }
+        const attemptBuckets = quizProgress?.objClearedAttempts?.[pid]
+        if (attemptBuckets && typeof attemptBuckets === 'object') {
+          for (const [bKey, bMap] of Object.entries(attemptBuckets)) {
+            if (!bMap || typeof bMap !== 'object' || bKey === currentSubKey) continue
+            const vals = Object.values(bMap).filter(Boolean)
+            if (vals.length === 0) continue
+            const d = maxYmd(vals)
+            if (d) priorCandidates.push({ clearedDate: d, clearedCount: vals.length, verifiedFull: false })
+          }
+        }
+        const legacyMap = quizProgress?.objCleared?.[pid]
+        if (legacyMap && typeof legacyMap === 'object' && !Array.isArray(legacyMap)) {
+          const vals = Object.values(legacyMap).filter(Boolean)
+          if (vals.length > 0) {
+            const d = maxYmd(vals)
+            if (d) priorCandidates.push({ clearedDate: d, clearedCount: vals.length, verifiedFull: false })
+          }
+        }
+        const qualifyingClearedDates = priorCandidates
+          .filter((cand) => {
+            if (!cand.clearedDate || addLocalDays(cand.clearedDate, RETEST_COOLDOWN_DAYS) > todayStr) return false
+            const priorSubs = allSubs
+              .filter((s) => {
+                if (String(s?.pid || '').trim() !== pid) return false
+                if (s?.platform && String(s.platform) !== '信奥李拜天') return false
+                const sd = String(s?.date || '')
+                return sd && sd <= cand.clearedDate
+              })
+              .sort((a, b) => String(b?.timestamp || b?.date || '').localeCompare(String(a?.timestamp || a?.date || '')))
+            const priorSub = priorSubs[0]
+            if (!priorSub) return false
+            const priorScaled = scaleObjectiveTo50(Number(priorSub.score), maxScore)
+            if (priorScaled === null || priorScaled >= RETEST_TARGET) return false
+            if (!cand.verifiedFull) {
+              const minExpectedWrong = Math.max(1, Math.floor((50 - priorScaled) / 2))
+              if (cand.clearedCount < minExpectedWrong) return false
+            }
+            return true
+          })
+          .map((cand) => cand.clearedDate)
+          .sort((a, b) => b.localeCompare(a))
+        const dueClearedDate = qualifyingClearedDates[0] || ''
+        if (!dueClearedDate) continue
+        const sinceDate = addLocalDays(dueClearedDate, 1)
+        const passedTodaySub = allSubs.some((s) => {
+          if (String(s?.pid || '').trim() !== pid) return false
+          if (s?.platform && String(s.platform) !== '信奥李拜天') return false
+          const subDate = String(s?.date || '')
+          if (subDate !== todayStr || subDate < sinceDate) return false
+          const sc = scaleObjectiveTo50(Number(s?.score), maxScore)
+          return sc !== null && sc >= RETEST_TARGET
+        })
+        if (passedTodaySub) {
+          completedRetestToday = { pid, clearedDate: dueClearedDate, sinceDate }
+          break
+        }
+      }
+
+      if (completedRetestToday) {
+        autoRawItems.push({
+          id: `auto-${todayStr}-obj-retest-${completedRetestToday.pid}`,
+          title: `闭卷重交客观卷 #${completedRetestToday.pid}（冲 ≥ ${RETEST_TARGET}/50）`,
+          subtitle: `${completedRetestToday.clearedDate} 已清零错题 · 今日已达标完成闭卷重交验真`,
+          category: 'objective',
+          estMinutes: 25,
+          required: true,
+          check: {
+            type: 'obj_paper_score',
+            pid: String(completedRetestToday.pid),
+            targetScore: RETEST_TARGET,
+            sinceDate: completedRetestToday.sinceDate,
+          },
+          action: { kind: 'obj_oj', pid: String(completedRetestToday.pid), label: '🔁 去李拜天闭卷重交 →' },
+        })
+      } else {
+        const dueCandidates = []
+        for (const p of objPapers) {
+          const pid = String(p?.pid || '').trim()
+          if (!pid || p.isMock || p.tier === 'mock' || usedObjPids.has(pid) || Number(p?.attempts || 0) <= 0 || p.wrongDetailPending) continue
+          const resolved = resolveObjClearedForSubmission(
+            pid,
+            p.submissionKey,
+            p.latestAt,
+            quizProgress?.objCleared || {},
+            quizProgress?.objClearedAttempts || {},
+          )
+          const scoreNow = p.latestScaled ?? p.scaledBest ?? null
+          const metrics = computeObjClearMetrics({
+            wrongQuestions: p.wrongQuestions || [],
+            clearedMap: resolved?.activeMap || {},
+            latestScaled: scoreNow,
+            todayStr,
+            cooldownDays: RETEST_COOLDOWN_DAYS,
+            retestTarget: RETEST_TARGET,
+          })
+          if (metrics.retestDueNow) {
+            dueCandidates.push({ pid, p, scoreNow: scoreNow ?? 0, metrics })
+          }
+        }
+        dueCandidates.sort((a, b) => {
+          const fa = a.metrics.suspectedFastClear ? 0 : 1
+          const fb = b.metrics.suspectedFastClear ? 0 : 1
+          if (fa !== fb) return fa - fb
+          if (a.scoreNow !== b.scoreNow) return a.scoreNow - b.scoreNow
+          return a.metrics.clearedDate.localeCompare(b.metrics.clearedDate)
+        })
+        const retestPaper = dueCandidates[0] || null
+        if (retestPaper) {
+          autoRawItems.push({
+            id: `auto-${todayStr}-obj-retest-${retestPaper.pid}`,
+            title: `闭卷重交客观卷 #${retestPaper.pid}（冲 ≥ ${RETEST_TARGET}/50）`,
+            subtitle: `${retestPaper.metrics.clearedDate} 已清零错题（原 ${retestPaper.scoreNow}/50）· 冷却满 3 天，请去信奥李拜天闭卷重交验真`,
+            category: 'objective',
+            estMinutes: 25,
+            required: true,
+            check: {
+              type: 'obj_paper_score',
+              pid: String(retestPaper.pid),
+              targetScore: RETEST_TARGET,
+              sinceDate: addLocalDays(retestPaper.metrics.clearedDate, 1),
+            },
+            action: { kind: 'obj_oj', pid: String(retestPaper.pid), label: '🔁 去李拜天闭卷重交 →' },
+          })
+        }
+      }
+    }
+
     if (autoRawItems.length > 0) {
       const reqRaw = autoRawItems.filter((it) => it.required !== false)
       const optRaw = autoRawItems.filter((it) => it.required === false)
-      const orderedRaw = [...reqRaw, ...optRaw].map((it, idx) => ({ ...it, order: idx + 1 }))
+      const dmFirstReq = [
+        ...reqRaw.filter((it) => it?.check?.type === 'daily_modeling'),
+        ...reqRaw.filter((it) => it?.check?.type !== 'daily_modeling'),
+      ]
+      const orderedRaw = [...dmFirstReq, ...optRaw].map((it, idx) => ({ ...it, order: idx + 1 }))
       const evaluatedAutoItems = orderedRaw.map((it, idx) => evaluateItem(it, idx, todayStr))
       const focusNames = evaluatedAutoItems
         .filter((it) => it.required)
@@ -2886,6 +3175,7 @@ export function buildGesp8SprintStats(
   assignedPidSet = new Set(),
   objCacheByPid = new Map(),
   quizProgress = null,
+  todayStr = localDateStamp(),
 ) {
   const recsByPid = new Map()
   for (const r of Array.isArray(oiRecords) ? oiRecords : []) {
@@ -2954,6 +3244,12 @@ export function buildGesp8SprintStats(
     )
     const activeClearedQids = wrongQuestions.filter((q) => Boolean(clearInfo.activeMap[String(q)]))
     const remainingWrongCount = Math.max(0, wrongQuestions.length - activeClearedQids.length)
+    const clearMetrics = computeObjClearMetrics({
+      wrongQuestions,
+      clearedMap: clearInfo.activeMap,
+      latestScaled: latestScaled ?? scaledBest ?? null,
+      todayStr,
+    })
     const enriched = {
       ...item,
       maxScore,
@@ -2973,6 +3269,12 @@ export function buildGesp8SprintStats(
       activeClearedQids,
       remainingWrongCount,
       historicalClearedCount: clearInfo.historicalCount,
+      clearedDate: clearMetrics.clearedDate,
+      clearSpanSec: clearMetrics.clearSpanSec,
+      avgSecPerQ: clearMetrics.avgSecPerQ,
+      suspectedFastClear: clearMetrics.suspectedFastClear,
+      retestDueDate: clearMetrics.retestDueDate,
+      retestDueNow: clearMetrics.retestDueNow,
     }
     objByPid.set(item.pid, enriched)
     return enriched
@@ -4966,6 +5268,13 @@ export function apply(ctx, config) {
       isChildPlatform,
     })
     data.isWindows = isChildPlatform
+    if (isChildPlatform && Array.isArray(data.gesp8?.objectivePapers)) {
+      data.gesp8.objectivePapers = data.gesp8.objectivePapers.map((p) => {
+        if (!p || typeof p !== 'object') return p
+        const { clearSpanSec: _cs, avgSecPerQ: _aq, suspectedFastClear: _sf, ...safePaper } = p
+        return safePaper
+      })
+    }
     if (reviewCenter && includeAgy) {
       try {
         data.reviewCenter = await reviewCenter.overview(quizProg)
@@ -7087,12 +7396,8 @@ export function apply(ctx, config) {
         streakDays++
         cursor = addLocalDays(cursor, -1)
       }
-      // 优先推荐尚未开始的新卡（pending），避免“今天先留白”的 paused 长期霸占推荐首位
-      const nextTodo =
-        items.find((it) => it.status === 'pending') ||
-        items.find((it) => it.status !== 'passed') ||
-        items[0] ||
-        null
+      // 优先攻克 Stage 5（状态瘦身）→ Stage 6（量纲找茬），再推进其他待练新卡
+      const nextTodo = pickPriorityDailyModelingCard(items)
       return {
         updatedAt: String(doc.updatedAt || ''),
         stages,
@@ -7510,13 +7815,6 @@ export function apply(ctx, config) {
       scheduleAutoSync('quiz-progress', 2500)
       return true
     })
-  }
-
-  function addLocalDays(dateStr, deltaDays) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim())
-    if (!m) return localDateStamp()
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + deltaDays)
-    return localDateStamp(d)
   }
 
   async function buildRetestAlarmData(wsDir, retestRecords = {}, solvedList = [], opts = {}) {
@@ -8358,7 +8656,7 @@ export function apply(ctx, config) {
                       '- 【六年级数学起点硬护栏】孩子校内数学在小学六年级！只要题目里出现初中/高中或高等数学概念（如 `sin` / `cos` / `tan`、弧度、余弦定理、对数 `log`、一次函数斜率、等比数列或微积分符号等），**严禁预设孩子已经学过这些知识**！必须先用 2~3 句小学大白话 + 1 组极小具体数字（例如用直角三角形“对边 ÷ 斜边”讲清 `sin(t)` 只是竖着高度占斜边的比例、用“整圆一圈是 2π 弧度”讲清弧度占整圆几分之几）把符号含义讲透，再进入推演与第 2 关变式。',
                       '- 对每一道错题必须走完【三关解锁制】：',
                       '  - **第 1 关（拆错因 + 讲清正确底层原理，严禁提前问原题选项字母）**：只聚焦他点名的那 1 道题（若未指定且上方已列出答错题号，优先挑第 1 道未清零错题），必须同时讲透两件事：① 用极简小例子（如 N = 3~4、小二叉树、3 行 C++ 继承小片段）拆穿他误选思路为什么错；② 用 1~2 句大白话讲清楚**本题真正成立的核心规则/为什么正确概念是对的**（严禁只排除了他选的那个错选项、没讲清正确知识点就直接跳去考变式，也严禁用半截子标题把孩子误导到另一个错选项！若孩子指出你刚才表述不严谨或讲偏了，必须先坦诚认错致谢再纠正）；**严禁在第 1 关就让孩子说出原题的最终选项字母或原题数值答案**（避免和第 3 关重复作答，引起厌烦）！确认他听懂错因和正确原理后，再进入第 2 关出变式题。',
-                      '  - **第 2 关（🧪 同考点变式验真）**：必须紧扣第 1 关刚刚讲透的**同一个知识点/判定规则**（严禁突然换一个第 1 关完全没讲过的新语法或新概念来考！），只改极小参数（如 N = 3~6）或微调 1 个条件，现出 **1 道可手算核验的新客观变式题**（单选 A/B/C/D 或判断 对/错，不给提示、不露答案）；当孩子**独立答对变式题**后，请简短肯定并提醒“变式已过关，左侧原题答题入口已解锁，请一次选出原题正确选项”，且必须在回复最后一行单独附上系统隐藏标记 `[[OBJ_VARIANT_PASS:题号]]`（例如 `[[OBJ_VARIANT_PASS:15]]`）。若变式答错则绝不附该标记，继续拆 1 步直到真懂。',
+                      '  - **第 2 关（🧪 同考点变式验真）**：必须紧扣第 1 关刚刚讲透的**同一个知识点/判定规则**（严禁突然换一个第 1 关完全没讲过的新语法或新概念来考！），只改极小参数（如 N = 3~6）或微调 1 个条件，现出 **1 道可手算核验的新客观变式题**（单选 A/B/C/D 或判断 对/错，不给提示、不露答案），并明确要求孩子回答「选项 + 1 句算式或理由」；**如果孩子只敲了单个选项字母（如 `A/B/C/D` 或 `对/错`）且没写理由，即使选对也要先追问 1 句“怎么算出来的 / 理由是什么？”，确认不是蒙的再附上标记！**当孩子**独立答对变式题并给出理由/算式**后，请简短肯定并提醒“变式已过关，左侧原题答题入口已解锁，请一次选出原题正确选项”，且必须在回复最后一行单独附上系统隐藏标记 `[[OBJ_VARIANT_PASS:题号]]`（例如 `[[OBJ_VARIANT_PASS:15]]`）。若变式答错则绝不附该标记，继续拆 1 步直到真懂。',
                       '  - **第 3 关（🎯 原题一次终选）**：当孩子通过左侧原题入口提交原题最终答案时，请严格手算核对原题：**只有在确认完全选对时**，用极简 1 句肯定 + 1 句防坑口诀回复，并在最后一行单独附上系统隐藏标记 `[[OBJ_CLEARED:题号]]`（例如 `[[OBJ_CLEARED:15]]`，前端会自动打绿勾并自动切换下一题开讲）；若选错了**严禁附上 `[[OBJ_CLEARED:...]]` 也严禁报出答案**，点出算错点让他重新在左侧点选！',
                       '- 【防 AI 编题算错硬护栏】：出任何变式题前，必须在内部先逐步手算核对，确保题干无歧义、4 个选项互斥且唯一正确；严禁凭空编造超长复杂 C++ 读程序题或无法口算核验的题！若孩子直接点「出 1 道变式题考我」，直接进入第 2 关出题考他。',
                     ]
@@ -8854,6 +9152,7 @@ export function apply(ctx, config) {
       }
       let finalReplyText = replyText
       let gateResult = null
+      let gateForced = false
       if (gateCtx?.applicable) {
         const outcome = decideCodeGateOutcome({
           applicable: true,
@@ -8865,6 +9164,7 @@ export function apply(ctx, config) {
           replyText,
         })
         if (outcome.forced) {
+          gateForced = true
           finalReplyText = `${replyText}\n\n${CODE_GATE_FORCED_NOTE}`
         }
         const nowGateIso = new Date().toISOString()
@@ -8881,6 +9181,8 @@ export function apply(ctx, config) {
           },
         }
       }
+      const objGuard = enforceObjVariantReasonGuard({ mode, subMode, userMsg, replyText: finalReplyText })
+      finalReplyText = objGuard.replyText
       gateRecordPatch = gateResult
       brakeRecordPatch = gateEligible ? nextBrakeLeft : null
       const savedMeta = await finishRecordOnDisk({ replyText: finalReplyText, nextConvId, durationSeconds })
@@ -8894,7 +9196,7 @@ export function apply(ctx, config) {
         conversationId: nextConvId,
         durationSeconds,
         ...(comboUnlockedId ? { comboUnlockedId } : {}),
-        ...(gateResult ? { codeGate: { key: gateResult.key, status: gateResult.entry.status, forced: finalReplyText !== replyText } } : {}),
+        ...(gateResult ? { codeGate: { key: gateResult.key, status: gateResult.entry.status, forced: gateForced } } : {}),
         ...(userAttachments.length > 0 ? { attachments: userAttachments } : {}),
         reply: finalReplyText,
       }

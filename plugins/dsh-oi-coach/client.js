@@ -5,8 +5,17 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.8'
+    const APP_VERSION = '1.6.9'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.9',
+        date: '2026-12-19',
+        items: [
+          '🧠 强化建模肌肉：每日任务单自动将「每日 5 分钟无代码建模打卡」置顶为第 1 项，并优先推荐 Stage 5（状态瘦身）→ Stage 6（量纲找茬）微卡。',
+          '🔁 客观卷 3 天自动闭卷重交：八级客观卷错题清零后，若 OJ 分数仍低于 42/50，冷却满 3 天自动排入每日任务单（每天最多 1 套，只认信奥李拜天新提交 ≥ 42/50 点亮绿勾）。',
+          '🔒 防蒙验真升级：客观复盘第 2 关变式题只发单字母/对错时，服务端自动拦截并追问 1 句算式或理由；家长端同步显示清零耗时与疑似快刷提示。',
+        ],
+      },
       {
         version: 'v1.6.8',
         date: '2026-12-19',
@@ -2897,7 +2906,8 @@ window.__ModuleLoader__.load({
             previewQuery,
             model: activeModel,
             conversationId: convId,
-            reply: streamedText,
+            // 流意外截断未收到 done 事件时，剥离未经过服务端防蒙核验的 [[OBJ_VARIANT_PASS:...]] 标记
+            reply: String(streamedText || '').replace(/\s*\[\[OBJ_VARIANT_PASS:\d+\]\]/gi, ''),
           }
         } else {
           const json = await rawRes.json().catch(() => ({}))
@@ -7928,7 +7938,7 @@ window.__ModuleLoader__.load({
                             '🔗 去 OJ 原卷',
                           )
                         : null,
-                      linkedPaper && act.kind === 'obj_oj'
+                      linkedPaper && act.kind === 'obj_oj' && !item.done
                         ? h(
                             'button',
                             {
@@ -7938,7 +7948,7 @@ window.__ModuleLoader__.load({
                               disabled: Boolean(st.busy),
                               onClick: () => void requestOjUnlockSync(linkedPaper.pid, linkedPaper.title),
                             },
-                            '🔄 刚交完？拉成绩',
+                            '🔄 刚交完卷？拉最新分',
                           )
                         : null,
                     ),
@@ -12850,28 +12860,54 @@ window.__ModuleLoader__.load({
                                       ? `🎉 本次错 ${wrongList.length} 题已全部清零（${clearedCnt}/${wrongList.length}）`
                                       : `本次错 ${wrongList.length} 题 · 已清零 ${clearedCnt}/${wrongList.length} 题（还差 ${remainCnt} 题${histCleared > 0 ? `，历史已复盘 ${histCleared} 题` : ''}）`,
                                   ),
-                                  h(
-                                    'div',
-                                    { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
-                                    ...wrongList.map((qNum) => {
-                                      const qOk = Boolean(clearedMap[String(qNum)])
-                                      return h(
-                                        'span',
-                                        {
-                                          key: `card-cap-${p.pid}-${qNum}`,
-                                          className: 'oi-pill',
-                                          style: {
-                                            fontSize: 11,
-                                            padding: '1px 6px',
-                                            color: qOk ? C.ok : C.warn,
-                                            borderColor: qOk ? C.ok : C.warn,
+                                    h(
+                                      'div',
+                                      { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                                      ...wrongList.map((qNum) => {
+                                        const qOk = Boolean(clearedMap[String(qNum)])
+                                        return h(
+                                          'span',
+                                          {
+                                            key: `card-cap-${p.pid}-${qNum}`,
+                                            className: 'oi-pill',
+                                            style: {
+                                              fontSize: 11,
+                                              padding: '1px 6px',
+                                              color: qOk ? C.ok : C.warn,
+                                              borderColor: qOk ? C.ok : C.warn,
+                                            },
                                           },
-                                        },
-                                        `${qOk ? '✓ ' : ''}#${qNum}`,
-                                      )
-                                    }),
-                                  ),
-                                )
+                                          `${qOk ? '✓ ' : ''}#${qNum}`,
+                                        )
+                                      }),
+                                    ),
+                                    remainCnt === 0 && p.retestDueNow
+                                      ? h(
+                                          'div',
+                                          { style: { fontSize: 11.5, fontWeight: 700, color: C.warn } },
+                                          '🔁 3 天冷却已到 · 待去李拜天闭卷重交冲 ≥ 42/50',
+                                        )
+                                      : remainCnt === 0 && p.retestDueDate
+                                        ? h(
+                                            'div',
+                                            { style: { fontSize: 11.5, color: C.sub } },
+                                            `⏳ 冷却中 · ${p.retestDueDate} 自动推闭卷重测`,
+                                          )
+                                        : null,
+                                    !data?.isWindows && remainCnt === 0 && p.clearSpanSec !== null && p.clearSpanSec !== undefined
+                                      ? h(
+                                          'div',
+                                          {
+                                            style: {
+                                              fontSize: 11.5,
+                                              color: p.suspectedFastClear ? C.warn : C.sub,
+                                              fontWeight: p.suspectedFastClear ? 600 : 400,
+                                            },
+                                          },
+                                          `👨‍💻 清零耗时 ${p.clearSpanSec < 60 ? '<1 分钟' : `${Math.round(p.clearSpanSec / 60)} 分钟`}（均 ${p.avgSecPerQ} 秒/题）${p.suspectedFastClear ? ' · ⚡ 疑似快刷，建议优先闭卷重测' : ''}`,
+                                        )
+                                      : null,
+                                  )
                               : null,
                           h(
                             'div',
