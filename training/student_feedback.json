@@ -1,6 +1,24 @@
 {
-  "updatedAt": "2026-12-19T06:34:41.989Z",
+  "updatedAt": "2026-12-19T07:22:23.319Z",
   "items": [
+    {
+      "id": "fb-1797664943319-5315ed",
+      "ts": "2026-12-19T07:22:23.319Z",
+      "category": "feature",
+      "text": "但是我要让它分析老师讲的东西啊，我录屏了，你必须要让我就是可以加视频。",
+      "pageTab": "coach",
+      "platform": "win32",
+      "status": "new"
+    },
+    {
+      "id": "fb-1797664941715-f5a845",
+      "ts": "2026-12-19T07:22:21.715Z",
+      "category": "feature",
+      "text": "有新的Helium了。Gemini的。",
+      "pageTab": "coach",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1797662081989-7043e1",
       "ts": "2026-12-19T06:34:41.989Z",
