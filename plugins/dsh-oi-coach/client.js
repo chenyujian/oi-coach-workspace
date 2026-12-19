@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.6'
+    const APP_VERSION = '1.6.7'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.7',
+        date: '2026-12-19',
+        items: [
+          '👁️ 采纳麒麒建议：现在教练也能直接看到题目配图啦！系统会自动把当前这一题的几何图/代码截图（例如 #1677 第 14 题）直接喂给教练，不用你再手动截屏贴图，也不再对着图片链接说看不到图啦！',
+        ],
+      },
       {
         version: 'v1.6.6',
         date: '2026-12-18',

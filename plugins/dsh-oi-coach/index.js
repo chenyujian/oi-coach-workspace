@@ -823,7 +823,7 @@ export async function executeOpenAiStreamTurn({
   let currentUserContent = userPrompt
   if (Array.isArray(images) && images.length > 0) {
     const parts = [{ type: 'text', text: userPrompt }]
-    for (const im of images.slice(0, 3)) {
+    for (const im of images.slice(0, 4)) {
       try {
         if (!im?.absPath) continue
         const buf = await fs.readFile(im.absPath)
@@ -2100,6 +2100,94 @@ function shiftDateYmd(dateStr, deltaDays = 0) {
   const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
   const dd = String(d.getUTCDate()).padStart(2, '0')
   return `${yyyy}-${mm}-${dd}`
+}
+
+const PROBLEM_IMAGE_FILE_RE = /^[A-Za-z0-9._-]{1,120}\.(png|jpe?g|gif|webp)$/i
+
+export function detectFocusedObjQid({ userMsg = '', priorMessages = [], wrongQuestions = [] } = {}) {
+  const pickFromText = (txt) => {
+    const m = /第\s*(\d{1,2})\s*题/.exec(String(txt || ''))
+    if (!m) return null
+    const q = Number(m[1])
+    return Number.isInteger(q) && q >= 1 && q <= 40 ? q : null
+  }
+  const direct = pickFromText(userMsg)
+  if (direct) return direct
+  const prior = Array.isArray(priorMessages) ? priorMessages : []
+  for (let i = prior.length - 1; i >= 0; i--) {
+    const hit = pickFromText(prior[i]?.text)
+    if (hit) return hit
+  }
+  const wFirst = Number(Array.isArray(wrongQuestions) ? wrongQuestions[0] : NaN)
+  return Number.isInteger(wFirst) && wFirst >= 1 && wFirst <= 40 ? wFirst : null
+}
+
+export function extractProblemImageFilenames(statement, { isObjective = false, focusQid = null, maxCount = 2 } = {}) {
+  const src = String(statement || '').replace(/\r\n?/g, '\n')
+  if (!src || !src.includes('file://')) return []
+  const cap = Math.max(0, Math.min(4, Number(maxCount) || 2))
+  if (cap === 0) return []
+
+  const extractFromChunk = (chunk) => {
+    const out = []
+    const seen = new Set()
+    for (const m of String(chunk || '').matchAll(/!\[[^\]\n]*\]\(file:\/\/([^)\s]+)\)/g)) {
+      const fname = String(m[1] || '').trim()
+      if (!PROBLEM_IMAGE_FILE_RE.test(fname) || fname.includes('..') || seen.has(fname)) continue
+      seen.add(fname)
+      out.push(fname)
+      if (out.length >= cap) break
+    }
+    return out
+  }
+
+  if (!isObjective) return extractFromChunk(src)
+  const qTarget = Number(focusQid)
+  if (!Number.isInteger(qTarget) || qTarget < 1 || qTarget > 40) return []
+
+  // Split objective paper into per-question blocks anchored by {{ select(qid) }}
+  const lines = src.split('\n')
+  const blocks = {}
+  let i = 0
+  let stemLines = []
+  while (i < lines.length) {
+    const line = lines[i]
+    const s = line.trim()
+    const m = /^\{\{\s*select\((\d+)\)\s*\}\}$/.exec(s)
+    if (!m) {
+      if (stemLines.every((l) => !l.trim()) && /^(?:#{1,4}\s|\*\*[一二三][、.．])/.test(s)) {
+        stemLines = []
+        i++
+        continue
+      }
+      stemLines.push(line)
+      i++
+      continue
+    }
+    const qid = Number(m[1])
+    let j = i + 1
+    const optLines = []
+    let inOptFence = false
+    while (j < lines.length) {
+      const raw = lines[j]
+      const sj = raw.trim()
+      if (inOptFence) {
+        optLines.push(raw)
+        if (sj.startsWith('```')) inOptFence = false
+        j++
+        continue
+      }
+      if (/^\{\{\s*select\(\d+\)\s*\}\}$/.test(sj)) break
+      if (/^(?:#{1,4}\s|\*\*[一二三][、.．]|\d{1,2}\s*[.、．]|\*\*第\s*\d+\s*题\*\*)/.test(sj)) break
+      if (sj.startsWith('```')) inOptFence = true
+      optLines.push(raw)
+      j++
+    }
+    blocks[qid] = [...stemLines, ...optLines].join('\n')
+    stemLines = []
+    i = j
+  }
+  return blocks[qTarget] ? extractFromChunk(blocks[qTarget]) : []
 }
 
 export function sanitizeDailyPlanConfirmations(raw) {
@@ -7875,6 +7963,7 @@ export function apply(ctx, config) {
       let matchedProbForHydro = null
       let gateRecordPatch = null
       let brakeRecordPatch = null
+      let resolvedAutoProblemImages = []
       const buildFinalPrompt = async (carryHistory = false, { statelessOpenAi = false } = {}) => {
         const carryBlock =
           carryHistory && !statelessOpenAi && Array.isArray(existingRec?.messages) && existingRec.messages.length > 0
@@ -8052,20 +8141,80 @@ export function apply(ctx, config) {
               if (noteCtx) didInjectFullNote = true
             }
           }
-          const imageCtxLines =
-            savedImages.length > 0
-              ? statelessOpenAi
-                ? [
-                    `【本轮孩子直接附带了 ${savedImages.length} 张截图，请直接结合图片内容回复（严禁调用或提及任何文件读取工具）】`,
-                    ...savedImages.map((img, idx) => `- 图 ${idx + 1}：${img.label}`),
-                    '- 若图里是未交卷的 GESP 八级客观题/竞赛原题求直接给答案/AC代码，仍严格禁止泄露答案或完整代码。',
-                  ]
-                : [
-                    '【本轮孩子上传的截图附件（允许且仅允许对以下路径调用 read_file 查看 1 次，严禁读取其他任何文件或目录）】',
-                    ...savedImages.map((img, idx) => `- 图 ${idx + 1}（${img.label}）：${img.absPath}`),
-                    '- 看完图后立刻用纯文本作答；若图里是未交卷的 GESP 八级客观题/竞赛原题求直接给答案/AC代码，仍严格禁止泄露答案或完整代码。',
-                  ]
-              : []
+          let autoImgs = []
+          if (
+            !skipProblemContext &&
+            !isConceptMode &&
+            !isDailyModelingMode &&
+            !isComboLabDrill &&
+            !isGeoQuadDrill &&
+            !isExamOrStressMode &&
+            matchedProbForHydro?.statement &&
+            String(matchedProbForHydro.statement).includes('file://')
+          ) {
+            const pKey = normalizeProblemImagePlatform(matchedProbForHydro.platform)
+            const pId = String(matchedProbForHydro.pid || '').trim()
+            if (pKey && /^[A-Za-z0-9_-]{1,32}$/.test(pId)) {
+              const isObjPaper = Boolean(matchedProbForHydro.is_objective || (pKey === 'oilibaitian' && GESP8_OBJ_PID_SET.has(pId)))
+              const isMockProtected =
+                pKey === 'oilibaitian' && !isObjPaper && GESP8_MOCK_PID_SET.has(pId) && !(await isAssignedInOiliHomework(pId))
+              let allowedImgs = true
+              if (pKey === 'oilibaitian' && (isObjPaper || isMockProtected)) {
+                const liveAtt = Math.max(Number(matchedProbForHydro.attempts ?? 0), await countLocalOiliAttempts(pId))
+                if (liveAtt === 0) allowedImgs = false
+              }
+              if (allowedImgs) {
+                const focusQid = isObjPaper
+                  ? detectFocusedObjQid({
+                      userMsg,
+                      priorMessages: existingRec?.messages,
+                      wrongQuestions: matchedProbForHydro.wrong_questions,
+                    })
+                  : null
+                const fnames = extractProblemImageFilenames(matchedProbForHydro.statement, {
+                  isObjective: isObjPaper,
+                  focusQid,
+                  maxCount: Math.max(0, Math.min(2, 4 - savedImages.length)),
+                })
+                for (const fname of fnames) {
+                  const hit = await resolveProblemImageAsset(pKey, pId, fname, { allowRemote: true }).catch(() => null)
+                  if (hit?.absPath && hit?.mime) {
+                    autoImgs.push({
+                      absPath: hit.absPath,
+                      mime: hit.mime,
+                      label: focusQid ? `第 ${focusQid} 题配图 (${fname})` : `题面配图 (${fname})`,
+                      autoProblemImage: true,
+                    })
+                  }
+                }
+              }
+            }
+          }
+          resolvedAutoProblemImages = autoImgs
+          const hasAnyVisionFiles = savedImages.length > 0 || autoImgs.length > 0
+          const imageCtxLines = hasAnyVisionFiles
+            ? statelessOpenAi
+              ? [
+                  ...(savedImages.length > 0
+                    ? [
+                        `【本轮孩子直接附带了 ${savedImages.length} 张截图，请直接结合图片内容回复（严禁调用或提及任何文件读取工具）】`,
+                        ...savedImages.map((img, idx) => `- 图 ${idx + 1}：${img.label}`),
+                        '- 若图里是未交卷的 GESP 八级客观题/竞赛原题求直接给答案/AC代码，仍严格禁止泄露答案或完整代码。',
+                      ]
+                    : []),
+                  ...(autoImgs.length > 0
+                    ? [
+                        `【系统已自动附上本题题面配图（${autoImgs.map((x) => x.label).join('、')}），请直接读图里的代码/几何图进行讲解与手算核验，不要说“看不到图片”！】`,
+                      ]
+                    : []),
+                ]
+              : [
+                  '【本轮附带的题面/截图文件（允许且仅允许对以下路径调用 read_file 查看 1 次，严禁读取其他任何文件或目录）】',
+                  ...savedImages.map((img, idx) => `- 孩子截图 ${idx + 1}（${img.label}）：${img.absPath}`),
+                  ...autoImgs.map((img, idx) => `- 题面配图 ${idx + 1}（${img.label}）：${img.absPath}`),
+                  '- 看完图后立刻用纯文本作答；若图里是未交卷的 GESP 八级客观题/竞赛原题求直接给答案/AC代码，仍严格禁止泄露答案或完整代码。',
+                ]
+            : []
           let dailyCard = null
           if (isDailyModelingMode && effectiveDailyModelingId) {
             try {
@@ -8240,7 +8389,7 @@ export function apply(ctx, config) {
                   '- 严禁输出 `$...$` / `\\le` 等原始 LaTeX；不设晚间时间限制。',
                 ]
           const toolRuleLine =
-            savedImages.length > 0 && !statelessOpenAi
+            (savedImages.length > 0 || resolvedAutoProblemImages.length > 0) && !statelessOpenAi
               ? '③ 除读取上述指定附件图片（read_file）外，严禁调用其他任何文件/搜索/命令工具；'
               : '③ 严禁调用任何文件/搜索/命令工具，直接输出简短纯文本回复。'
           const secondRuleLine = isConceptMode
@@ -8541,7 +8690,7 @@ export function apply(ctx, config) {
             systemPrompt: mode === 'coach' ? buildSelfContainedChildRules() : '',
             priorMessages: Array.isArray(existingRec?.messages) ? existingRec.messages : [],
             userPrompt: targetPrompt,
-            images: savedImages,
+            images: [...savedImages, ...resolvedAutoProblemImages],
             env: agyEnv,
             signal: ac.signal,
             timeoutMs: 120_000,
@@ -8847,8 +8996,6 @@ export function apply(ctx, config) {
     }
   }
 
-  const PROBLEM_IMAGE_FILE_RE = /^[A-Za-z0-9._-]{1,120}\.(png|jpe?g|gif|webp)$/i
-
   function normalizeProblemImagePlatform(platformStr) {
     const p = String(platformStr || '').trim().toLowerCase()
     if (p === 'oilibaitian' || p.includes('李拜天')) return 'oilibaitian'
@@ -8899,6 +9046,71 @@ export function apply(ctx, config) {
     })
   }
 
+  async function resolveProblemImageAsset(platKey, pid, fname, { allowRemote = true } = {}) {
+    if (!platKey || !/^[A-Za-z0-9_-]{1,32}$/.test(pid) || !PROBLEM_IMAGE_FILE_RE.test(fname) || fname.includes('..')) {
+      return null
+    }
+    const assetsRoot = path.join(workspace, 'training', 'problem_cache', 'assets')
+    const probAssetDir = path.join(assetsRoot, `${platKey}_${pid}`)
+    await fs.mkdir(probAssetDir, { recursive: true })
+    const realRoot = await fs.realpath(assetsRoot)
+    const realDir = await fs.realpath(probAssetDir)
+    if (!realDir.startsWith(realRoot + path.sep)) {
+      const err = new Error('非法路径')
+      err.status = 403
+      throw err
+    }
+
+    const targetPath = path.join(realDir, fname)
+    const realTarget = await fs.realpath(targetPath).catch(() => null)
+    if (realTarget && realTarget.startsWith(realDir + path.sep)) {
+      const diskBuf = await fs.readFile(realTarget).catch(() => null)
+      const diskMime = detectImageMimeFromBuffer(diskBuf)
+      if (diskBuf && diskMime) {
+        return { absPath: realTarget, buf: diskBuf, mime: diskMime }
+      }
+    }
+
+    if (!allowRemote) return null
+    const baseUrl = platKey === 'haoba' ? 'https://haoba.vip' : 'https://www.oilibaitian.cn'
+    let auth = await loginHydroSession(platKey).catch(() => ({ cookie: '', hasCreds: false }))
+    if (!auth.cookie) return null
+    const candidatePaths = [
+      `${baseUrl}/p/${encodeURIComponent(pid)}/file/${encodeURIComponent(fname)}?type=additional_file`,
+      `${baseUrl}/p/${encodeURIComponent(pid)}/file/${encodeURIComponent(fname)}`,
+    ]
+    let retriedFresh = false
+    for (const imgUrl of candidatePaths) {
+      let r = await httpsFetchWithOptionalProxy(imgUrl, {
+        headers: { Accept: 'image/*,*/*;q=0.8', Cookie: auth.cookie },
+        timeoutMs: 12000,
+        maxBytes: 4 * 1024 * 1024,
+        binary: true,
+      }).catch(() => null)
+      if (r && (r.redirectedToLogin || r.status === 401 || r.status === 403) && !retriedFresh) {
+        retriedFresh = true
+        const fresh = await loginHydroSession(platKey, { forceRefresh: true }).catch(() => ({ cookie: '' }))
+        if (fresh.cookie) {
+          auth = fresh
+          r = await httpsFetchWithOptionalProxy(imgUrl, {
+            headers: { Accept: 'image/*,*/*;q=0.8', Cookie: auth.cookie },
+            timeoutMs: 12000,
+            maxBytes: 4 * 1024 * 1024,
+            binary: true,
+          }).catch(() => null)
+        }
+      }
+      if (r && r.status === 200 && Buffer.isBuffer(r.bodyBuffer)) {
+        const fetchedMime = detectImageMimeFromBuffer(r.bodyBuffer)
+        if (fetchedMime) {
+          await writeFileAtomic(targetPath, r.bodyBuffer).catch(() => {})
+          return { absPath: targetPath, buf: r.bodyBuffer, mime: fetchedMime }
+        }
+      }
+    }
+    return null
+  }
+
   async function handleProblemImage(req, res) {
     if ((req.method || 'GET').toUpperCase() !== 'GET') {
       return sendJson(res, { ok: false, error: '仅支持 GET' }, 405)
@@ -8924,83 +9136,19 @@ export function apply(ctx, config) {
         }
       }
 
-      const assetsRoot = path.join(workspace, 'training', 'problem_cache', 'assets')
-      const probAssetDir = path.join(assetsRoot, `${platKey}_${pid}`)
-      await fs.mkdir(probAssetDir, { recursive: true })
-      const realRoot = await fs.realpath(assetsRoot)
-      const realDir = await fs.realpath(probAssetDir)
-      if (!realDir.startsWith(realRoot + path.sep)) {
-        return sendJson(res, { ok: false, error: '非法路径' }, 403)
-      }
-
-      const targetPath = path.join(realDir, fname)
-      let imgBuf = null
-      let mime = ''
-      const realTarget = await fs.realpath(targetPath).catch(() => null)
-      if (realTarget && realTarget.startsWith(realDir + path.sep)) {
-        const diskBuf = await fs.readFile(realTarget).catch(() => null)
-        const diskMime = detectImageMimeFromBuffer(diskBuf)
-        if (diskBuf && diskMime) {
-          imgBuf = diskBuf
-          mime = diskMime
-        }
-      }
-
-      if (!imgBuf) {
-        const baseUrl = platKey === 'haoba' ? 'https://haoba.vip' : 'https://www.oilibaitian.cn'
-        let auth = await loginHydroSession(platKey).catch(() => ({ cookie: '', hasCreds: false }))
-        if (!auth.cookie) {
-          return sendJson(res, { ok: false, error: '本地未缓存该图片且尚未绑定 OJ 账号' }, 404)
-        }
-        const candidatePaths = [
-          `${baseUrl}/p/${encodeURIComponent(pid)}/file/${encodeURIComponent(fname)}?type=additional_file`,
-          `${baseUrl}/p/${encodeURIComponent(pid)}/file/${encodeURIComponent(fname)}`,
-        ]
-        let retriedFresh = false
-        for (const imgUrl of candidatePaths) {
-          let r = await httpsFetchWithOptionalProxy(imgUrl, {
-            headers: { Accept: 'image/*,*/*;q=0.8', Cookie: auth.cookie },
-            timeoutMs: 12000,
-            maxBytes: 4 * 1024 * 1024,
-            binary: true,
-          }).catch(() => null)
-          if (r && (r.redirectedToLogin || r.status === 401 || r.status === 403) && !retriedFresh) {
-            retriedFresh = true
-            const fresh = await loginHydroSession(platKey, { forceRefresh: true }).catch(() => ({ cookie: '' }))
-            if (fresh.cookie) {
-              auth = fresh
-              r = await httpsFetchWithOptionalProxy(imgUrl, {
-                headers: { Accept: 'image/*,*/*;q=0.8', Cookie: auth.cookie },
-                timeoutMs: 12000,
-                maxBytes: 4 * 1024 * 1024,
-                binary: true,
-              }).catch(() => null)
-            }
-          }
-          if (r && r.status === 200 && Buffer.isBuffer(r.bodyBuffer)) {
-            const fetchedMime = detectImageMimeFromBuffer(r.bodyBuffer)
-            if (fetchedMime) {
-              imgBuf = r.bodyBuffer
-              mime = fetchedMime
-              await writeFileAtomic(targetPath, imgBuf).catch(() => {})
-              break
-            }
-          }
-        }
-      }
-
-      if (!imgBuf || !mime) {
+      const asset = await resolveProblemImageAsset(platKey, pid, fname, { allowRemote: true })
+      if (!asset?.buf || !asset?.mime) {
         return sendJson(res, { ok: false, error: '题目图片不存在或拉取失败' }, 404)
       }
       res.writeHead(200, {
-        'content-type': mime,
-        'content-length': String(imgBuf.length),
+        'content-type': asset.mime,
+        'content-length': String(asset.buf.length),
         'x-content-type-options': 'nosniff',
         'cache-control': 'private, max-age=86400',
       })
-      res.end(imgBuf)
+      res.end(asset.buf)
     } catch (err) {
-      return sendJson(res, { ok: false, error: err?.message || '读取题目图片失败' }, 500)
+      return sendJson(res, { ok: false, error: err?.message || '读取题目图片失败' }, err?.status || 500)
     }
   }
 

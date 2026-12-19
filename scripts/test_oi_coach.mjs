@@ -3871,9 +3871,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.6, stale wording cleanup & v1.6.6 fixes assertions
+      // 5. Version 1.6.7, stale wording cleanup & v1.6.7 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.6', 'package.json version must be 1.6.6')
+      assert.equal(pkgJson.version, '1.6.7', 'package.json version must be 1.6.7')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3881,7 +3881,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.6') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.6 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.7') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.7 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3899,7 +3899,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.6'",
+        "APP_VERSION = '1.6.7'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5430,15 +5430,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.6
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.6'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.6 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.7
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.7'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.7 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.6'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.6 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.7'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.7 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -7490,6 +7490,177 @@ await test('v1.6.6 Obj-Review Resume: real /api/chats returns subMode+previewQue
     globalThis.fetch = prevFetch
   }
   return 'real /api/chats subMode+previewQuery + launchObjReview resume + empty-session isolation verified'
+})
+
+await test('v1.6.7 Coach Vision Auto-Attach: objective question image extraction, mock OpenAI SSE receives data:image payload, user attachments stay clean, locked papers send zero images', async () => {
+  // 1. Pure helper unit tests on real #1677 objective paper
+  const raw1677 = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'problem_cache', 'oilibaitian_1677.json'), 'utf8'))
+  assert.deepEqual(
+    pluginMod.extractProblemImageFilenames(raw1677.statement, { isObjective: true, focusQid: 14 }),
+    ['iPis7BL-AcwTFh7fCW7JC.png'],
+    'Q14 should extract its cached code screenshot',
+  )
+  assert.deepEqual(
+    pluginMod.extractProblemImageFilenames(raw1677.statement, { isObjective: true, focusQid: 9 }),
+    ['Na1Rke2wLaFjWFlcj_e4t.png'],
+    'Q9 should extract its cached geometry diagram',
+  )
+  assert.deepEqual(
+    pluginMod.extractProblemImageFilenames(raw1677.statement, { isObjective: true, focusQid: 12 }),
+    [],
+    'Text-only Q12 should extract zero images',
+  )
+  assert.deepEqual(
+    pluginMod.extractProblemImageFilenames(raw1677.statement, { isObjective: true, focusQid: null }),
+    [],
+    'Null focusQid on objective paper should extract zero images',
+  )
+  assert.equal(
+    pluginMod.detectFocusedObjQid({ userMsg: '请带我慢放复盘第 14 题，我当时选了 C', priorMessages: [] }),
+    14,
+  )
+  assert.equal(
+    pluginMod.detectFocusedObjQid({
+      userMsg: 'C',
+      priorMessages: [{ role: 'user', text: '慢放复盘第 14 题' }, { role: 'assistant', text: '先看看这段代码' }],
+    }),
+    14,
+  )
+
+  // 2. End-to-end POST /api/agy-chat against mock OpenAI SSE server in isolated temp workspace
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-v167-vision-'))
+  const prevOaKey = process.env.OPENAI_API_KEY
+  const prevOaBase = process.env.OPENAI_BASE_URL
+  let disposeTmp = null
+  let mockServer = null
+  const capturedPayloads = []
+  try {
+    delete process.env.OPENAI_API_KEY
+    delete process.env.OPENAI_BASE_URL
+    await fs.mkdir(path.join(tmpDir, 'training', 'problem_cache', 'assets', 'oilibaitian_1677'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'sync_logs'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.copyFile(
+      path.join(REPO_ROOT, 'training', 'problem_cache', 'oilibaitian_1677.json'),
+      path.join(tmpDir, 'training', 'problem_cache', 'oilibaitian_1677.json'),
+    )
+    await fs.copyFile(
+      path.join(REPO_ROOT, 'training', 'problem_cache', 'assets', 'oilibaitian_1677', 'iPis7BL-AcwTFh7fCW7JC.png'),
+      path.join(tmpDir, 'training', 'problem_cache', 'assets', 'oilibaitian_1677', 'iPis7BL-AcwTFh7fCW7JC.png'),
+    )
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'sync_logs', 'oilibaitian_uid79_records.json'),
+      JSON.stringify([{ pid: '1677', status: 2, score: 32, judgeAt: '2026-12-18T12:00:00Z' }]),
+      'utf8',
+    )
+    // Add an unattempted locked objective paper #2269 with a fake file:// image
+    await fs.mkdir(path.join(tmpDir, 'training', 'problem_cache', 'assets', 'oilibaitian_2269'), { recursive: true })
+    await fs.copyFile(
+      path.join(REPO_ROOT, 'training', 'problem_cache', 'assets', 'oilibaitian_1677', 'iPis7BL-AcwTFh7fCW7JC.png'),
+      path.join(tmpDir, 'training', 'problem_cache', 'assets', 'oilibaitian_2269', 'locked.png'),
+    )
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'problem_cache', 'oilibaitian_2269.json'),
+      JSON.stringify({
+        platform: '信奥李拜天',
+        pid: '2269',
+        title: '2269 [GESP202512 八级] 客观题',
+        is_objective: true,
+        attempts: 0,
+        statement: '1. 保密题\n![secret](file://locked.png)\n{{ select(1) }}\n- A\n- B',
+      }),
+      'utf8',
+    )
+
+    mockServer = http.createServer((req, res) => {
+      const chunks = []
+      req.on('data', (c) => chunks.push(c))
+      req.on('end', () => {
+        if (req.url === '/v1/chat/completions') {
+          capturedPayloads.push(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'))
+          res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' })
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '我看到第 14 题代码截图啦！' } }] })}\n\n`)
+          res.write('data: [DONE]\n\n')
+          res.end()
+          return
+        }
+        res.writeHead(404)
+        res.end()
+      })
+    })
+    await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve))
+    const mockBaseUrl = `http://127.0.0.1:${mockServer.address().port}/v1`
+    await fs.writeFile(
+      path.join(tmpDir, '.env.local'),
+      `OPENAI_API_KEY="sk-mock-v167-key-1234567890"\nOPENAI_BASE_URL="${mockBaseUrl}"\n`,
+      { encoding: 'utf8', mode: 0o600 },
+    )
+
+    const tRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => tRoutes.set(p, handler) } })
+          }
+        },
+        on(ev, cb) { if (ev === 'dispose') disposeTmp = cb },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpDir, enablePrewarm: false },
+    )
+
+    // Unlocked #1677 Q14 attaches image_url automatically & keeps chat_history attachments clean
+    const { res, out } = makeRes()
+    await tRoutes.get('/dsh-oi-coach/api/agy-chat')(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        chatId: '2026-12-19-vis1677',
+        mode: 'coach',
+        subMode: 'gesp8-obj-review',
+        previewQuery: '1677',
+        message: '🩺 请带我慢放复盘第 14 题，我当时选了 C',
+        model: 'gpt-6.3-astra',
+      }),
+      res,
+    )
+    assert.equal(out.status, 200)
+    assert.equal(capturedPayloads.length, 1)
+    const userContent = capturedPayloads[0].messages[capturedPayloads[0].messages.length - 1].content
+    assert.ok(Array.isArray(userContent), 'Expected multimodal content array when problem image is auto-attached')
+    assert.ok(
+      userContent.some((p) => p.type === 'image_url' && /^data:image\/(?:png|jpeg|gif|webp);base64,/.test(String(p.image_url?.url || ''))),
+      'Expected base64 data:image URL for Q14 cached asset in OpenAI payload',
+    )
+    const textPart = userContent.find((p) => p.type === 'text')?.text || ''
+    assert.ok(textPart.includes('系统已自动附上本题题面配图'), 'Expected auto-attach vision instruction in prompt')
+
+    const savedChat = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', '2026-12-19-vis1677.json'), 'utf8'))
+    assert.equal(savedChat.messages[0].attachments, undefined, 'Auto-attached problem image must NOT pollute user bubble attachments')
+
+    // Unattempted locked objective paper #2269 stays locked and sends zero images
+    const { res: rLock, out: oLock, json: jLock } = makeRes()
+    await tRoutes.get('/dsh-oi-coach/api/agy-chat')(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        mode: 'coach',
+        subMode: 'gesp8-obj-review',
+        previewQuery: '2269',
+        message: '请看第 1 题',
+        ephemeral: true,
+      }),
+      rLock,
+    )
+    assert.equal(oLock.status, 200)
+    assert.equal(jLock().locked, true, 'Locked objective paper #2269 must stay locked')
+    assert.equal(capturedPayloads.length, 1, 'Locked objective paper #2269 must NOT send any OpenAI request or image')
+  } finally {
+    if (prevOaKey !== undefined) process.env.OPENAI_API_KEY = prevOaKey
+    if (prevOaBase !== undefined) process.env.OPENAI_BASE_URL = prevOaBase
+    try { disposeTmp?.() } catch {}
+    await new Promise((resolve) => (mockServer ? mockServer.close(() => resolve()) : resolve()))
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+  return 'Q14 auto-attach vision payload + clean chat_history + locked #2269 zero-leak verified'
 })
 
 // =========================================================================
