@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.12",
+  "version": "1.6.13",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.12：动态 AtCoder Rating/最高表现（实时读取官方历史）、30天≥4交占比剔除客观卷且只计首次AC前提交、近7天新过仅计首次AC；未来预排计划不遮盖今日自动任务并清理顺延旧文案、到期周复习直通每日任务、冷静日预算默认「1短练+1主任务」；打卡进度分离今日实际卡名与Stage 5/6弱项专项；新增可打印离线《七次纸笔短练》及Mac口令保护3态家长验收记录。",
+  "description": "麒麒 OI 学习台 v1.6.13：修复网页复制 KaTeX 数学公式在粘贴与 Markdown 预览时重复两遍的问题（HTML 粘贴兼容无 annotation 的 KaTeX/MathML 并修复嵌套 span 残留，纯文本与预览同步去重且零误伤正常数字）。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

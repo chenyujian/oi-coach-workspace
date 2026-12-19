@@ -3883,9 +3883,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.12, stale wording cleanup & v1.6.12 fixes assertions
+      // 5. Version 1.6.13, stale wording cleanup & v1.6.13 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.12', 'package.json version must be 1.6.12')
+      assert.equal(pkgJson.version, '1.6.13', 'package.json version must be 1.6.13')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3893,7 +3893,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.12') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.12 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.13') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.13 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3911,7 +3911,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.12'",
+        "APP_VERSION = '1.6.13'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5442,15 +5442,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.12
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.12'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.12 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.13
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.13'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.13 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.12'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.12 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.13'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.13 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -9402,6 +9402,82 @@ await test('v1.6.12 Batch 3: dynamic AtCoder/KPIs, calm daily plan, review-cente
   assert.ok(cliSrc.includes("void reviewDo('paper', targetIt)") && cliSrc.includes('m.paper?.statement'), 'Opened review_center launch must fetch paper safely before rendering reviewWork')
 
   return 'AtCoder dynamic 398/1146 + programming-only runaway + first-AC recent7Ac + calm daily plan + reviewCenter + weakTrack + paper drills verified'
+})
+
+await test('v1.6.13 KaTeX dedup: annotation-less HTML, nested katex-html span, inline slime paste & zero false positives', async () => {
+  const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  let mod1613 = null
+  const savedLoader = globalThis.window?.__ModuleLoader__
+  const prevWin = globalThis.window
+  globalThis.window = { __ModuleLoader__: { load(m) { mod1613 = m } }, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) }
+  try {
+    new Function(clientCode)()
+  } finally {
+    if (prevWin === undefined) delete globalThis.window
+    else {
+      if (savedLoader === undefined) delete prevWin.__ModuleLoader__
+      else prevWin.__ModuleLoader__ = savedLoader
+      globalThis.window = prevWin
+    }
+  }
+  const inst = mod1613.factory(() => ({
+    createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+    useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
+    useEffect: () => {},
+    useRef: (v) => ({ current: v }),
+    useMemo: (fn) => fn(),
+    useSyncExternalStore: (_sub, getSnap) => getSnap(),
+    Fragment: 'Fragment',
+  }))
+  const { extractMarkdownFromClipboardHtml: htmlToMd, cleanKatexPlainPaste: cleanPlain } = inst.__testHooks
+
+  // 1. Annotation-less KaTeX with nested <span> inside .katex-html
+  const noAnnHtml =
+    '<p>洞口 <span class="katex"><span class="katex-mathml"><math><mrow><msub><mi>T</mi><mi>i</mi></msub></mrow></math></span>' +
+    '<span class="katex-html" aria-hidden="true"><span class="base"><span class="mord">T<span>i</span></span></span></span></span>\u200b 出现，上限 ' +
+    '<span class="katex"><span class="katex-mathml"><math><msup><mn>10</mn><mn>5</mn></msup></math></span>' +
+    '<span class="katex-html"><span class="base"><span>105</span></span></span></span>。</p>'
+  const noAnnOut = htmlToMd(noAnnHtml)
+  assert.ok(noAnnOut && !noAnnOut.includes('\u200b'), `Unexpected ZWSP in output: ${JSON.stringify(noAnnOut)}`)
+  assert.ok(noAnnOut.includes('$T_i$') && noAnnOut.includes('$10^5$'), `Expected clean MathML->TeX conversion, got: ${noAnnOut}`)
+  assert.equal((noAnnOut.match(/10\^?5/g) || []).length, 1, `Duplicate 10^5 found in: ${noAnnOut}`)
+
+  // 2. Annotation WITHOUT encoding="application/x-tex" + nested katex-html spans
+  const annHtml =
+    '<p>坐标 <span class="katex"><span class="katex-mathml"><math><annotation>0,1,2,3,4</annotation></math></span>' +
+    '<span class="katex-html"><span class="base"><span>0,1,2,3,4</span></span></span></span> 结束。</p>'
+  const annOut = htmlToMd(annHtml)
+  assert.ok(annOut && annOut.includes('$0,1,2,3,4$'), `Expected $0,1,2,3,4$, got: ${annOut}`)
+  assert.equal((annOut.match(/0,1,2,3,4/g) || []).length, 1, `Duplicate coordinates found in: ${annOut}`)
+
+  // 3. Exact real 捕捉史莱姆 plain paste text
+  const slimeRaw = [
+    '数轴上的坐标 0,1,2,3,40,1,2,3,4 各有一个洞口。接下来有 NN 只史莱姆从这些洞口出现。第 ii 只史莱姆将在时刻 TiTi\u200b 从坐标 XiXi\u200b 的洞口出现，大小为 AiAi\u200b。',
+    '时刻 00，高桥在坐标 00。他可以沿数轴以不超过 11 的速度移动。',
+    '每行包含三个整数 Ti,Xi,AiTi\u200b,Xi\u200b,Ai\u200b，分别表示第 ii 只史莱姆出现的时刻。',
+    '- 1≤N≤1051≤N≤105。',
+    '- 0<T1<T2<⋯<TN≤1050<T1\u200b<T2\u200b<⋯<TN\u200b≤105。',
+  ].join('\n')
+  const slimeCleaned = cleanPlain(slimeRaw)
+  assert.ok(!slimeCleaned.includes('\u200b'), 'ZWSP must be stripped')
+  assert.ok(slimeCleaned.includes('坐标 0,1,2,3,4 各有'), `Expected deduped coords, got: ${slimeCleaned}`)
+  assert.ok(slimeCleaned.includes('有 N 只史莱姆') && slimeCleaned.includes('第 i 只史莱姆'), `Expected deduped vars, got: ${slimeCleaned}`)
+  assert.ok(slimeCleaned.includes('时刻 Ti 从坐标 Xi 的洞口出现，大小为 Ai。'), `Expected deduped Ti/Xi/Ai, got: ${slimeCleaned}`)
+  assert.ok(slimeCleaned.includes('时刻 0，高桥在坐标 0。') && slimeCleaned.includes('不超过 1 的速度'), `Expected deduped 0/1, got: ${slimeCleaned}`)
+  assert.ok(slimeCleaned.includes('1≤N≤105。'), `Expected deduped inequality, got: ${slimeCleaned}`)
+  assert.ok(slimeCleaned.includes('0<T1<T2<⋯<TN≤105。'), `Expected deduped chain inequality, got: ${slimeCleaned}`)
+  assert.ok(slimeCleaned.includes('整数 Ti,Xi,Ai，'), `Expected deduped tuple Ti,Xi,Ai, got: ${slimeCleaned}`)
+
+  // 4. Zero false positives when there is NO KaTeX duplication evidence
+  const normalText = '这里有 11 只史莱姆，坐标 00 号房间，答案 AA'
+  assert.equal(cleanPlain(normalText), normalText, 'Normal text without KaTeX duplication evidence must stay unchanged')
+
+  // 5. Feedback fb-1797686352965-b7a9bd marked adopted with reply
+  const fbDoc = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'student_feedback.json'), 'utf8'))
+  const fbItem = (fbDoc.items || []).find((x) => x.id === 'fb-1797686352965-b7a9bd')
+  assert.ok(fbItem && fbItem.status === 'adopted' && fbItem.reply.includes('v1.6.13'), 'Expected adopted reply for Markdown duplicate bug')
+
+  return 'annotation-less MathML->TeX + nested katex-html + real 捕捉史莱姆 paste + zero false positives + feedback reply verified'
 })
 
 // Summary

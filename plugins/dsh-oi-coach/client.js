@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.12'
+    const APP_VERSION = '1.6.13'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.13',
+        date: '2026-12-19',
+        items: [
+          '🧹 采纳麒麒建议：修复从网页复制数学公式后「👁️ 预览 Markdown」出现两遍（如 `0,1,2,3,40,1,2,3,4`、`TiTi`、`1≤N≤1051≤N≤105`）的 Bug——HTML 粘贴清洗兼容无 annotation 的 KaTeX/MathML 并修复嵌套 span 残留，纯文本与 Markdown 预览同步智能去重并保留普通数字不误伤。',
+        ],
+      },
       {
         version: 'v1.6.12',
         date: '2026-12-19',
@@ -1692,24 +1699,115 @@ window.__ModuleLoader__.load({
       return files
     }
 
+    function mathmlNodeToTex(node) {
+      if (!node) return ''
+      if (node.nodeType === 3) return String(node.nodeValue || '').replace(/[\u200b\ufeff]/g, '')
+      if (node.nodeType !== 1) return ''
+      const tag = String(node.tagName || '').toLowerCase()
+      if (tag === 'annotation' || tag === 'annotation-xml') return ''
+      const kids = Array.from(node.childNodes || []).filter((n) => {
+        if (n.nodeType === 3) return String(n.nodeValue || '').trim().length > 0
+        if (n.nodeType === 1) {
+          const kt = String(n.tagName || '').toLowerCase()
+          return kt !== 'annotation' && kt !== 'annotation-xml'
+        }
+        return false
+      })
+      const childTex = (i) => (kids[i] ? mathmlNodeToTex(kids[i]) : '')
+      const wrapBrace = (s) => (s.length <= 1 ? s : `{${s}}`)
+      if (tag === 'msup' && kids.length >= 2) return `${childTex(0)}^${wrapBrace(childTex(1))}`
+      if (tag === 'msub' && kids.length >= 2) return `${childTex(0)}_${wrapBrace(childTex(1))}`
+      if (tag === 'msubsup' && kids.length >= 3) return `${childTex(0)}_${wrapBrace(childTex(1))}^${wrapBrace(childTex(2))}`
+      if (tag === 'mfrac' && kids.length >= 2) return `\\frac{${childTex(0)}}{${childTex(1)}}`
+      if (tag === 'msqrt') return `\\sqrt{${kids.map(mathmlNodeToTex).join('')}}`
+      if (tag === 'mroot' && kids.length >= 2) return `\\sqrt[${childTex(1)}]{${childTex(0)}}`
+      if (tag === 'mover' && kids.length >= 2) return childTex(0)
+      if (tag === 'munder' && kids.length >= 2) return childTex(0)
+      return kids.map(mathmlNodeToTex).join('')
+    }
+
+    function stripBalancedHtmlTagByClass(html, tagName, classRe) {
+      const openRe = new RegExp(`<${tagName}\\b[^>]*class=["'][^"']*${classRe}[^"']*["'][^>]*>`, 'i')
+      const tokenRe = new RegExp(`<\\/?${tagName}\\b[^>]*>`, 'gi')
+      let out = String(html || '')
+      let guard = 0
+      while (guard++ < 500) {
+        const m = openRe.exec(out)
+        if (!m) break
+        const startIdx = m.index
+        tokenRe.lastIndex = startIdx + m[0].length
+        let depth = 1
+        let endIdx = -1
+        let tm
+        while ((tm = tokenRe.exec(out)) !== null) {
+          if (/^<\//.test(tm[0])) {
+            depth -= 1
+            if (depth === 0) {
+              endIdx = tm.index + tm[0].length
+              break
+            }
+          } else if (!/\/>$/.test(tm[0])) {
+            depth += 1
+          }
+        }
+        if (endIdx < 0) break
+        out = out.slice(0, startIdx) + out.slice(endIdx)
+      }
+      return out
+    }
+
+    function mathmlHtmlToTex(mathHtml) {
+      let s = String(mathHtml || '')
+        .replace(/<annotation(?:-xml)?\b[\s\S]*?<\/annotation(?:-xml)?>/gi, '')
+      s = s
+        .replace(/<msubsup>\s*([\s\S]*?)\s*<\/msubsup>/gi, (m) => m.replace(/<[^>]+>/g, ''))
+        .replace(/<msup>\s*<([a-z0-9]+)[^>]*>([^<]*)<\/\1>\s*<([a-z0-9]+)[^>]*>([^<]*)<\/\3>\s*<\/msup>/gi, (_m, _t1, b, _t2, p) =>
+          `${b}^${p.length <= 1 ? p : `{${p}}`}`,
+        )
+        .replace(/<msub>\s*<([a-z0-9]+)[^>]*>([^<]*)<\/\1>\s*<([a-z0-9]+)[^>]*>([^<]*)<\/\3>\s*<\/msub>/gi, (_m, _t1, b, _t2, sub) =>
+          `${b}_${sub.length <= 1 ? sub : `{${sub}}`}`,
+        )
+        .replace(/<[^>]+>/g, '')
+        .replace(/[\u200b\ufeff]/g, '')
+        .trim()
+      return s
+    }
+
     function extractMarkdownFromClipboardHtml(html) {
       const rawHtml = String(html || '')
-      if (!rawHtml || !/(?:katex|application\/x-tex|MathJax)/i.test(rawHtml)) return null
+      if (!rawHtml || !/(?:katex|application\/x-tex|MathJax|<math\b)/i.test(rawHtml)) return null
       try {
         if (typeof DOMParser !== 'undefined') {
           const doc = new DOMParser().parseFromString(rawHtml, 'text/html')
           const body = doc?.body
           if (body) {
-            body.querySelectorAll('style, script').forEach((n) => n.remove())
-            body.querySelectorAll('.katex-display').forEach((el) => {
-              const ann = el.querySelector('annotation[encoding="application/x-tex"]')
-              const tex = String(ann?.textContent || '').trim()
-              if (tex) el.replaceWith(doc.createTextNode(`\n$$\n${tex}\n$$\n`))
-            })
+            body.querySelectorAll('style, script, mjx-assistive-mml, .MJX_Assistive_MathML').forEach((n) => n.remove())
+            const replaceMathEl = (el, isDisplay) => {
+              const ann = el.querySelector('annotation[encoding="application/x-tex"], annotation[encoding="application/x-latex"], annotation')
+              const tex = String(ann?.textContent || '').replace(/[\u200b\ufeff]/g, '').trim()
+              if (tex) {
+                el.replaceWith(doc.createTextNode(isDisplay ? `\n$$\n${tex}\n$$\n` : `$${tex}$`))
+                return
+              }
+              const mathEl = String(el.tagName || '').toLowerCase() === 'math' ? el : el.querySelector('math')
+              if (mathEl) {
+                el.querySelectorAll('.katex-html, [aria-hidden="true"]').forEach((n) => n.remove())
+                const conv = mathmlNodeToTex(mathEl).trim() || String(mathEl.textContent || '').replace(/[\u200b\ufeff]/g, '').trim()
+                if (conv) {
+                  el.replaceWith(doc.createTextNode(isDisplay ? `\n$$\n${conv}\n$$\n` : `$${conv}$`))
+                }
+                return
+              }
+              const fallback = String(el.textContent || '').replace(/[\u200b\ufeff]/g, '').trim()
+              if (fallback) el.replaceWith(doc.createTextNode(fallback))
+            }
+            body.querySelectorAll('.katex-display').forEach((el) => replaceMathEl(el, true))
             body.querySelectorAll('.katex, math').forEach((el) => {
-              const ann = el.querySelector('annotation[encoding="application/x-tex"]')
-              const tex = String(ann?.textContent || '').trim()
-              if (tex) el.replaceWith(doc.createTextNode(`$${tex}$`))
+              if (!el.isConnected) return
+              replaceMathEl(el, false)
+            })
+            body.querySelectorAll('.katex-html[aria-hidden="true"]').forEach((el) => {
+              if (el.parentElement?.querySelector('.katex-mathml, math')) el.remove()
             })
             body.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((el) => {
               const lvl = Math.min(4, Math.max(1, Number(el.tagName?.slice(1) || 2)))
@@ -1730,6 +1828,7 @@ window.__ModuleLoader__.load({
               el.append(doc.createTextNode('\n'))
             })
             const out = String(body.textContent || '')
+              .replace(/[\u200b\ufeff]/g, '')
               .replace(/\r\n?/g, '\n')
               .replace(/[ \t]+\n/g, '\n')
               .replace(/\n{3,}/g, '\n\n')
@@ -1737,7 +1836,7 @@ window.__ModuleLoader__.load({
             if (out) return out
           }
         }
-        // Fallback when DOMParser is absent (e.g. Node unit tests): extract <annotation encoding="application/x-tex"> cleanly
+        // Fallback when DOMParser is absent (e.g. Node unit tests): strip balanced duplicate layers & extract tex/MathML
         const decoded = (s) =>
           String(s || '')
             .replace(/&lt;/g, '<')
@@ -1749,18 +1848,32 @@ window.__ModuleLoader__.load({
         let txt = rawHtml
           .replace(/<style[\s\S]*?<\/style>/gi, '')
           .replace(/<script[\s\S]*?<\/script>/gi, '')
-          .replace(/<span[^>]*class="[^"]*katex-html[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '')
-          .replace(/<annotation[^>]*encoding=["']application\/x-tex["'][^>]*>([\s\S]*?)<\/annotation>/gi, (_m, tex) => `$${decoded(tex).trim()}$`)
-          .replace(/<math[\s\S]*?<\/math>/gi, (m) => {
+          .replace(/<mjx-assistive-mml[\s\S]*?<\/mjx-assistive-mml>/gi, '')
+        if (/<math\b|katex-mathml/i.test(txt)) {
+          txt = stripBalancedHtmlTagByClass(txt, 'span', 'katex-html')
+        }
+        txt = txt
+          .replace(/<annotation(?:\s+[^>]*)?>([\s\S]*?)<\/annotation>/gi, (_m, tex) => {
+            const cleanTex = decoded(tex).replace(/[\u200b\ufeff]/g, '').trim()
+            return cleanTex ? `$${cleanTex}$` : ''
+          })
+          .replace(/<math\b[\s\S]*?<\/math>/gi, (m) => {
             const inner = m.match(/\$[^$]+\$/g)
-            return inner ? inner.join(' ') : ''
+            if (inner) return inner.join(' ')
+            const conv = decoded(mathmlHtmlToTex(m))
+            return conv ? `$${conv}$` : ''
           })
           .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lvl, inner) => `\n${'#'.repeat(Math.min(4, Number(lvl)))} ${inner}\n`)
           .replace(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, (_m, inner) => `\n\`\`\`\n${inner}\n\`\`\`\n`)
           .replace(/<br\s*\/?>/gi, '\n')
           .replace(/<\/(?:p|div|li)>/gi, '\n')
           .replace(/<[^>]+>/g, '')
-        txt = decoded(txt).replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+        txt = decoded(txt)
+          .replace(/[\u200b\ufeff]/g, '')
+          .replace(/\r\n?/g, '\n')
+          .replace(/[ \t]+\n/g, '\n')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
         return txt || null
       } catch {
         return null
@@ -1775,6 +1888,56 @@ window.__ModuleLoader__.load({
       s = s.replace(/[ \t]*\n\(\n([A-Za-z0-9_]+)\n,\n([A-Za-z0-9_]+)\n\)\n\(\1,\s*\2\)/g, ' ($1, $2)')
       // 3. 清洗中文语境下 KaTeX 单变量重复拆行：图形 \nR\nR 和 -> 图形 R 和
       s = s.replace(/([\u4e00-\u9fff])[ \t]*\n([A-Za-z][A-Za-z0-9_]{0,4})\n\2(?=[ \t]*(?:[\u4e00-\u9fff，。、；：！？）)]|$))/g, '$1 $2')
+
+      let hadKatexDup = false
+      const dedupSegment = (seg) => {
+        const m = /^([\s\S]*?)([，。、；：！？）】)]*)$/.exec(seg)
+        const coreRaw = m ? m[1] : seg
+        const punct = m ? m[2] : ''
+        // 4. 含零宽空格 \u200b 的同行双写公式：如 TiTi​ -> Ti，0<T1<⋯≤1050<T1​<⋯≤105 -> 0<T1<⋯≤105
+        if (coreRaw.includes('\u200b')) {
+          const core = coreRaw.replace(/[\u200b\ufeff]/g, '')
+          if (core.length >= 2 && core.length % 2 === 0) {
+            const half = core.length / 2
+            if (core.slice(0, half) === core.slice(half)) {
+              hadKatexDup = true
+              return core.slice(0, half) + punct
+            }
+          }
+          return core + punct
+        }
+        // 5. 含数学运算符/逗号的同行双写公式：如 0,1,2,3,40,1,2,3,4 -> 0,1,2,3,4，1≤N≤1051≤N≤105 -> 1≤N≤105
+        const core = coreRaw.replace(/\ufeff/g, '')
+        if (core.length >= 4 && core.length % 2 === 0) {
+          const half = core.length / 2
+          const first = core.slice(0, half)
+          if (first === core.slice(half) && /[≤≥<>=,⋯×÷±+\-^_]/.test(first)) {
+            hadKatexDup = true
+            return first + punct
+          }
+        }
+        return core + punct
+      }
+
+      s = s.replace(/[^\s，。、；：！？（）()]+/g, (tok) => {
+        const direct = dedupSegment(tok)
+        if (direct !== tok && !direct.includes('\u200b')) return direct
+        if (direct.includes(',')) {
+          const parts = direct.split(',')
+          const nextParts = parts.map(dedupSegment)
+          const joined = nextParts.join(',')
+          if (joined !== direct) return joined
+        }
+        return direct
+      })
+
+      // 6. 仅当已检测到 KaTeX 双写证据时，才折叠中文语境里的单字符双写（如 有 NN 只 / 时刻 00， / 不超过 11 的）
+      if (hadKatexDup) {
+        s = s.replace(
+          /([\u4e00-\u9fff][ \t]+)([A-Za-z0-9])\2(?=[ \t]+[\u4e00-\u9fff]|[ \t]*[，。、；：！？）】)]|$)/g,
+          '$1$2',
+        )
+      }
       return s
     }
 
