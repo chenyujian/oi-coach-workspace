@@ -1,6 +1,15 @@
 {
-  "updatedAt": "2026-12-19T07:22:23.319Z",
+  "updatedAt": "2026-12-19T13:19:12.965Z",
   "items": [
+    {
+      "id": "fb-1797686352965-b7a9bd",
+      "ts": "2026-12-19T13:19:12.965Z",
+      "category": "feature",
+      "text": "预览Markdown，它会复制两遍，就那些数学公式。",
+      "pageTab": "coach",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1797664943319-5315ed",
       "ts": "2026-12-19T07:22:23.319Z",
