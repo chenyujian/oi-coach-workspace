@@ -15511,5 +15511,20 @@
     "rejudged": false,
     "contest": "6b225c9e20b06cac1541447a",
     "files": {}
+  },
+  {
+    "_id": "6b25eb8920b06cac15419403",
+    "status": 2,
+    "uid": 79,
+    "lang": "_",
+    "pid": 1761,
+    "domainId": "system",
+    "score": 72,
+    "time": 0,
+    "memory": 0,
+    "judger": 1,
+    "judgeAt": "2026-12-19T02:27:21.979Z",
+    "rejudged": false,
+    "files": {}
   }
 ]
