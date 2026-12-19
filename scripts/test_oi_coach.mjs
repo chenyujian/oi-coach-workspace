@@ -196,6 +196,8 @@ await test('Route & tool registration completeness', async () => {
     '/dsh-oi-coach/api/agy-chat',
     '/dsh-oi-coach/api/chat-stop',
     '/dsh-oi-coach/api/chat-image',
+    '/dsh-oi-coach/api/chat-video-upload',
+    '/dsh-oi-coach/api/chat-video',
     '/dsh-oi-coach/api/problem-image',
     '/dsh-oi-coach/api/oj-credentials',
     '/dsh-oi-coach/api/chats',
@@ -659,7 +661,7 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
       rBugRoute,
     )
     assert.equal(oBugRoute.status, 200)
-    const expectedBugModel = jOv504()?.data?.openai?.ready ? 'gpt-6.3-astra' : 'gemini-4-neon-high'
+    const expectedBugModel = jOv504()?.data?.openai?.ready ? 'gpt-6.3-astra' : 'gemini-helium-high'
     assert.equal(jBugRoute().model, expectedBugModel, `Bug/TLE text must auto-route to ${expectedBugModel}`)
   }
 
@@ -3334,7 +3336,7 @@ if (process.platform !== 'win32') {
         { workspace: tmpDir, enablePrewarm: false },
       )
 
-      // Turn 1: generic greeting with explore mode -> smart auto model should pick gemini-4-hydrogen-medium
+      // Turn 1: generic greeting with explore mode -> smart auto model should pick gemini-helium-medium
       const { res: r1, json: j1 } = makeRes()
       await tmpRoutes.get('/dsh-oi-coach/api/agy-chat')(
         makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
@@ -3349,7 +3351,7 @@ if (process.platform !== 'win32') {
       )
       const cid = j1().chatId
       assert.ok(cid, 'Expected chatId on Turn 1')
-      assert.equal(j1().model, 'gemini-4-hydrogen-medium', 'Default auto model for normal turn should be gemini-4-hydrogen-medium')
+      assert.equal(j1().model, 'gemini-helium-medium', 'Default auto model for normal turn should be gemini-helium-medium')
       const capturedPrompt = await fs.readFile(capturedPromptFile, 'utf8')
       assert.ok(capturedPrompt.includes('T-99') && capturedPrompt.includes('测试活跃思维弱点注入'), 'Active 🔴 thinking_profile item must be dynamically injected into Turn-1 coach prompt')
       assert.ok(!capturedPrompt.includes('T-98') && !capturedPrompt.includes('已掌握旧弱点不应再注入'), 'Closed 🟢 thinking_profile item must NOT bloat coach prompt')
@@ -3373,7 +3375,7 @@ if (process.platform !== 'win32') {
       assert.equal(o2.status, 200)
       assert.ok(String(o2.headers['content-type']).includes('application/x-ndjson'), 'stream=true must return application/x-ndjson')
       const ndEvents = t2().trim().split('\n').map((l) => JSON.parse(l))
-      assert.ok(ndEvents.some((e) => e.type === 'meta' && e.model === 'gemini-4-hydrogen-medium'), 'Missing meta event in NDJSON stream')
+      assert.ok(ndEvents.some((e) => e.type === 'meta' && e.model === 'gemini-helium-medium'), 'Missing meta event in NDJSON stream')
       assert.ok(ndEvents.filter((e) => e.type === 'delta').length >= 2, 'Expected incremental delta events in NDJSON stream')
       assert.equal(ndEvents.filter((e) => e.type === 'delta').map((e) => e.delta).join(''), '收到！我们先拿 N=3 试一试。', 'Multi-byte UTF-8 split across pipe chunks must reassemble without U+FFFD corruption')
       const doneEv = ndEvents.find((e) => e.type === 'done')
@@ -3393,9 +3395,9 @@ if (process.platform !== 'win32') {
         r3,
       )
       assert.equal(o3.status, 200)
-      assert.equal(j3().model, 'gemini-4-hydrogen-medium')
+      assert.equal(j3().model, 'gemini-helium-medium')
 
-      // Turn 4: pasting C++ code with model='auto' automatically upgrades to gemini-4-neon-high!
+      // Turn 4: pasting C++ code with model='auto' automatically upgrades to gemini-helium-high!
       const { res: r4, json: j4 } = makeRes()
       await tmpRoutes.get('/dsh-oi-coach/api/agy-chat')(
         makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
@@ -3408,9 +3410,9 @@ if (process.platform !== 'win32') {
         }),
         r4,
       )
-      assert.equal(j4().model, 'gemini-4-neon-high', 'Pasting C++ code under model=auto must auto-upgrade to gemini-4-neon-high')
+      assert.equal(j4().model, 'gemini-helium-high', 'Pasting C++ code under model=auto must auto-upgrade to gemini-helium-high')
 
-      // Turn 5: quiz drill subMode under model='auto' routes to fast gemini-4-hydrogen-low
+      // Turn 5: quiz drill subMode under model='auto' routes to fast gemini-helium-low
       const { res: r5, json: j5 } = makeRes()
       await tmpRoutes.get('/dsh-oi-coach/api/agy-chat')(
         makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
@@ -3423,7 +3425,7 @@ if (process.platform !== 'win32') {
         }),
         r5,
       )
-      assert.equal(j5().model, 'gemini-4-hydrogen-low', 'gesp8-quiz-drill under model=auto must route to gemini-4-hydrogen-low')
+      assert.equal(j5().model, 'gemini-helium-low', 'gesp8-quiz-drill under model=auto must route to gemini-helium-low')
 
       const { res: rGet, json: jGet } = makeRes()
       await tmpRoutes.get('/dsh-oi-coach/api/chat')(makeReq('GET', `/dsh-oi-coach/api/chat?id=${cid}`), rGet)
@@ -3883,9 +3885,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.14, stale wording cleanup & v1.6.14 fixes assertions
+      // 5. Version 1.6.15, stale wording cleanup & v1.6.15 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.14', 'package.json version must be 1.6.14')
+      assert.equal(pkgJson.version, '1.6.15', 'package.json version must be 1.6.15')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3893,7 +3895,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.14') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.14 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.15') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.15 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3911,7 +3913,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.14'",
+        "APP_VERSION = '1.6.15'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -4911,7 +4913,7 @@ if (process.platform !== 'win32') {
       diskChat = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', '2026-12-10-gate1800.json'), 'utf8'))
       assert.equal(diskChat.codeGate['1800'].codeBeforePass, true, 'Server must record codeBeforePass=true for parent patrol')
 
-      // Turn 6: Card submit #1 with unit mix-up -> routed to gemini-4-neon-high, rejected (stays requested)
+      // Turn 6: Card submit #1 with unit mix-up -> routed to gemini-helium-high, rejected (stays requested)
       const { res: rT6, json: jT6 } = makeRes()
       await agyH(
         makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
@@ -4927,7 +4929,7 @@ if (process.platform !== 'win32') {
         }),
         rT6,
       )
-      assert.equal(jT6().model, 'gemini-4-neon-high', 'Card verify turn must route to DEEP_BUG_AGY_MODEL by default')
+      assert.equal(jT6().model, 'gemini-helium-high', 'Card verify turn must route to DEEP_BUG_AGY_MODEL by default')
       assert.equal(jT6().codeGate.status, 'requested', 'Rejected card must remain in requested status')
 
       // Turn 7: Card submit #2 with all 3 fields solid -> passes!
@@ -5100,7 +5102,7 @@ if (process.platform !== 'win32') {
   await test('v1.5.0 OpenAI gpt-6.3-astra direct SSE channel: credentials isolation, multi-turn + vision payload, auto-fallback to agy', async () => {
     const { isOpenAiModel, isValidOpenAiBaseUrl } = pluginMod
     assert.equal(isOpenAiModel('gpt-6.3-astra'), true)
-    assert.equal(isOpenAiModel('gemini-4-hydrogen-medium'), false)
+    assert.equal(isOpenAiModel('gemini-helium-medium'), false)
     assert.equal(isValidOpenAiBaseUrl('https://api.openai.com/v1'), true)
     assert.equal(isValidOpenAiBaseUrl('http://127.0.0.1:8080/v1'), true)
     assert.equal(isValidOpenAiBaseUrl('http://[::1]:8080/v1'), true)
@@ -5365,7 +5367,7 @@ if (process.platform !== 'win32') {
         }
       }
 
-      // Turn 3: Simulate OpenAI 500 under model=auto -> automatic fallback to agy (gemini-4-hydrogen-medium)
+      // Turn 3: Simulate OpenAI 500 under model=auto -> automatic fallback to agy (gemini-helium-medium)
       forceOpenAiFail = true
       const { res: rFb, out: oFb, text: tFb } = makeRes()
       await agyH(
@@ -5380,7 +5382,7 @@ if (process.platform !== 'win32') {
       )
       assert.equal(oFb.status, 200)
       const fbDone = tFb().trim().split('\n').map((l) => JSON.parse(l)).find((e) => e.type === 'done')
-      assert.equal(fbDone.model, 'gemini-4-hydrogen-medium', 'OpenAI failure under auto must fall back to agy model')
+      assert.equal(fbDone.model, 'gemini-helium-medium', 'OpenAI failure under auto must fall back to agy model')
       assert.equal(fbDone.reply, 'agy 兜底通道回复成功！')
 
       // Clear OpenAI key -> preserves OI_PARENT_PIN cleanly
@@ -5463,15 +5465,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.14
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.14'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.14 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.15
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.15'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.15 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.14'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.14 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.15'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.15 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -9499,6 +9501,226 @@ await test('v1.6.13 KaTeX dedup: annotation-less HTML, nested katex-html span, i
   assert.ok(fbItem && fbItem.status === 'adopted' && fbItem.reply.includes('v1.6.13'), 'Expected adopted reply for Markdown duplicate bug')
 
   return 'annotation-less MathML->TeX + nested katex-html + real 捕捉史莱姆 paste + zero false positives + feedback reply verified'
+})
+
+await test('v1.6.15 video upload via Gemini Helium & clean Astra/Helium model selector', async () => {
+  // 1. Model selector cleanup: only Astra + Helium options remain
+  const cliSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  assert.ok(cliSrc.includes("value: 'gpt-6.3-astra'") && cliSrc.includes("value: 'gpt-6.3-astra-medium'"), 'Missing GPT-6.3 Astra options')
+  assert.ok(
+    cliSrc.includes("value: 'gemini-helium-high'") &&
+      cliSrc.includes("value: 'gemini-helium-medium'") &&
+      cliSrc.includes("value: 'gemini-helium-low'"),
+    'Missing Gemini Helium options',
+  )
+  for (const oldModel of ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-argon']) {
+    assert.ok(!cliSrc.includes(`value: '${oldModel}`), `Legacy model option must be removed: ${oldModel}`)
+  }
+  assert.ok(cliSrc.includes('🎬 传录屏') && cliSrc.includes('/chat-video-upload') && cliSrc.includes('/chat-video?id='), 'Missing video upload/playback UI')
+
+  // 2. detectVideoMagicMime
+  const mp4Buf = Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(32, 0x01)])
+  const movBuf = Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x14]), Buffer.from('ftypqt  '), Buffer.alloc(24, 0x02)])
+  const webmBuf = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(24, 0x03)])
+  assert.deepEqual(pluginMod.detectVideoMagicMime(mp4Buf), { mime: 'video/mp4', ext: 'mp4' })
+  assert.deepEqual(pluginMod.detectVideoMagicMime(movBuf), { mime: 'video/quicktime', ext: 'mov' })
+  assert.deepEqual(pluginMod.detectVideoMagicMime(webmBuf), { mime: 'video/webm', ext: 'webm' })
+  assert.equal(pluginMod.detectVideoMagicMime(Buffer.from('not a video file at all')), null)
+
+  // 3. Upload & Range serving routes (cleanup temp video file in finally)
+  const makeBinReq = (method, urlPath, rawBuf, headers = {}) => {
+    const req = new EventEmitter()
+    req.method = method
+    req.url = urlPath
+    req.headers = { host: '127.0.0.1:4310', ...headers }
+    req[Symbol.asyncIterator] = async function* () {
+      if (rawBuf) yield rawBuf
+    }
+    return req
+  }
+  const { res: rGetErr, out: oGetErr } = makeRes()
+  await routes.get('/dsh-oi-coach/api/chat-video-upload')(makeBinReq('GET', '/dsh-oi-coach/api/chat-video-upload'), rGetErr)
+  assert.equal(oGetErr.status, 405, 'GET on chat-video-upload must return 405')
+
+  const { res: rBadMagic, out: oBadMagic } = makeRes()
+  await routes.get('/dsh-oi-coach/api/chat-video-upload')(makeBinReq('POST', '/dsh-oi-coach/api/chat-video-upload', Buffer.from('hello world fake video bytes')), rBadMagic)
+  assert.equal(oBadMagic.status, 400, 'Non-video bytes must return 400')
+
+  const { res: rTooBig, out: oTooBig } = makeRes()
+  await routes.get('/dsh-oi-coach/api/chat-video-upload')(
+    makeBinReq('POST', '/dsh-oi-coach/api/chat-video-upload', Buffer.alloc(16), { 'content-length': String(60 * 1024 * 1024) }),
+    rTooBig,
+  )
+  assert.equal(oTooBig.status, 413, 'Oversized video upload must return clean 413 JSON')
+
+  const { res: rBadVidId, out: oBadVidId } = makeRes()
+  await routes.get('/dsh-oi-coach/api/chat-video')(makeReq('GET', '/dsh-oi-coach/api/chat-video?id=../secret.mp4'), rBadVidId)
+  assert.equal(oBadVidId.status, 400, 'Path traversal video ID must return 400')
+
+  const attachDir = path.join(os.tmpdir(), 'oi-coach-child-isolated', 'attachments')
+  let uploadedId = ''
+  const tmpVidWs = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-video-route-'))
+  const prevAgyBin = process.env.AGY_BIN
+  const prevOpenAi = process.env.OPENAI_API_KEY
+  try {
+    const { res: rUp, out: oUp, json: jUp } = makeRes()
+    await routes.get('/dsh-oi-coach/api/chat-video-upload')(
+      makeBinReq('POST', '/dsh-oi-coach/api/chat-video-upload', mp4Buf, { 'x-video-name': encodeURIComponent('老师讲DP.mp4') }),
+      rUp,
+    )
+    assert.equal(oUp.status, 200, `Valid MP4 upload must return 200, got ${oUp.status}: ${oUp.body}`)
+    uploadedId = jUp().video.id
+    assert.ok(/^vid-\d+-[a-f0-9]+\.mp4$/.test(uploadedId))
+    assert.equal(jUp().video.label, '老师讲DP.mp4')
+
+    // Full 200
+    const { res: rFull, out: oFull } = makeRes()
+    await routes.get('/dsh-oi-coach/api/chat-video')(makeReq('GET', `/dsh-oi-coach/api/chat-video?id=${uploadedId}`), rFull)
+    assert.equal(oFull.status, 200)
+    assert.equal(oFull.headers['x-content-type-options'], 'nosniff')
+    assert.equal(oFull.body.length, mp4Buf.length)
+
+    // Partial 206 Range
+    const { res: rPart, out: oPart } = makeRes()
+    await routes.get('/dsh-oi-coach/api/chat-video')(makeReq('GET', `/dsh-oi-coach/api/chat-video?id=${uploadedId}`, null, { range: 'bytes=4-11' }), rPart)
+    assert.equal(oPart.status, 206)
+    assert.equal(oPart.headers['content-range'], `bytes 4-11/${mp4Buf.length}`)
+    assert.equal(oPart.body.toString('ascii'), 'ftypisom')
+
+    // Out-of-bounds Range -> 416
+    const { res: rOob, out: oOob } = makeRes()
+    await routes.get('/dsh-oi-coach/api/chat-video')(makeReq('GET', `/dsh-oi-coach/api/chat-video?id=${uploadedId}`, null, { range: 'bytes=9999-10000' }), rOob)
+    assert.equal(oOob.status, 416, 'Out-of-bounds Range must return 416')
+
+    // 4. Video turn auto-routes to gemini-helium-high even when OpenAI key is configured, and never silently drops to OpenAI on agy failure
+    let openAiHits = 0
+    const oaSrv = http.createServer((_req, res) => {
+      openAiHits += 1
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.end('data: {"choices":[{"delta":{"content":"WRONG_OPENAI"}}]}\n\ndata: [DONE]\n\n')
+    })
+    await new Promise((r) => oaSrv.listen(0, '127.0.0.1', r))
+    const oaPort = oaSrv.address().port
+    try {
+      await fs.mkdir(path.join(tmpVidWs, 'training', 'chat_history'), { recursive: true })
+      await fs.writeFile(
+        path.join(tmpVidWs, '.env.local'),
+        `OPENAI_API_KEY=sk-test-video\nOPENAI_BASE_URL=http://127.0.0.1:${oaPort}/v1\n`,
+        'utf8',
+      )
+      const seenLog = path.join(tmpVidWs, 'seen_agy.json')
+      const fakeAgy = path.join(tmpVidWs, 'fake_agy.mjs')
+      await fs.writeFile(
+        fakeAgy,
+        [
+          `#!${process.execPath}`,
+          `import fs from 'node:fs'`,
+          `import readline from 'node:readline'`,
+          `const args = process.argv.slice(2)`,
+          `const mIdx = args.indexOf('--model')`,
+          `const model = mIdx >= 0 ? args[mIdx + 1] : ''`,
+          `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-vid-1', init: { model } }) + '\\n')`,
+          `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+          `rl.on('line', (line) => {`,
+          `  if (!line.trim()) return`,
+          `  const msg = JSON.parse(line)`,
+          `  const content = String(msg?.message?.content || '')`,
+          `  fs.writeFileSync(${JSON.stringify(seenLog)}, JSON.stringify({ model, hasVidPath: content.includes(${JSON.stringify(uploadedId)}), content }))`,
+          `  if (content.includes('触发认证过期测试')) {`,
+          `    process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'Authentication required. Please visit the URL to log in' } }) + '\\n')`,
+          `    return`,
+          `  }`,
+          `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-vid-1', duration_seconds: 0.1, num_turns: 1, response: '我看到视频里老师在讲状态转移啦，我们拿 3 秒的小例子拆一下！' } }) + '\\n')`,
+          `})`,
+        ].join('\n') + '\n',
+        { encoding: 'utf8', mode: 0o755 },
+      )
+      process.env.AGY_BIN = fakeAgy
+      const vRoutes = new Map()
+      const disposeHandlers = []
+      pluginMod.apply(
+        {
+          logger: { info() {}, warn() {}, error() {} },
+          on(ev, fn) { if (ev === 'dispose') disposeHandlers.push(fn) },
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (d) => (typeof d === 'function' ? d() : undefined), webServer: { register: ({ path: p, handler }) => vRoutes.set(p, handler) } })
+            }
+          },
+        },
+        { workspace: tmpVidWs, reviewCenter: false },
+      )
+      try {
+      const { res: rChat, out: oChat, json: jChat } = makeRes()
+      await vRoutes.get('/dsh-oi-coach/api/agy-chat')(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          message: '老师这里没听懂',
+          model: 'auto',
+          videos: [{ id: uploadedId, label: '老师讲DP.mp4' }],
+        }),
+        rChat,
+      )
+      assert.equal(oChat.status, 200, `Video chat failed: ${oChat.status} ${oChat.body}`)
+      assert.equal(jChat().model, 'gemini-helium-high', 'Video turn under auto must route to gemini-helium-high')
+      assert.equal(openAiHits, 0, 'Video turn must NEVER call OpenAI')
+      const seen = JSON.parse(await fs.readFile(seenLog, 'utf8'))
+      assert.equal(seen.model, 'gemini-helium-high')
+      assert.equal(seen.hasVidPath, true, 'agy prompt must include local attachments video path')
+
+      // Explicit model='gpt-6.3-astra' with video must still override to gemini-helium-high and NEVER call OpenAI
+      const { res: rOverride, out: oOverride, json: jOverride } = makeRes()
+      await vRoutes.get('/dsh-oi-coach/api/agy-chat')(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          message: '我选了 Astra 但带了录屏',
+          model: 'gpt-6.3-astra',
+          videos: [{ id: uploadedId, label: '老师讲DP.mp4' }],
+        }),
+        rOverride,
+      )
+      assert.equal(oOverride.status, 200)
+      assert.equal(jOverride().model, 'gemini-helium-high', 'Explicit Astra selection with video must override to gemini-helium-high')
+      assert.equal(openAiHits, 0, 'Explicit Astra selection with video must NEVER call OpenAI')
+
+      // Auth failure on video turn must NOT silently fall back to OpenAI
+      const { res: rAuthFail, out: oAuthFail, json: jAuthFail } = makeRes()
+      await vRoutes.get('/dsh-oi-coach/api/agy-chat')(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          message: '触发认证过期测试',
+          model: 'auto',
+          videos: [{ id: uploadedId, label: '老师讲DP.mp4' }],
+        }),
+        rAuthFail,
+      )
+      assert.equal(openAiHits, 0, 'Failed video turn must NOT silently fall back to OpenAI')
+      assert.ok(oAuthFail.status >= 400 && String(jAuthFail().error || '').includes('agy'), `Expected clear agy login error, got ${oAuthFail.status}: ${oAuthFail.body}`)
+      } finally {
+        for (const fn of disposeHandlers) fn()
+      }
+    } finally {
+      await new Promise((r) => oaSrv.close(r))
+    }
+  } finally {
+    if (prevAgyBin === undefined) delete process.env.AGY_BIN
+    else process.env.AGY_BIN = prevAgyBin
+    if (prevOpenAi === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = prevOpenAi
+    if (uploadedId) await fs.unlink(path.join(attachDir, uploadedId)).catch(() => {})
+    await fs.rm(tmpVidWs, { recursive: true, force: true })
+  }
+
+  // 5. All 4 pending feedback items answered
+  const fbDoc = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'student_feedback.json'), 'utf8'))
+  for (const [id, st] of [
+    ['fb-1797664941715-f5a845', 'adopted'],
+    ['fb-1797664943319-5315ed', 'adopted'],
+    ['fb-1797688068029-2afa46', 'reviewed'],
+    ['fb-1797688450233-ae2465', 'reviewed'],
+  ]) {
+    const hit = (fbDoc.items || []).find((x) => x.id === id)
+    assert.ok(hit && hit.status === st && hit.reply, `Feedback ${id} must be ${st} with reply`)
+  }
+
+  return 'Astra+Helium selector + MP4/MOV/WEBM magic + Range 206 + Helium video routing + no OpenAI drop + 4 feedback replies verified'
 })
 
 // Summary

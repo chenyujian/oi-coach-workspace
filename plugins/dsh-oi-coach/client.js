@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.14'
+    const APP_VERSION = '1.6.15'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.15',
+        date: '2026-12-19',
+        items: [
+          '🎬 采纳麒麒建议：支持上传老师讲课录屏片段（`.mp4` / `.mov` / `.webm`，单次 1 个、上限 50MB，建议 1~3 分钟）；视频仅暂存本机临时目录（绝不入 Git 拖慢同步），发送时自动切至 Gemini Helium 看画面+听老师讲解，依然严守禁给作业 AC 代码护栏！',
+          '✨ 采纳麒麒建议：模型选择器大瘦身——移除多余的 Hydrogen / Neon 等旧模型，只保留主力 GPT-6.3 Astra（High / Medium）与备选 Gemini Helium（High / Medium / Low）。',
+        ],
+      },
       {
         version: 'v1.6.14',
         date: '2026-12-19',
@@ -1371,6 +1379,9 @@ window.__ModuleLoader__.load({
       intakeMode: 'hint',
       intakeImages: [],
       replyImages: [],
+      intakeVideos: [],
+      replyVideos: [],
+      videoUploading: false,
       intakeFiles: [],
       replyFiles: [],
       data: null,
@@ -1649,6 +1660,92 @@ window.__ModuleLoader__.load({
           return `📎 附件文件：\`${f.name}\`\n\`\`\`${lang}\n${body}\n\`\`\``
         })
         .join('\n\n')
+    }
+
+    const MAX_CHAT_VIDEO_BYTES = 50 * 1024 * 1024
+    const VIDEO_FILE_ACCEPT = 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm'
+
+    async function uploadChatVideoFiles(fileList) {
+      const files = Array.from(fileList || []).filter(Boolean)
+      if (files.length === 0) return null
+      const file = files[0]
+      const okExt = /\.(?:mp4|mov|webm)$/i.test(String(file.name || ''))
+      const okMime = /^video\/(?:mp4|quicktime|webm)$/i.test(String(file.type || ''))
+      if (!okExt && !okMime) {
+        setState({ error: '仅支持 MP4 / MOV / WEBM 格式的录屏视频哦！' })
+        return null
+      }
+      if (file.size > MAX_CHAT_VIDEO_BYTES) {
+        setState({ error: '录屏文件超过 50MB 上限啦，建议剪成 1~3 分钟最卡壳的那一段再传。' })
+        return null
+      }
+      setState({ videoUploading: true, error: null, notice: { text: '🎬 正在上传课堂录屏到本机临时区（不进同步仓库）…' } })
+      try {
+        const res = await fetch(`${API}/chat-video-upload`, {
+          method: 'POST',
+          headers: {
+            'content-type': file.type || 'application/octet-stream',
+            'x-video-name': encodeURIComponent(String(file.name || '课堂录屏.mp4')),
+          },
+          body: file,
+        })
+        const json = await res.json().catch(() => ({}))
+        if (!res.ok || !json?.ok || !json?.video?.id) {
+          throw new Error(json?.error || `上传失败（HTTP ${res.status}）`)
+        }
+        setState({ videoUploading: false, notice: { text: '✅ 录屏已就绪！发送时将自动切换 Gemini Helium 看画面+听讲解。' } })
+        return [json.video]
+      } catch (err) {
+        setState({ videoUploading: false, error: err?.message || '录屏上传失败，请稍后重试。' })
+        return null
+      }
+    }
+
+    function renderVideoAttachmentStrip(videos = [], { onRemove, keyPrefix = 'vid' } = {}) {
+      if (!Array.isArray(videos) || videos.length === 0) return null
+      return h(
+        'div',
+        { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+        ...videos.map((v, idx) =>
+          h(
+            'span',
+            {
+              key: v.id || `${keyPrefix}-${idx}`,
+              className: 'oi-pill',
+              style: {
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 12,
+                color: C.text,
+                borderColor: C.accent,
+                padding: '3px 10px',
+              },
+            },
+            `🎬 ${v.label || '课堂录屏'} (${((Number(v.size || 0)) / (1024 * 1024)).toFixed(1)}MB) · 发送时自动用 Gemini Helium 分析`,
+            onRemove
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    title: '移除这段录屏',
+                    style: {
+                      border: 'none',
+                      background: 'transparent',
+                      color: C.sub,
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      lineHeight: 1,
+                      padding: 0,
+                    },
+                    onClick: () => onRemove(idx),
+                  },
+                  '×',
+                )
+              : null,
+          ),
+        ),
+      )
     }
 
     function renderFileAttachmentStrip(files = [], { onRemove, keyPrefix = 'file' } = {}) {
@@ -2540,7 +2637,7 @@ window.__ModuleLoader__.load({
           showCoachToolbox: false,
           confirmObjClearQid: null,
           replyPreviewMd: false,
-          ...(state.agyChat?.chatId !== rec.id ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
+          ...(state.agyChat?.chatId !== rec.id ? { replyVideos: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
           ...(rec.subMode === 'gesp8-obj-review' ? { showHistoryRail: false } : {}),
           agyChat: {
             open: true,
@@ -2869,6 +2966,7 @@ window.__ModuleLoader__.load({
               confirmObjClearQid: null,
               returnNav: null,
               replyImages: [],
+              replyVideos: [],
               replyFiles: [],
               replyPreviewMd: false,
             }
@@ -2885,7 +2983,8 @@ window.__ModuleLoader__.load({
     async function sendAgyMessage(text, opts = {}) {
       const msg = String(text || '').trim()
       const attachedImgs = Array.isArray(opts.images) ? opts.images : []
-      if (!msg && attachedImgs.length === 0) return
+      const attachedVids = Array.isArray(opts.videos) ? opts.videos : []
+      if (!msg && attachedImgs.length === 0 && attachedVids.length === 0) return
       if (activeAgyAbort) {
         try { activeAgyAbort.abort() } catch { /* ignore */ }
         activeAgyAbort = null
@@ -2897,8 +2996,15 @@ window.__ModuleLoader__.load({
 
       const isNew = Boolean(opts.reset)
       const prev = state.agyChat
-      const effectiveMsg = msg || '请帮我看看这张图里的问题'
-      const title = opts.title || (isNew ? (msg ? msg.slice(0, 24) : '📷 截图提问') : prev.title) || '新题目'
+      const effectiveMsg =
+        msg ||
+        (attachedVids.length > 0
+          ? '请帮我看看这段老师讲课录屏里我没听懂的地方'
+          : '请帮我看看这张图里的问题')
+      const title =
+        opts.title ||
+        (isNew ? (msg ? msg.slice(0, 24) : attachedVids.length > 0 ? '🎬 课堂录屏分析' : '📷 截图提问') : prev.title) ||
+        '新题目'
       const mode = opts.mode || (isNew ? 'coach' : prev.mode) || 'coach'
       const reqSubMode = opts.subMode !== undefined ? String(opts.subMode || '') : isNew ? '' : String(prev.subMode || '')
       const subMode = reqSubMode === 'stress-gen' ? (isNew ? '' : String(prev.subMode || '')) : reqSubMode
@@ -2921,13 +3027,28 @@ window.__ModuleLoader__.load({
         : String(prev.previewQuery || '')
       const skipProblemContext = isNew ? Boolean(opts.skipProblemContext) : Boolean(prev.skipProblemContext)
       const baseMsgs = isNew ? [] : prev.messages
-      const displayText = String(opts.displayText || msg || `📷 [${attachedImgs.length} 张截图] 请帮我看看图里的问题`).trim()
-      const msgAttachments = attachedImgs.map((im) => ({
-        localId: im.localId || '',
-        label: im.label || '截图',
-        mime: im.mime || 'image/png',
-        dataUrl: im.dataUrl || '',
-      }))
+      const displayText = String(
+        opts.displayText ||
+          msg ||
+          (attachedVids.length > 0
+            ? '🎬 [课堂录屏] 请帮我分析这段老师讲课视频'
+            : `📷 [${attachedImgs.length} 张截图] 请帮我看看图里的问题`),
+      ).trim()
+      const msgAttachments = [
+        ...attachedImgs.map((im) => ({
+          localId: im.localId || '',
+          label: im.label || '截图',
+          mime: im.mime || 'image/png',
+          dataUrl: im.dataUrl || '',
+        })),
+        ...attachedVids.map((v) => ({
+          id: v.id || '',
+          kind: 'video',
+          label: v.label || '课堂录屏',
+          mime: v.mime || 'video/mp4',
+          size: v.size || 0,
+        })),
+      ]
       const nowIso = new Date().toISOString()
       const activeObjSubKey =
         reqSubMode === 'gesp8-obj-review' && state.problemPreview?.isObjective && state.problemPreview?.submissionKey
@@ -2973,7 +3094,9 @@ window.__ModuleLoader__.load({
         intakeText: '',
         intakePreviewMd: false,
         replyPreviewMd: false,
-        ...(isNew ? { chatHistory: nextChatHistory, intakeImages: [], intakeFiles: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : { replyImages: [], replyFiles: [] }),
+        ...(isNew
+          ? { chatHistory: nextChatHistory, intakeImages: [], intakeVideos: [], intakeFiles: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
+          : { replyImages: [], replyVideos: [], replyFiles: [] }),
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
         ...(isNew
           ? {
@@ -3038,6 +3161,9 @@ window.__ModuleLoader__.load({
             parentPin: parentPin || undefined,
             ...(attachedImgs.length > 0
               ? { images: attachedImgs.map((im) => ({ dataUrl: im.dataUrl, label: im.label })) }
+              : {}),
+            ...(attachedVids.length > 0
+              ? { videos: attachedVids.map((v) => ({ id: v.id, label: v.label })) }
               : {}),
           }),
         })
@@ -3244,6 +3370,7 @@ window.__ModuleLoader__.load({
       geoQuadCardId = '',
       intakeMode = '',
       images = [],
+      videos = [],
       returnNav = null,
       inlinePreview = null,
       autoOpenPreview = false,
@@ -3251,6 +3378,11 @@ window.__ModuleLoader__.load({
       const wantsParent = !state.data?.isWindows && presetId === 'oi-parent'
       const pin = wantsParent ? ensureParentPin('请输入家长口令以进入家长教研模式：') : ''
       if (wantsParent && !pin) return
+      const hasVideos = Array.isArray(videos) && videos.length > 0
+      if (hasVideos && !state.data?.agy?.ready) {
+        setState({ error: '分析课堂录屏需要本机已安装并登录 Gemini（agy）通道，请先让爸爸检查 agy 状态。' })
+        return
+      }
       const directReady = wantsParent
         ? Boolean(state.data?.agy?.ready)
         : Boolean(state.data?.openai?.ready || state.data?.agy?.ready)
@@ -3268,6 +3400,7 @@ window.__ModuleLoader__.load({
           geoQuadCardId: wantsParent ? '' : geoQuadCardId,
           intakeMode: wantsParent ? '' : intakeMode,
           images,
+          videos,
           parentPin: wantsParent ? pin : undefined,
           returnNav,
           inlinePreview,
@@ -3277,6 +3410,7 @@ window.__ModuleLoader__.load({
       }
       if (
         (Array.isArray(images) && images.length > 0) ||
+        hasVideos ||
         Boolean(comboLabId) ||
         Boolean(geoQuadCardId) ||
         Boolean(dailyModelingId)
@@ -8455,8 +8589,10 @@ window.__ModuleLoader__.load({
       const replyInputRef = React.useRef(null)
       const intakeImgInputRef = React.useRef(null)
       const intakeFileInputRef = React.useRef(null)
+      const intakeVideoInputRef = React.useRef(null)
       const replyImgInputRef = React.useRef(null)
       const replyFileInputRef = React.useRef(null)
+      const replyVideoInputRef = React.useRef(null)
       const isActive = Boolean(chat?.open && (chat.messages.length > 0 || chat.sending))
 
       const userScrolledUpRef = React.useRef(false)
@@ -8489,6 +8625,33 @@ window.__ModuleLoader__.load({
           'div',
           { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
           ...items.map((att, idx) => {
+            const isVideo = att.kind === 'video' || /^video\//i.test(att.mime || '')
+            if (isVideo) {
+              const vSrc = att.id ? `${API}/chat-video?id=${encodeURIComponent(att.id)}` : ''
+              return h(
+                'div',
+                {
+                  key: att.id || `${keyPrefix}-vid-${idx}`,
+                  style: {
+                    display: 'grid',
+                    gap: 4,
+                    padding: 6,
+                    borderRadius: 8,
+                    border: `1px solid ${C.border}`,
+                    background: C.layer,
+                  },
+                },
+                vSrc
+                  ? h('video', {
+                      controls: true,
+                      preload: 'metadata',
+                      src: vSrc,
+                      style: { maxWidth: 360, maxHeight: 220, borderRadius: 6, background: '#000', display: 'block' },
+                    })
+                  : null,
+                h('span', { style: { fontSize: 11.5, color: C.sub } }, `🎬 ${att.label || '课堂录屏'}`),
+              )
+            }
             const src = att.dataUrl || (att.id ? `${API}/chat-image?id=${encodeURIComponent(att.id)}` : '')
             return h(
               'div',
@@ -8563,11 +8726,16 @@ window.__ModuleLoader__.load({
       }
 
       const handleStartNew = () => {
+        if (st.videoUploading) {
+          setState({ notice: { text: '录屏还在上传中，请稍等 1~2 秒再发送哦！' } })
+          return
+        }
         const raw = st.intakeText.trim()
         const imgs = Array.isArray(st.intakeImages) ? st.intakeImages : []
+        const vids = Array.isArray(st.intakeVideos) ? st.intakeVideos : []
         const files = Array.isArray(st.intakeFiles) ? st.intakeFiles : []
-        if (!raw && imgs.length === 0 && files.length === 0) {
-          setState({ error: '先输入问题、粘贴 OJ 题目链接、贴 1 张截图，或附带代码/文本文件哦！' })
+        if (!raw && imgs.length === 0 && vids.length === 0 && files.length === 0) {
+          setState({ error: '先输入问题、粘贴 OJ 题目链接、贴 1 张截图、传录屏，或附带代码/文本文件哦！' })
           return
         }
         const filesMd = formatAttachedFilesForMessage(files)
@@ -8577,18 +8745,25 @@ window.__ModuleLoader__.load({
         const labels = { hint: '探索建模', concept: '听课学知识点', wa: 'WA 排错', tle: 'TLE 重拆', re: 'RE/CE 排查', pm: 'AC 存秘籍' }
         const snippet = raw
           ? raw.slice(0, 18).replace(/\s+/g, ' ')
-          : files.length > 0
-            ? `📎 ${files.map((f) => f.name).join(', ').slice(0, 18)}`
-            : `📷 ${imgs.length} 张截图`
+          : vids.length > 0
+            ? `🎬 ${String(vids[0]?.label || '课堂录屏').slice(0, 16)}`
+            : files.length > 0
+              ? `📎 ${files.map((f) => f.name).join(', ').slice(0, 18)}`
+              : `📷 ${imgs.length} 张截图`
         void launchCoachSession({
           presetId: 'oi-coach',
           intakeMode: mode,
           subMode: isConcept ? 'concept-learn' : '',
           skipProblemContext: isConcept && !/https?:\/\//i.test(raw),
           title: `${labels[mode] || '探索建模'} · ${snippet}`,
-          displayText: combined || `📷 [${imgs.length} 张截图] 请帮我看看图里的问题`,
+          displayText:
+            combined ||
+            (vids.length > 0
+              ? '🎬 [课堂录屏] 请帮我分析这段老师讲课视频'
+              : `📷 [${imgs.length} 张截图] 请帮我看看图里的问题`),
           previewQuery: raw,
           images: imgs,
+          videos: vids,
           prompt: buildQuickPrompt(mode, combined),
         })
       }
@@ -9143,6 +9318,18 @@ window.__ModuleLoader__.load({
                     try { e.target.value = '' } catch { /* ignore */ }
                   },
                 }),
+                h('input', {
+                  ref: intakeVideoInputRef,
+                  type: 'file',
+                  accept: VIDEO_FILE_ACCEPT,
+                  style: { display: 'none' },
+                  onChange: async (e) => {
+                    const files = e.target?.files
+                    const uploaded = await uploadChatVideoFiles(files)
+                    if (uploaded) setState({ intakeVideos: uploaded })
+                    try { e.target.value = '' } catch { /* ignore */ }
+                  },
+                }),
                 st.intakePreviewMd
                   ? h(
                       'div',
@@ -9215,6 +9402,10 @@ window.__ModuleLoader__.load({
                       intakeFiles: (st.intakeFiles || []).filter((_, i) => i !== rmIdx),
                     }),
                 }),
+                renderVideoAttachmentStrip(st.intakeVideos || [], {
+                  keyPrefix: 'intake-vid',
+                  onRemove: () => setState({ intakeVideos: [] }),
+                }),
                 h(
                   'div',
                   { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
@@ -9257,6 +9448,21 @@ window.__ModuleLoader__.load({
                       'button',
                       {
                         type: 'button',
+                        className: 'oi-chip',
+                        disabled: Boolean(st.videoUploading),
+                        title: '上传老师讲课录屏片段（MP4/MOV/WEBM，上限 50MB，建议 1~3 分钟）',
+                        onClick: () => intakeVideoInputRef.current?.click?.(),
+                      },
+                      st.videoUploading
+                        ? '🎬 上传中…'
+                        : (st.intakeVideos || []).length > 0
+                          ? `🎬 已选录屏 (1/1)`
+                          : '🎬 传录屏',
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
                         className: `oi-chip ${st.intakePreviewMd ? 'oi-chip-active' : ''}`,
                         title: '预览你写的 Markdown 排版效果',
                         onClick: () => setState({ intakePreviewMd: !st.intakePreviewMd }),
@@ -9286,7 +9492,11 @@ window.__ModuleLoader__.load({
                         className: 'oi-btn oi-btn-primary',
                         disabled:
                           !!st.busy ||
-                          (!st.intakeText.trim() && (st.intakeImages || []).length === 0 && (st.intakeFiles || []).length === 0),
+                          Boolean(st.videoUploading) ||
+                          (!st.intakeText.trim() &&
+                            (st.intakeImages || []).length === 0 &&
+                            (st.intakeVideos || []).length === 0 &&
+                            (st.intakeFiles || []).length === 0),
                         style: { padding: '8px 18px', fontSize: 13.5 },
                         onClick: handleStartNew,
                       },
@@ -10384,9 +10594,13 @@ window.__ModuleLoader__.load({
                         ? `🧠 GPT-6.3 Astra (High) 深度思考中… ${chat.elapsed || 0}s`
                         : chat.activeModel === 'gpt-6.3-astra-medium'
                           ? `⚡ GPT-6.3 Astra (Medium) 思考中… ${chat.elapsed || 0}s`
-                          : chat.activeModel === 'gemini-4-neon-high'
-                          ? `🧠 正在深度排查代码细节… ${chat.elapsed || 0}s`
-                          : `⚡ 思考中… ${chat.elapsed || 0}s`,
+                          : chat.activeModel === 'gemini-helium-high'
+                            ? `🎬 Gemini Helium (High) 深度分析中… ${chat.elapsed || 0}s`
+                            : chat.activeModel === 'gemini-helium-medium'
+                              ? `⚡ Gemini Helium (Medium) 思考中… ${chat.elapsed || 0}s`
+                              : chat.activeModel === 'gemini-helium-low'
+                                ? `⚡ Gemini Helium (Low) 快答中… ${chat.elapsed || 0}s`
+                                : `⚡ 思考中… ${chat.elapsed || 0}s`,
                   ),
                   h(
                     'button',
@@ -10513,6 +10727,10 @@ window.__ModuleLoader__.load({
                   replyFiles: (st.replyFiles || []).filter((_, i) => i !== rmIdx),
                 }),
             }),
+            renderVideoAttachmentStrip(st.replyVideos || [], {
+              keyPrefix: 'reply-vid',
+              onRemove: () => setState({ replyVideos: [] }),
+            }),
             h('input', {
               ref: replyImgInputRef,
               type: 'file',
@@ -10536,6 +10754,18 @@ window.__ModuleLoader__.load({
                 const files = e.target?.files
                 const nextFiles = await readTextAttachments(files, st.replyFiles || [])
                 setState({ replyFiles: nextFiles })
+                try { e.target.value = '' } catch { /* ignore */ }
+              },
+            }),
+            h('input', {
+              ref: replyVideoInputRef,
+              type: 'file',
+              accept: VIDEO_FILE_ACCEPT,
+              style: { display: 'none' },
+              onChange: async (e) => {
+                const files = e.target?.files
+                const uploaded = await uploadChatVideoFiles(files)
+                if (uploaded) setState({ replyVideos: uploaded })
                 try { e.target.value = '' } catch { /* ignore */ }
               },
             }),
@@ -10571,6 +10801,22 @@ window.__ModuleLoader__.load({
                       onClick: () => replyFileInputRef.current?.click?.(),
                     },
                     (st.replyFiles || []).length > 0 ? `📎 ${st.replyFiles.length}/2` : '📎 文件',
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn',
+                      title: '上传老师讲课录屏片段（MP4/MOV/WEBM，上限 50MB，建议 1~3 分钟）',
+                      disabled: chat.sending || Boolean(st.videoUploading),
+                      style: { padding: '6px 9px', fontSize: 12 },
+                      onClick: () => replyVideoInputRef.current?.click?.(),
+                    },
+                    st.videoUploading
+                      ? '🎬…'
+                      : (st.replyVideos || []).length > 0
+                        ? '🎬 1/1'
+                        : '🎬 录屏',
                   ),
                 ),
                 h(
@@ -10617,9 +10863,10 @@ window.__ModuleLoader__.load({
                       if (handleTextareaSelectAll(e)) return
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault()
+                        if (st.videoUploading || chat.sending) return
                         const rFilesMd = formatAttachedFilesForMessage(st.replyFiles || [])
                         const composedReply = [chat.draft.trim(), rFilesMd].filter(Boolean).join('\n\n')
-                        void sendAgyMessage(composedReply, { images: st.replyImages || [] })
+                        void sendAgyMessage(composedReply, { images: st.replyImages || [], videos: st.replyVideos || [] })
                       }
                     },
                   }),
@@ -10631,11 +10878,15 @@ window.__ModuleLoader__.load({
                   style: { padding: '11px 20px', fontSize: 14 },
                   disabled:
                     chat.sending ||
-                    (!chat.draft.trim() && (st.replyImages || []).length === 0 && (st.replyFiles || []).length === 0),
+                    Boolean(st.videoUploading) ||
+                    (!chat.draft.trim() &&
+                      (st.replyImages || []).length === 0 &&
+                      (st.replyVideos || []).length === 0 &&
+                      (st.replyFiles || []).length === 0),
                   onClick: () => {
                     const rFilesMd = formatAttachedFilesForMessage(st.replyFiles || [])
                     const composedReply = [chat.draft.trim(), rFilesMd].filter(Boolean).join('\n\n')
-                    return sendAgyMessage(composedReply, { images: st.replyImages || [] })
+                    return sendAgyMessage(composedReply, { images: st.replyImages || [], videos: st.replyVideos || [] })
                   },
                 },
                 chat.sending ? '思考中…' : '发送',
@@ -10796,15 +11047,13 @@ window.__ModuleLoader__.load({
                       h(
                         'option',
                         { value: 'auto' },
-                        st.data?.openai?.ready ? '⚡ 智能主力（GPT-6.3 Astra High / 自动备切）' : '⚡ 智能双档（日常快答 / 贴码深查）',
+                        st.data?.openai?.ready ? '⚡ 智能主力（GPT-6.3 Astra High / 录屏自动切 Helium）' : '⚡ 智能双档（Gemini Helium 自适应）',
                       ),
                       h('option', { value: 'gpt-6.3-astra' }, 'GPT-6.3 Astra (High · 深度思考)'),
                       h('option', { value: 'gpt-6.3-astra-medium' }, 'GPT-6.3 Astra (Medium · 极速)'),
-                      h('option', { value: 'gemini-4-neon-high' }, 'Gemini 4 Neon (High · 深度查错)'),
-                      h('option', { value: 'gemini-4-hydrogen-high' }, 'Gemini 4 Hydrogen (High · 稳健)'),
-                      h('option', { value: 'gemini-4-hydrogen-medium' }, 'Gemini 4 Hydrogen (Medium · 快答)'),
-                      h('option', { value: 'gemini-4-hydrogen-low' }, 'Gemini 4 Hydrogen (Low · 闪电)'),
-                      h('option', { value: 'gemini-4-argon-high' }, 'Gemini 4 Argon (High)'),
+                      h('option', { value: 'gemini-helium-high' }, 'Gemini Helium (High · 看录屏/深查)'),
+                      h('option', { value: 'gemini-helium-medium' }, 'Gemini Helium (Medium · 快答)'),
+                      h('option', { value: 'gemini-helium-low' }, 'Gemini Helium (Low · 闪电)'),
                     )
                   : null,
               ),
