@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.7'
+    const APP_VERSION = '1.6.8'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.8',
+        date: '2026-12-19',
+        items: [
+          '🖼️ 采纳麒麒建议：修复客观题「题干 + A/B/C/D 四个选项都是图片」时只传前 2 张图的问题！现在单题最多自动附上 6 张题图（总上限 8 张），并给每张图明确贴上「题干配图 / 选项 A 配图 / 选项 B 配图 / 选项 C 配图 / 选项 D 配图」标签，教练核验 #1761 第 12 题这类看图选择题再也不缺图啦！',
+        ],
+      },
       {
         version: 'v1.6.7',
         date: '2026-12-19',

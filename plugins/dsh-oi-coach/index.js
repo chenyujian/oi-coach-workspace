@@ -823,11 +823,14 @@ export async function executeOpenAiStreamTurn({
   let currentUserContent = userPrompt
   if (Array.isArray(images) && images.length > 0) {
     const parts = [{ type: 'text', text: userPrompt }]
-    for (const im of images.slice(0, 4)) {
+    for (const im of images.slice(0, 8)) {
       try {
         if (!im?.absPath) continue
         const buf = await fs.readFile(im.absPath)
         const mime = im.mime || 'image/png'
+        if (im.autoProblemImage && im.label) {
+          parts.push({ type: 'text', text: `[${im.label}]` })
+        }
         parts.push({ type: 'image_url', image_url: { url: `data:${mime};base64,${buf.toString('base64')}` } })
       } catch {
         // ignore unreadable image
@@ -2122,26 +2125,29 @@ export function detectFocusedObjQid({ userMsg = '', priorMessages = [], wrongQue
   return Number.isInteger(wFirst) && wFirst >= 1 && wFirst <= 40 ? wFirst : null
 }
 
-export function extractProblemImageFilenames(statement, { isObjective = false, focusQid = null, maxCount = 2 } = {}) {
+export function extractProblemImageEntries(statement, { isObjective = false, focusQid = null, maxCount = 6 } = {}) {
   const src = String(statement || '').replace(/\r\n?/g, '\n')
   if (!src || !src.includes('file://')) return []
-  const cap = Math.max(0, Math.min(4, Number(maxCount) || 2))
+  const rawMax = Number(maxCount)
+  const cap = Number.isFinite(rawMax) ? Math.max(0, Math.min(8, rawMax)) : 6
   if (cap === 0) return []
 
-  const extractFromChunk = (chunk) => {
-    const out = []
-    const seen = new Set()
+  const extractFromChunk = (chunk, label, seen, out) => {
     for (const m of String(chunk || '').matchAll(/!\[[^\]\n]*\]\(file:\/\/([^)\s]+)\)/g)) {
       const fname = String(m[1] || '').trim()
       if (!PROBLEM_IMAGE_FILE_RE.test(fname) || fname.includes('..') || seen.has(fname)) continue
       seen.add(fname)
-      out.push(fname)
-      if (out.length >= cap) break
+      out.push({ file: fname, label })
+      if (out.length >= cap) return true
     }
-    return out
+    return false
   }
 
-  if (!isObjective) return extractFromChunk(src)
+  if (!isObjective) {
+    const out = []
+    extractFromChunk(src, '题面配图', new Set(), out)
+    return out
+  }
   const qTarget = Number(focusQid)
   if (!Number.isInteger(qTarget) || qTarget < 1 || qTarget > 40) return []
 
@@ -2183,11 +2189,43 @@ export function extractProblemImageFilenames(statement, { isObjective = false, f
       optLines.push(raw)
       j++
     }
-    blocks[qid] = [...stemLines, ...optLines].join('\n')
+    blocks[qid] = { stemLines, optLines }
     stemLines = []
     i = j
   }
-  return blocks[qTarget] ? extractFromChunk(blocks[qTarget]) : []
+  const blk = blocks[qTarget]
+  if (!blk) return []
+  const out = []
+  const seen = new Set()
+  if (extractFromChunk(blk.stemLines.join('\n'), `第 ${qTarget} 题题干配图`, seen, out)) {
+    return out
+  }
+  // Track top-level option bullets outside code fences so A/B/C/D option images get exact labels
+  const optLetters = ['A', 'B', 'C', 'D', 'E', 'F']
+  let optIdx = -1
+  let inFence = false
+  for (const rawOptLine of blk.optLines) {
+    const trimmed = rawOptLine.trim()
+    if (trimmed.startsWith('```')) {
+      inFence = !inFence
+      continue
+    }
+    if (!inFence && /^\s*-\s+/.test(rawOptLine)) {
+      optIdx += 1
+    }
+    const optLabel =
+      optIdx >= 0 && optIdx < optLetters.length
+        ? `第 ${qTarget} 题选项 ${optLetters[optIdx]} 配图`
+        : `第 ${qTarget} 题配图`
+    if (extractFromChunk(rawOptLine, optLabel, seen, out)) {
+      return out
+    }
+  }
+  return out
+}
+
+export function extractProblemImageFilenames(statement, opts = {}) {
+  return extractProblemImageEntries(statement, opts).map((x) => x.file)
 }
 
 export function sanitizeDailyPlanConfirmations(raw) {
@@ -8171,18 +8209,18 @@ export function apply(ctx, config) {
                       wrongQuestions: matchedProbForHydro.wrong_questions,
                     })
                   : null
-                const fnames = extractProblemImageFilenames(matchedProbForHydro.statement, {
+                const entries = extractProblemImageEntries(matchedProbForHydro.statement, {
                   isObjective: isObjPaper,
                   focusQid,
-                  maxCount: Math.max(0, Math.min(2, 4 - savedImages.length)),
+                  maxCount: Math.max(0, Math.min(isObjPaper ? 6 : 2, 8 - savedImages.length)),
                 })
-                for (const fname of fnames) {
-                  const hit = await resolveProblemImageAsset(pKey, pId, fname, { allowRemote: true }).catch(() => null)
+                for (const entry of entries) {
+                  const hit = await resolveProblemImageAsset(pKey, pId, entry.file, { allowRemote: true }).catch(() => null)
                   if (hit?.absPath && hit?.mime) {
                     autoImgs.push({
                       absPath: hit.absPath,
                       mime: hit.mime,
-                      label: focusQid ? `第 ${focusQid} 题配图 (${fname})` : `题面配图 (${fname})`,
+                      label: `${entry.label} (${entry.file})`,
                       autoProblemImage: true,
                     })
                   }
