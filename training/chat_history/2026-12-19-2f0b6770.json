@@ -1,0 +1,29 @@
+{
+  "id": "2026-12-19-2f0b6770",
+  "title": "暗雷排毒 · 796 树上移动",
+  "mode": "coach",
+  "subMode": "gesp8-code-audit",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "796",
+  "activeProbKey": "796",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": false,
+  "createdAt": "2026-12-19T07:40:28.127Z",
+  "updatedAt": "2026-12-19T07:40:38.406Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "我刚花 4 次提交 AC 了【796 [GESP2024.12 八级] 树上移动】，请帮我 30 秒扫描代码里的潜在考场暗雷并存秘籍卡",
+      "ts": "2026-12-19T07:40:28.127Z"
+    },
+    {
+      "role": "assistant",
+      "text": "麒麒，恭喜拿下八级真题 100 分！你枚举起点、防止回头、黑点超限立即停止，核心骨架写得很扎实。\n\n⚠️ **30 秒考场排雷：我发现一个可能逃过测试数据的边界隐患！**\n\n画一条链：⚫1 — ⚫2 — ⚫3，三个节点全黑，k = 0。\n\n请手走一遍你刚提交的代码，报两个数字：**题面要求输出多少？你的程序实际输出多少？**",
+      "model": "gpt-6.3-astra",
+      "duration": 9.7,
+      "ts": "2026-12-19T07:40:38.406Z"
+    }
+  ]
+}
