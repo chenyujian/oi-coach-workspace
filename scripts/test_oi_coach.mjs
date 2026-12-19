@@ -3881,9 +3881,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.10, stale wording cleanup & v1.6.10 fixes assertions
+      // 5. Version 1.6.11, stale wording cleanup & v1.6.11 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.10', 'package.json version must be 1.6.10')
+      assert.equal(pkgJson.version, '1.6.11', 'package.json version must be 1.6.11')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3891,7 +3891,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.10') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.10 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.11') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.11 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3909,7 +3909,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.10'",
+        "APP_VERSION = '1.6.11'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5440,15 +5440,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.10
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.10'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.10 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.11
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.11'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.11 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.10'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.10 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.11'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.11 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -8649,7 +8649,7 @@ await test('v1.6.9 learning loops: Stage 5/6 modeling #1 priority, 3-day objecti
   })
   assert.equal(blockedRes.blocked, true)
   assert.ok(!blockedRes.replyText.includes('[[OBJ_VARIANT_PASS:12]]'))
-  assert.ok(blockedRes.replyText.includes('防蒙小确认'))
+  assert.ok(blockedRes.replyText.includes('先别急着解锁原题') && !blockedRes.replyText.includes('已解锁') && !blockedRes.replyText.includes('已过关'))
 
   const reasonedRes = pluginMod.enforceObjVariantReasonGuard({
     mode: 'coach',
@@ -8949,6 +8949,199 @@ print("ALL_OK")
   } finally {
     await fs.rm(tmpPy, { recursive: true, force: true })
   }
+})
+
+await test('v1.6.11 Batch 2 & anti-fatigue pacing: per-submission obj gate, same-day low-score retest cap, sync whitelist/no-swallow, full-width guess guard & pacing prompt', async () => {
+  // 1. Issue 02: computeObjQuestionGate isolates by submissionKey and latestAt
+  let cap1611 = null
+  globalThis.window = {
+    __ModuleLoader__: { load(def) { cap1611 = def } },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    confirm: () => true,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+  }
+  globalThis.document = {
+    getElementById: () => null,
+    createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {}, focus: () => {} }),
+    head: { appendChild: () => {} },
+    body: { classList: { toggle: () => {}, remove: () => {} } },
+  }
+  const cliCode1611 = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  new Function(cliCode1611)()
+  const mod1611 = cap1611.factory(() => ({
+    createElement: (type, props, ...children) => ({ type, props: { ...(props || {}), children } }),
+    useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+    useEffect: () => {},
+    useRef: (init) => ({ current: init }),
+    useSyncExternalStore: (_sub, getSnap) => getSnap(),
+    Fragment: 'Fragment',
+  }))
+  const computeGate = mod1611.__testHooks?.computeObjQuestionGate
+  assert.equal(typeof computeGate, 'function', 'client must export computeObjQuestionGate for testing')
+  const oldSubMsgs = [
+    { role: 'user', text: '复盘第 9 题', submissionKey: 'sub-1', ts: '2026-12-18T02:00:00Z' },
+    { role: 'assistant', text: '第 9 题讲解完毕', submissionKey: 'sub-1', ts: '2026-12-18T02:01:00Z' },
+    { role: 'user', text: '第 9 题变式我选 B，因为边数是 2e', submissionKey: 'sub-1', ts: '2026-12-18T02:02:00Z' },
+    { role: 'assistant', text: '答对！\n[[OBJ_VARIANT_PASS:9]]', submissionKey: 'sub-1', ts: '2026-12-18T02:03:00Z' },
+  ]
+  const gateOldLocked = computeGate(oldSubMsgs, 9, { submissionKey: 'sub-2', latestAt: '2026-12-19T02:00:00Z' })
+  assert.equal(gateOldLocked.answerUnlocked, false, 'Yesterday sub-1 pass must NOT unlock today sub-2')
+  assert.equal(gateOldLocked.variantPassed, false)
+
+  // Legacy message without submissionKey predating latestAt must also stay locked
+  const legacyOldMsgs = [
+    { role: 'user', text: '复盘第 9 题', ts: '2026-12-18T02:00:00Z' },
+    { role: 'assistant', text: '第 9 题讲解完毕 [[OBJ_VARIANT_PASS:9]]', ts: '2026-12-18T02:01:00Z' },
+  ]
+  const gateLegacyLocked = computeGate(legacyOldMsgs, 9, { submissionKey: 'sub-2', latestAt: '2026-12-19T02:00:00Z' })
+  assert.equal(gateLegacyLocked.answerUnlocked, false, 'Legacy message before latestAt must NOT unlock new submission')
+  const gateNoTsLocked = computeGate([{ role: 'assistant', text: '第 9 题 [[OBJ_VARIANT_PASS:9]]' }], 9, { submissionKey: 'sub-2', latestAt: '2026-12-19T02:00:00Z' })
+  assert.equal(gateNoTsLocked.answerUnlocked, false, 'Legacy message missing ts must NOT unlock new submission')
+  const gateNoLatestAtLocked = computeGate([{ role: 'assistant', text: '第 9 题 [[OBJ_VARIANT_PASS:9]]', ts: '2026-12-18T02:00:00Z' }], 9, { submissionKey: 'sub-2', latestAt: '' })
+  assert.equal(gateNoLatestAtLocked.answerUnlocked, false, 'Legacy untagged message with empty latestAt must fail closed when submissionKey is set')
+
+  // Fresh pass for sub-2 unlocks properly
+  const mixedMsgs = [
+    ...oldSubMsgs,
+    { role: 'user', text: '再复盘第 9 题', submissionKey: 'sub-2', ts: '2026-12-19T02:10:00Z' },
+    { role: 'assistant', text: '第 9 题重新讲一遍', submissionKey: 'sub-2', ts: '2026-12-19T02:11:00Z' },
+    { role: 'assistant', text: '新变式答对了\n[[OBJ_VARIANT_PASS:9]]', submissionKey: 'sub-2', ts: '2026-12-19T02:12:00Z' },
+  ]
+  const gateFreshOk = computeGate(mixedMsgs, 9, { submissionKey: 'sub-2', latestAt: '2026-12-19T02:00:00Z' })
+  assert.equal(gateFreshOk.answerUnlocked, true, 'Fresh pass matching sub-2 must unlock Stage 3')
+
+  // 2. Issue 03: same-day low-score retest (40/50 < 42) consumes today's 1-paper quota (does NOT spawn #2718)
+  const map1694 = {
+    '1': '2026-12-15T02:00:00Z',
+    '2': '2026-12-15T02:02:00Z',
+    '3': '2026-12-15T02:04:00Z',
+    '4': '2026-12-15T02:06:00Z',
+    '5': '2026-12-15T02:08:00Z',
+    '6': '2026-12-15T02:10:00Z',
+    '7': '2026-12-15T02:12:00Z',
+    '8': '2026-12-15T02:14:00Z',
+  }
+  const map2718 = {
+    '1': '2026-12-14T02:00:00Z',
+    '2': '2026-12-14T02:02:00Z',
+    '3': '2026-12-14T02:04:00Z',
+    '4': '2026-12-14T02:06:00Z',
+    '5': '2026-12-14T02:08:00Z',
+    '6': '2026-12-14T02:10:00Z',
+    '7': '2026-12-14T02:12:00Z',
+    '8': '2026-12-14T02:14:00Z',
+  }
+  const retestData = {
+    gesp8: {
+      objectivePapers: [
+        { pid: '1694', title: '2024.09', isMock: false, attempts: 2, maxScore: 50, latestScaled: 40, scaledBest: 40, submissionKey: 's1694-new', wrongQuestions: [1, 2, 3, 4, 5], wrongDetailPending: false },
+        { pid: '2718', title: '2026.09', isMock: false, attempts: 1, maxScore: 50, latestScaled: 34, scaledBest: 34, submissionKey: 's2718-old', wrongQuestions: [1, 2, 3, 4, 5, 6, 7, 8], wrongDetailPending: false },
+      ],
+    },
+  }
+  const retestQp = {
+    objClearedAttempts: {
+      '1694': { 's1694-old': map1694 },
+      '2718': { 's2718-old': map2718 },
+    },
+  }
+  const lowScorePlan = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [] },
+    {
+      todayStr: '2026-12-19',
+      data: retestData,
+      quizProgress: retestQp,
+      allSubs: [
+        { pid: '1694', platform: '信奥李拜天', date: '2026-12-14', score: 34 },
+        { pid: '1694', platform: '信奥李拜天', date: '2026-12-19', score: 40 },
+        { pid: '2718', platform: '信奥李拜天', date: '2026-12-13', score: 34 },
+      ],
+    },
+  )
+  const lowScoreRetests = lowScorePlan.activePlan.items.filter((x) => x.checkType === 'obj_paper_score')
+  assert.equal(lowScoreRetests.length, 1, 'Low-score retest today must still cap at 1 retest paper')
+  assert.equal(lowScoreRetests[0].action.pid, '1694', 'Low-score retest must keep #1694 instead of spawning #2718')
+  assert.equal(lowScoreRetests[0].done, false)
+  assert.ok(lowScoreRetests[0].subtitle.includes('40/50') && lowScoreRetests[0].subtitle.includes('次日再排下一套'))
+
+  // Next day (2026-12-20): #2718 becomes today's scheduled retest
+  const nextDayPlan = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [] },
+    {
+      todayStr: '2026-12-20',
+      data: retestData,
+      quizProgress: retestQp,
+      allSubs: [
+        { pid: '1694', platform: '信奥李拜天', date: '2026-12-14', score: 34 },
+        { pid: '1694', platform: '信奥李拜天', date: '2026-12-19', score: 40 },
+        { pid: '2718', platform: '信奥李拜天', date: '2026-12-13', score: 34 },
+      ],
+    },
+  )
+  const nextDayRetests = nextDayPlan.activePlan.items.filter((x) => x.checkType === 'obj_paper_score')
+  assert.equal(nextDayRetests.length, 1)
+  assert.equal(nextDayRetests[0].action.pid, '2718', 'Next day must schedule #2718')
+
+  // Brand-new first-attempt paper today does NOT consume the retest slot
+  const freshPaperPlan = pluginMod.evaluateDailyPlanData(
+    { version: 1, plans: [] },
+    {
+      todayStr: '2026-12-19',
+      data: {
+        gesp8: {
+          objectivePapers: [
+            { pid: '1761', title: '2023.12', isMock: false, attempts: 1, maxScore: 100, latestScaled: 36, scaledBest: 36, submissionKey: 's1761', wrongQuestions: [1, 2], wrongDetailPending: false },
+            { pid: '2718', title: '2026.09', isMock: false, attempts: 1, maxScore: 50, latestScaled: 34, scaledBest: 34, submissionKey: 's2718-old', wrongQuestions: [1, 2, 3, 4, 5, 6, 7, 8], wrongDetailPending: false },
+          ],
+        },
+      },
+      quizProgress: { objClearedAttempts: { '2718': { 's2718-old': map2718 } } },
+      allSubs: [
+        { pid: '1761', platform: '信奥李拜天', date: '2026-12-19', score: 72 },
+        { pid: '2718', platform: '信奥李拜天', date: '2026-12-13', score: 34 },
+      ],
+    },
+  )
+  assert.equal(
+    freshPaperPlan.activePlan.items.find((x) => x.checkType === 'obj_paper_score')?.action?.pid,
+    '2718',
+    'Brand-new first-attempt paper today must NOT consume due retest slot',
+  )
+
+  // 3. Issue 04: sync semantics & sync_windows.bat whitelist
+  const idxSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'index.js'), 'utf8')
+  assert.ok(idxSrc.includes("execGit(['status', '--porcelain', '--untracked-files=no'], 10_000)"), 'Mac sync must ignore unrelated untracked files')
+  assert.ok(!idxSrc.includes("commit', '-m', `study(win): auto sync ${reason} ${stamp}`, '--', ...childPaths], 15_000).catch(() => {})"), 'Win sync must NOT swallow commit errors')
+  assert.ok(idxSrc.includes('localSaved = true') && idxSrc.includes('backedUp = false'), 'Win commit failure must set localSaved/backedUp accurately')
+  const batSrc = await fs.readFile(path.join(REPO_ROOT, 'scripts', 'sync_windows.bat'), 'utf8')
+  const batCmds = batSrc.split(/\r?\n/).filter((l) => !/^\s*REM\b/i.test(l)).join('\n')
+  assert.ok(!/git\s+add\s+-A/i.test(batCmds), 'sync_windows.bat must NOT execute git add -A')
+  assert.ok(batSrc.includes('training\\chat_history') && batSrc.includes('training\\quiz_progress.json'), 'sync_windows.bat must use child whitelist paths')
+
+  // 4. Issue 08: full-width & explicit-guess interception + non-contradictory replacement copy
+  for (const s of ['Ａ', 'Ｂ', 'Ｃ', 'Ｄ', 'Ｂ吧', '我是猜的，B', '我是蒙的，B', 'B，我是猜的', 'B 蒙的', '猜的B', '我蒙的 A', '盲猜 D', '随便选的 C']) {
+    assert.equal(pluginMod.isBareObjOptionAnswer(s), true, `Expected NFKC/guess bare answer: ${JSON.stringify(s)}`)
+  }
+  const replaced = pluginMod.enforceObjVariantReasonGuard({
+    mode: 'coach',
+    subMode: 'gesp8-obj-review',
+    userMsg: '我是猜的，Ｂ',
+    replyText: '变式已过关，左侧原题答题入口已解锁！\n[[OBJ_VARIANT_PASS:9]]',
+  })
+  assert.equal(replaced.blocked, true)
+  assert.ok(!replaced.replyText.includes('[[OBJ_VARIANT_PASS:9]]'))
+  assert.ok(!replaced.replyText.includes('已解锁') && !replaced.replyText.includes('已过关'), `Blocked copy must NOT contradict itself: ${replaced.replyText}`)
+
+  // 5. Anti-fatigue pacing rules & 14:34 video feedback reply
+  assert.ok(idxSrc.includes('死路果断翻篇') && idxSrc.includes('熟处快进禁刷算术'), 'index.js must include anti-fatigue coaching pacing rules')
+  assert.ok(idxSrc.includes('✅ 已拿下 … → 🎯 下一步只差 …'), 'index.js must include progress anchor guideline')
+  const fbDoc = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'student_feedback.json'), 'utf8'))
+  const fbVid = (fbDoc.items || []).find((x) => x.id === 'fb-1797662081989-7043e1')
+  assert.ok(fbVid && fbVid.status === 'reviewed' && fbVid.reply.includes('Ctrl+V'), 'Expected reply to video feedback')
+
+  return 'Issue 02 subKey gate + Issue 03 low-score retest cap + Issue 04 sync semantics + Issue 08 NFKC/non-contradictory copy + anti-fatigue pacing verified'
 })
 
 // Summary

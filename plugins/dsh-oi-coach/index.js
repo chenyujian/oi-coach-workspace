@@ -2184,14 +2184,14 @@ export function computeObjClearMetrics({
 }
 
 export function isBareObjOptionAnswer(rawText) {
-  let s = String(rawText || '').trim()
+  let s = String(rawText || '').normalize('NFKC').trim()
   if (!s) return false
   const trimPunct = (v) => v.replace(/^[。，！？.!?,、：:；;()（）【】\s]+|[。，！？.!?,、：:；;()（）【】\s]+$/g, '')
   s = trimPunct(s)
   if (!s) return false
   const prefixAlt =
-    '(?:第\\s*\\d+\\s*[题关]|\\d+\\s*[.、\\)）]|不知道|不太确定|不确定|好像|大概|可能|我猜是|我猜|猜是|猜|蒙一个|蒙个|蒙|我觉得选|我觉得是|我觉得|觉得选|觉得是|觉得|我选的是|我选|应该选|应该是|选的是|选|答案是|答案|变式题|变式|这题|本题|答|是)'
-  const trailAlt = '(?:不太确定|不确定|不知道|吧|啊|呢|哦|呀|吗|嘛|的|咯|哈)'
+    '(?:第\\s*\\d+\\s*[题关]|\\d+\\s*[.、\\)）]|不知道|不太确定|不确定|好像|大概|可能|我是猜的|我是蒙的|是猜的|是蒙的|猜的|我蒙的|蒙的|瞎猜的|瞎蒙的|盲猜|随便选的|随便选|我猜是|我猜|猜是|猜|蒙一个|蒙个|蒙|我觉得选|我觉得是|我觉得|觉得选|觉得是|觉得|我选的是|我选|应该选|应该是|选的是|选|答案是|答案|变式题|变式|这题|本题|答|是)'
+  const trailAlt = '(?:我是猜的|我是蒙的|猜的|蒙的|不太确定|不确定|不知道|吧|啊|呢|哦|呀|吗|嘛|的|咯|哈)'
   const bareChoice = '(?:[A-D]|对|错|正确|错误|true|false|T|F|√|×)'
   const prefixRe = new RegExp(
     `^${prefixAlt}(?=[\\s。，！？.!?,、：:；;()（）【】]|${prefixAlt}|${bareChoice}(?:[\\s。，！？.!?,、：:；;()（）【】]*${trailAlt})*$)`,
@@ -2219,8 +2219,8 @@ export function enforceObjVariantReasonGuard({ mode, subMode, userMsg, replyText
     /\[\[OBJ_VARIANT_PASS:\d+\]\]/i.test(raw) &&
     isBareObjOptionAnswer(userMsg)
   ) {
-    const stripped = raw.replace(/\s*\[\[OBJ_VARIANT_PASS:\d+\]\]/gi, '').trimEnd()
-    const guarded = `${stripped}\n\n🔒 防蒙小确认：只发一个选项字母先不解锁原题哦！请补上 **1 句理由或算式**（比如怎么算出来的，或依据哪条规则），发出来立刻帮你解锁原题入口。`
+    const guarded =
+      '先别急着解锁原题呀！🔒\n\n你刚才只报了选项（没有写推理过程）。请用 **1 句话或 1 行小算式**说说你是怎么推出来的（比如先算了哪一步、或依据哪条规则），讲通了立刻帮你解锁原题入口！'
     return { replyText: guarded, blocked: true }
   }
   return { replyText: raw, blocked: false }
@@ -2946,12 +2946,12 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       }
     }
 
-    // 4b. 冷却满 3 天的客观卷闭卷重交（每天最多排 1 套，只认信奥李拜天 ≥ 42/50 新提交）
+    // 4b. 冷却满 3 天的客观卷闭卷重交（每天最多排 1 套，只认信奥李拜天 ≥ 42/50 达标；若当日已重交但未达标也占满今日名额）
     const hasObjRetest = autoRawItems.some((it) => it?.check?.type === 'obj_paper_score')
     if (!hasObjRetest && objPapers.length > 0) {
       const RETEST_COOLDOWN_DAYS = 3
       const RETEST_TARGET = 42
-      let completedRetestToday = null
+      let attemptedRetestToday = null
       for (const p of objPapers) {
         const pid = String(p?.pid || '').trim()
         if (!pid || p.isMock || p.tier === 'mock' || carriedObjPids.has(pid) || Number(p?.attempts || 0) <= 0) continue
@@ -3024,35 +3024,42 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
         const dueClearedDate = qualifyingClearedDates[0] || ''
         if (!dueClearedDate) continue
         const sinceDate = addLocalDays(dueClearedDate, 1)
-        const passedTodaySub = allSubs.some((s) => {
+        const todaySubs = allSubs.filter((s) => {
           if (String(s?.pid || '').trim() !== pid) return false
           if (s?.platform && String(s.platform) !== '信奥李拜天') return false
           const subDate = String(s?.date || '')
-          if (subDate !== todayStr || subDate < sinceDate) return false
-          const sc = scaleObjectiveTo50(Number(s?.score), maxScore)
-          return sc !== null && sc >= RETEST_TARGET
+          return subDate === todayStr && subDate >= sinceDate
         })
-        if (passedTodaySub) {
-          completedRetestToday = { pid, clearedDate: dueClearedDate, sinceDate }
-          break
+        if (todaySubs.length > 0) {
+          const bestTodayScaled = todaySubs.reduce((mx, s) => {
+            const sc = scaleObjectiveTo50(Number(s?.score), maxScore)
+            return sc !== null && sc > mx ? sc : mx
+          }, -1)
+          const passed = bestTodayScaled >= RETEST_TARGET
+          if (!attemptedRetestToday || passed) {
+            attemptedRetestToday = { pid, clearedDate: dueClearedDate, sinceDate, bestTodayScaled, passed }
+          }
+          if (passed) break
         }
       }
 
-      if (completedRetestToday) {
+      if (attemptedRetestToday) {
         autoRawItems.push({
-          id: `auto-${todayStr}-obj-retest-${completedRetestToday.pid}`,
-          title: `闭卷重交客观卷 #${completedRetestToday.pid}（冲 ≥ ${RETEST_TARGET}/50）`,
-          subtitle: `${completedRetestToday.clearedDate} 已清零错题 · 今日已达标完成闭卷重交验真`,
+          id: `auto-${todayStr}-obj-retest-${attemptedRetestToday.pid}`,
+          title: `闭卷重交客观卷 #${attemptedRetestToday.pid}（冲 ≥ ${RETEST_TARGET}/50）`,
+          subtitle: attemptedRetestToday.passed
+            ? `${attemptedRetestToday.clearedDate} 已清零错题 · 今日已达标完成闭卷重交验真（${attemptedRetestToday.bestTodayScaled}/50）`
+            : `${attemptedRetestToday.clearedDate} 已清零错题 · 今日已参加闭卷重交（${attemptedRetestToday.bestTodayScaled >= 0 ? attemptedRetestToday.bestTodayScaled : '--'}/50，先订正新错题，次日再排下一套）`,
           category: 'objective',
           estMinutes: 25,
           required: true,
           check: {
             type: 'obj_paper_score',
-            pid: String(completedRetestToday.pid),
+            pid: String(attemptedRetestToday.pid),
             targetScore: RETEST_TARGET,
-            sinceDate: completedRetestToday.sinceDate,
+            sinceDate: attemptedRetestToday.sinceDate,
           },
-          action: { kind: 'obj_oj', pid: String(completedRetestToday.pid), label: '🔁 去李拜天闭卷重交 →' },
+          action: { kind: 'obj_oj', pid: String(attemptedRetestToday.pid), label: '🔁 去李拜天闭卷重交 →' },
         })
       } else {
         const dueCandidates = []
@@ -4495,6 +4502,9 @@ export function apply(ctx, config) {
     lastPullAt: null,
     lastResult: 'idle', // 'idle' | 'ok' | 'retry'
     lastMessage: '后台无感自动同步已就绪',
+    localSaved: true,
+    backedUp: true,
+    pulledCount: 0,
     behindCount: 0,
     aheadCount: 0,
     pluginUpdated: false,
@@ -4580,8 +4590,19 @@ export function apply(ctx, config) {
             const stOut = String((await execGit(['status', '--porcelain', '--', ...childPaths], 10_000)).stdout || '').trim()
             if (stOut) {
               await execGit(['add', '--', ...childPaths], 10_000)
-              const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
-              await execGit(['commit', '-m', `study(win): auto sync ${reason} ${stamp}`, '--', ...childPaths], 15_000).catch(() => {})
+              const stagedOut = String((await execGit(['diff', '--cached', '--name-only', '--', ...childPaths], 10_000)).stdout || '').trim()
+              if (stagedOut) {
+                const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+                try {
+                  await execGit(['commit', '-m', `study(win): auto sync ${reason} ${stamp}`, '--', ...childPaths], 15_000)
+                } catch {
+                  syncState.localSaved = true
+                  syncState.backedUp = false
+                  syncState.lastResult = 'retry'
+                  syncState.lastMessage = '本地已保存，但云端备份提交失败（将自动重试）'
+                  return syncState
+                }
+              }
             }
           }
           await execGit(['fetch', 'origin', 'main'], 25_000)
@@ -4600,25 +4621,32 @@ export function apply(ctx, config) {
           if (ahead > 0) {
             await execGit(['push', 'origin', 'main'], 35_000)
           }
+          syncState.localSaved = true
+          syncState.backedUp = true
+          syncState.pulledCount = behind
           syncState.behindCount = 0
           syncState.aheadCount = 0
           syncState.lastSyncAt = new Date().toISOString()
           syncState.lastResult = 'ok'
           syncState.lastMessage = behind > 0 ? `已自动接收 ${behind} 项新内容` : ahead > 0 ? '学习记录已自动备份上云' : '云端已是最新'
         } else {
-          // macOS 家长端：静默 fetch；工作区干净时自动 fast-forward 收下孩子最新记录，正改代码时只提示不乱 commit
+          // macOS 家长端：静默 fetch；忽略无关未跟踪文档，仅在已跟踪文件干净时自动 fast-forward 收下孩子最新记录
           await execGit(['fetch', 'origin', 'main'], 25_000)
           const behind = Number(String((await execGit(['rev-list', '--count', 'HEAD..origin/main'], 8_000)).stdout || '0').trim()) || 0
           const ahead = Number(String((await execGit(['rev-list', '--count', 'origin/main..HEAD'], 8_000)).stdout || '0').trim()) || 0
-          const dirty = String((await execGit(['status', '--porcelain'], 10_000)).stdout || '').trim()
+          const dirty = String((await execGit(['status', '--porcelain', '--untracked-files=no'], 10_000)).stdout || '').trim()
           if (behind > 0 && ahead === 0 && !dirty) {
             await execGit(['merge', '--ff-only', 'origin/main'], 25_000)
             const newHead = String((await execGit(['rev-parse', 'HEAD'], 8_000)).stdout || '').trim()
             await detectPulledPluginChanges(oldHead, newHead)
+            syncState.localSaved = true
+            syncState.backedUp = true
+            syncState.pulledCount = behind
             syncState.behindCount = 0
             syncState.aheadCount = 0
             syncState.lastMessage = `已自动收下孩子端 ${behind} 项新记录`
           } else {
+            syncState.pulledCount = 0
             syncState.behindCount = behind
             syncState.aheadCount = ahead
             syncState.lastMessage =
@@ -4628,6 +4656,7 @@ export function apply(ctx, config) {
           syncState.lastResult = 'ok'
         }
       } catch {
+        syncState.backedUp = false
         syncState.lastResult = 'retry'
         syncState.lastMessage = '网络波动，后台将自动重试'
       } finally {
@@ -8172,6 +8201,8 @@ export function apply(ctx, config) {
       const reqGeoQuadCardId = /^gq-[a-z0-9_-]{2,24}$/i.test(String(body?.geoQuadCardId || '').trim())
         ? String(body.geoQuadCardId).trim()
         : ''
+      const objSubmissionKey =
+        rawSubMode === 'gesp8-obj-review' ? String(body?.objSubmissionKey || '').trim().slice(0, 80) : ''
       const suppliedPin = body?.parentPin || req.headers?.['x-oi-parent-pin'] || ''
       // 服务端权限硬锁：仅 macOS 家长机、已配置 OI_PARENT_PIN 且显式校验通过时才允许 parent 模式；未通过鉴权直接 403，绝不静默降级篡改家长记录
       const isParentAllowed =
@@ -8717,10 +8748,15 @@ export function apply(ctx, config) {
                   '- ④ 去保姆扶手与刹车：**去保姆扶手**——对鸡兔同笼/组合数/逆元等已会积木少拆碎、少给 A/B/C，先让孩子演草纸连走 2 步，撞墙才给极小反例；含数轴左右时禁用 L/R 命名时间前缀（改用 `pre`/`suf`）；≥3 个量先对带中文单位的符号标牌；核心式用 `[ ? ]` 挖掉下标让孩子补，连续 2 次答偏立刻撤下标退回具体数字，仍不通宁可留白明天再想。',
                   '- ⑤ 骨架、零提示 Debug 与换皮迁移：优先顺着过程或最熟路线，输出前内部拿样例 1 核起点与边界、查 13 项暗雷与 `1LL`/哨兵/取整；仅在「上机门禁已通过」后给最多 3 条纯中文骨架（禁写表达式）；纯实现笔误严禁点破行号或变量名，只提示“思路对，造 `N=2~3` 自测”；数学建模/计数/数论题 AC 后顺手出 1 道不写代码的「30 秒换皮口头迁移」同构题检验真学会。',
                   '【提问规范】禁一眼假送分二选一（A/B/C 仅用于冷启动且干扰项贴近易错点）；禁输出 `$...$` / `\\le` 等原始 LaTeX（用 Unicode 如 `N ≤ 30万（3×10⁵）`、`⌊a/b⌋`）；禁对六年级甩“代数消元”或 `e₁+...+eₖ` 省略号；**禁预设高中/高数知识（遇 `sin/cos/tan`/弧度/`log`/余弦定理/斜率等先用小学大白话 + 小数字讲清含义）**；不设晚间作息或时间限制，无论几点都专心辅导。',
+                  '【节奏减累原则（绝不把启发聊成审讯）】',
+                  '- **死路果断翻篇**：孩子已验证 ≥2 个反例并直接追问“能不能贪心/某思路行不行”时，直接给明确“这条路走不通，我们果断换思路”结论并翻篇，严禁打太极说“不能断言都不行”还再出第 3、4 组重复口算；',
+                  '- **熟处快进禁刷算术**：孩子已算对 1~2 组小样例、已说“我知道暴力会爆”或已悟出核心洞见（如“把某块留到最后当隔板”）时，立刻肯定并直接升级推进到下一层（建状态/写转移），严禁再塞新的 `N=3~4` 重复口算题或让他手算 `4×3×2×1`；',
+                  '- **正面直答战术追问 + 进度锚点**：孩子主动问“记忆化搜索/某方向有没有机会 AC”时，先用 1~2 句人话正面讲清旧做法为何爆、结合他刚找到的切分怎么省重复，再抛 1 个核心问题；每 4~5 轮附 1 行 `✅ 已拿下 … → 🎯 下一步只差 …`（勿点破未推导算法名/扫描方向）让孩子看得见进度与终点。',
                 ]
               : [
                   '【追问轮硬护栏锚点（严格遵守，省流直答）】',
                   '- 只推当前这 1 小步（3~6 行内，只抛 1 个核心问题或让他连走 2 步/`[ ? ]` 挖空），绝不替他拐弯切换视角或给保姆式 A/B/C；连续 2 次答偏立刻撤下标退回具体数字，仍不通宁可留白。',
+                  '- **节奏减累**：死路果断翻篇不打太极；孩子已算对 1~2 组小样例、已知暴力会爆或已悟出核心洞见时，立刻肯定并推进下一层，严禁再刷重复口算题；正面直答他的战术追问，每 4~5 轮给 1 行 `✅ 已拿下 … → 🎯 下一步只差 …` 进度锚点（勿点破未推导算法名/扫描方向）。',
                   '- 严禁剧透完整算法/扫描方向，严禁输出完整 C++ AC 代码或表达式骨架；纯实现笔误只让自测 `N=2~3` 不点破行号。',
                   '- 严禁输出 `$...$` / `\\le` 等原始 LaTeX；不设晚间时间限制。',
                 ]
@@ -8791,6 +8827,7 @@ export function apply(ctx, config) {
         role: 'user',
         text: displayUserMsg,
         ...(userAttachments.length > 0 ? { attachments: userAttachments } : {}),
+        ...(objSubmissionKey ? { submissionKey: objSubmissionKey } : {}),
         ts: nowStartIso,
       }
       let initialRecordSnapshot = null
@@ -8876,6 +8913,7 @@ export function apply(ctx, config) {
                   text: replyText,
                   model: chosenModel,
                   duration: durationSeconds ?? null,
+                  ...(objSubmissionKey ? { submissionKey: objSubmissionKey } : {}),
                   ts: nowIso,
                 },
               ]

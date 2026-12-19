@@ -5,8 +5,17 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.10'
+    const APP_VERSION = '1.6.11'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.11',
+        date: '2026-12-19',
+        items: [
+          '🫶 教练减累提速（不再聊成审讯！）：死路验证完 ≥2 个反例果断翻篇不打太极；你已算对小样例或悟出关键洞见时立刻推进下一层，不再重复刷口算；每 4~5 轮附一行「✅ 已拿下 → 🎯 下一步只差」进度锚点！',
+          '🔒 同卷重交严谨验真：客观卷重新提交后，变式过关锁按本轮 submissionKey 重新计时，旧对话不会提前解锁新提交的原题按钮；防蒙拦截补齐全角字母与明说猜题，且不再发出自相矛盾的提示。',
+          '📅 每日复测真正限 1 套 & 双机同步加固：当日重交就算未达 42 分也不再塞第二套卷（先订正，次日再排）；Mac 忽略无关文档阻塞自动拉取，Windows 同步脚本改白名单且不吞提交失败。',
+        ],
+      },
       {
         version: 'v1.6.10',
         date: '2026-12-19',
@@ -2726,13 +2735,19 @@ window.__ModuleLoader__.load({
         mime: im.mime || 'image/png',
         dataUrl: im.dataUrl || '',
       }))
+      const nowIso = new Date().toISOString()
+      const activeObjSubKey =
+        reqSubMode === 'gesp8-obj-review' && state.problemPreview?.isObjective && state.problemPreview?.submissionKey
+          ? String(state.problemPreview.submissionKey).trim()
+          : ''
       const userMsgObj = {
         role: 'user',
         text: displayText,
+        ts: nowIso,
+        ...(activeObjSubKey ? { submissionKey: activeObjSubKey } : {}),
         ...(msgAttachments.length > 0 ? { attachments: msgAttachments } : {}),
       }
       const nextMsgs = [...baseMsgs, userMsgObj]
-      const nowIso = new Date().toISOString()
       const nextChatHistory = isNew && chatId
         ? [
             {
@@ -2822,6 +2837,7 @@ window.__ModuleLoader__.load({
             conversationId: convId || undefined,
             mode,
             subMode: reqSubMode || undefined,
+            ...(activeObjSubKey ? { objSubmissionKey: activeObjSubKey } : {}),
             dailyModelingId: dailyModelingId || undefined,
             comboLabId: comboLabId || undefined,
             geoQuadCardId: geoQuadCardId || undefined,
@@ -2958,6 +2974,8 @@ window.__ModuleLoader__.load({
             text: res.reply || '（空回复）',
             model: res.model,
             duration: res.durationSeconds,
+            ts: new Date().toISOString(),
+            ...(activeObjSubKey ? { submissionKey: activeObjSubKey } : {}),
           },
         ]
         setState({
@@ -3337,12 +3355,14 @@ window.__ModuleLoader__.load({
         .trim()
     }
 
-    function computeObjQuestionGate(messages, qid) {
+    function computeObjQuestionGate(messages, qid, opts = {}) {
       const qNum = Number(qid)
       if (!Number.isInteger(qNum) || qNum <= 0) {
         return { reviewDone: false, variantIssued: false, variantPassed: false, answerUnlocked: false }
       }
       const msgs = Array.isArray(messages) ? messages : []
+      const targetSubKey = String(opts?.submissionKey || '').trim()
+      const cutoffMs = opts?.latestAt ? Date.parse(String(opts.latestAt)) : NaN
       const qMentionRe = new RegExp(`第\\s*${qNum}\\s*题`)
       const variantTagRe = new RegExp(`\\[\\[OBJ_VARIANT_PASS:${qNum}\\]\\]`)
       const clearedTagRe = new RegExp(`\\[\\[OBJ_CLEARED:${qNum}\\]\\]`)
@@ -3359,6 +3379,12 @@ window.__ModuleLoader__.load({
       for (let i = 0; i < msgs.length; i++) {
         const m = msgs[i]
         if (!m || m.streaming) continue
+        if (targetSubKey && m.submissionKey) {
+          if (String(m.submissionKey).trim() !== targetSubKey) continue
+        } else if (targetSubKey || Number.isFinite(cutoffMs)) {
+          const mMs = m.ts ? Date.parse(String(m.ts)) : NaN
+          if (!Number.isFinite(cutoffMs) || !Number.isFinite(mMs) || mMs < cutoffMs) continue
+        }
         const txt = String(m.text || '')
         if (m.role === 'user') {
           const anyQMatches = [...txt.matchAll(/第\s*(\d+)\s*题/g)]
@@ -3599,7 +3625,10 @@ window.__ModuleLoader__.load({
           curPv?.pid !== finishedPid ||
           state.objAutoStartNext === false ||
           curCleared[String(targetQ)] ||
-          computeObjQuestionGate(curChat.messages || [], targetQ).reviewDone
+          computeObjQuestionGate(curChat.messages || [], targetQ, {
+            submissionKey: curPv?.submissionKey || '',
+            latestAt: curPv?.latestAt || '',
+          }).reviewDone
         ) {
           return
         }
@@ -3625,8 +3654,14 @@ window.__ModuleLoader__.load({
       const clearedQids = []
       let lastNextFocus = null
       const subKey = String(pv.submissionKey || '').trim()
+      const msgCutoffMs = !isLiveReply && pv.latestAt ? Date.parse(String(pv.latestAt)) : NaN
       for (const m of msgs) {
         if (!m || m.role !== 'assistant' || m.streaming) continue
+        if (subKey && m.submissionKey && String(m.submissionKey).trim() !== subKey) continue
+        if (!isLiveReply && !m.submissionKey && (subKey || Number.isFinite(msgCutoffMs))) {
+          const mMs = m.ts ? Date.parse(String(m.ts)) : NaN
+          if (!Number.isFinite(msgCutoffMs) || !Number.isFinite(mMs) || mMs < msgCutoffMs) continue
+        }
         const matches = String(m.text || '').matchAll(/\[\[OBJ_CLEARED:(\d+)\]\]/g)
         for (const match of matches) {
           const qNum = Number(match[1])
@@ -3650,7 +3685,10 @@ window.__ModuleLoader__.load({
         state.objAutoStartNext !== false &&
         state.agyChat?.mode !== 'parent' &&
         state.agyChat?.subMode === 'gesp8-obj-review' &&
-        !computeObjQuestionGate(state.agyChat?.messages || [], lastNextFocus).reviewDone
+        !computeObjQuestionGate(state.agyChat?.messages || [], lastNextFocus, {
+          submissionKey: pv?.submissionKey || '',
+          latestAt: pv?.latestAt || '',
+        }).reviewDone
       ) {
         nextAutoQ = lastNextFocus
       }
@@ -9662,7 +9700,10 @@ window.__ModuleLoader__.load({
                                     )
                                   : null,
                                 (() => {
-                                  const gate = computeObjQuestionGate(chat.messages || [], activeObjQ)
+                                  const gate = computeObjQuestionGate(chat.messages || [], activeObjQ, {
+                                    submissionKey: pv?.submissionKey || '',
+                                    latestAt: pv?.latestAt || '',
+                                  })
                                   const isJudgmentQ = activeObjQ >= 16
                                   const choiceBtns = isJudgmentQ
                                     ? [

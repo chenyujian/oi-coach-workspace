@@ -27,15 +27,39 @@ REM 获取当前时间戳
 for /f "tokens=1-3 delims=/ " %%a in ('date /t') do set D=%%a-%%b-%%c
 for /f "tokens=1-2 delims=: " %%a in ('time /t') do set T=%%a:%%b
 
-REM 1. 检查并保存本次本地练习改动
-git status --porcelain > "%TEMP%\oi_git_status.tmp"
-for %%A in ("%TEMP%\oi_git_status.tmp") do set SIZE=%%~zA
-del "%TEMP%\oi_git_status.tmp" >nul 2>&1
+REM 1. 检查并保存本次本地练习改动（仅白名单路径，绝不 git add -A 误提交无关文件）
+set PATHS=
+for %%P in (training\chat_history training\review_events\win mistakes training\quiz_progress.json training\student_feedback.json training\oj_sync_request.json training\local_cpp_catalog.json) do (
+    if exist "%%P" set PATHS=!PATHS! "%%P"
+)
+
+set SIZE=0
+if defined PATHS (
+    git status --porcelain -- !PATHS! > "%TEMP%\oi_git_status.tmp"
+    for %%A in ("%TEMP%\oi_git_status.tmp") do set SIZE=%%~zA
+    del "%TEMP%\oi_git_status.tmp" >nul 2>&1
+)
 
 if !SIZE! GTR 0 (
     echo [1/3] 检测到新的练习代码或笔记，正在保存...
-    git add -A
-    git commit -m "study(win): auto sync %D% %T%"
+    git add -- !PATHS!
+    if errorlevel 1 (
+        echo [注意] 暂存学习记录失败，请截图发给爸爸处理。
+        if not "%NO_PAUSE%"=="1" pause
+        exit /b 1
+    )
+    git diff --cached --name-only -- !PATHS! > "%TEMP%\oi_git_staged.tmp"
+    set STAGED_SIZE=0
+    for %%A in ("%TEMP%\oi_git_staged.tmp") do set STAGED_SIZE=%%~zA
+    del "%TEMP%\oi_git_staged.tmp" >nul 2>&1
+    if !STAGED_SIZE! GTR 0 (
+        git commit -m "study(win): auto sync %D% %T%" -- !PATHS!
+        if errorlevel 1 (
+            echo [注意] 本地提交失败，学习记录尚未备份上云，请稍后重试或联系爸爸。
+            if not "%NO_PAUSE%"=="1" pause
+            exit /b 1
+        )
+    )
 ) else (
     echo [1/3] 本地没有新的未保存改动。
 )
