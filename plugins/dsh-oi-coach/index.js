@@ -2359,6 +2359,91 @@ export function extractProblemImageFilenames(statement, opts = {}) {
   return extractProblemImageEntries(statement, opts).map((x) => x.file)
 }
 
+export const PAPER_DRILL_TITLES = [
+  '车站时刻表',
+  '四张数字卡',
+  '公园的路牌',
+  '停车场的记录',
+  '储物柜密码',
+  '小岛渡船',
+  '球队传球记录',
+]
+
+export function sanitizePaperDrills(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  const allowedStatus = new Set(['independent', 'assisted', 'retry'])
+  for (let i = 1; i <= PAPER_DRILL_TITLES.length; i++) {
+    const id = String(i)
+    const val = raw[id]
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue
+    const status = String(val.status || '').trim()
+    if (!allowedStatus.has(status)) continue
+    out[id] = {
+      status,
+      ...(typeof val.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.date) ? { date: val.date } : {}),
+      ...(val.updatedAt ? { updatedAt: String(val.updatedAt).slice(0, 40) } : {}),
+      ...(val.note ? { note: String(val.note).trim().slice(0, 120) } : {}),
+    }
+  }
+  return out
+}
+
+export function sanitizeCarriedText(text) {
+  if (!text) return ''
+  return String(text)
+    .replace(/(?:\s*[·•,，]\s*)?(?:昨日|昨晚|昨天)\s*\d+\/\d+/g, '')
+    .replace(/(?:（|\()\s*(?:补完)?剩余\s*\d+\s*题\s*(?:）|\))/g, '')
+    .replace(/昨晚|昨日|昨天/g, '此前')
+    .replace(/（\s*[·•,，]\s*/g, '（')
+    .replace(/\s*[·•,，]\s*）/g, '）')
+    .replace(/\(\s*[·•,，]\s*/g, '(')
+    .replace(/\s*[·•,，]\s*\)/g, ')')
+    .replace(/（\s*）|\(\s*\)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+export function computeAtCoderRatingStats(historyList) {
+  if (!Array.isArray(historyList) || historyList.length === 0) {
+    return { rating: null, peakPerf: null, latestContest: '', ratedCount: 0, latestEndTime: '' }
+  }
+  const rated = historyList
+    .map((entry, idx) => ({ entry, idx, ts: Date.parse(entry?.EndTime || entry?.StartTime || '') }))
+    .filter(({ entry }) => entry && entry.IsRated === true)
+    .sort((a, b) => {
+      const ta = Number.isFinite(a.ts) ? a.ts : -Infinity
+      const tb = Number.isFinite(b.ts) ? b.ts : -Infinity
+      if (ta !== tb) return ta - tb
+      return a.idx - b.idx
+    })
+  if (rated.length === 0) {
+    return { rating: null, peakPerf: null, latestContest: '', ratedCount: 0, latestEndTime: '' }
+  }
+  const latest = rated[rated.length - 1].entry
+  const rawRating = Number(latest.NewRating)
+  const rating = Number.isFinite(rawRating) ? rawRating : null
+  let peakPerf = null
+  for (const { entry } of rated) {
+    const perf = Number(entry.Performance)
+    if (Number.isFinite(perf) && (peakPerf === null || perf > peakPerf)) {
+      peakPerf = perf
+    }
+  }
+  const screenName = String(latest.ContestScreenName || '').trim()
+  const codeMatch = /^([a-z0-9_-]+)\.contest\.atcoder\.jp$/i.exec(screenName)
+  const latestContest = codeMatch
+    ? codeMatch[1].toUpperCase()
+    : String(latest.ContestNameEn || latest.ContestName || '').trim()
+  return {
+    rating,
+    peakPerf,
+    latestContest,
+    ratedCount: rated.length,
+    latestEndTime: String(latest.EndTime || latest.StartTime || ''),
+  }
+}
+
 export function sanitizeDailyPlanConfirmations(raw) {
   const out = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
@@ -2393,7 +2478,10 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
   const objPaperByPid = new Map(objPapers.map((p) => [String(p.pid), p]))
   const comboStages = Array.isArray(data?.combinatorics?.stages) ? data.combinatorics.stages : []
   const confirmations = sanitizeDailyPlanConfirmations(rawDoc?.confirmations)
+  const paperDrillsMap = sanitizePaperDrills(rawDoc?.paperDrills)
   const rawPlans = Array.isArray(rawDoc?.plans) ? rawDoc.plans : []
+  const rcObj = data?.reviewCenter && !data.reviewCenter.unavailable && !data.reviewCenter.blocked ? data.reviewCenter : null
+  const rcItems = Array.isArray(rcObj?.items) ? rcObj.items : []
 
   const weekdayZh = (ymd) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '').trim())
@@ -2420,6 +2508,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
     let canParentConfirm = false
     let parentNote = ''
     let completedDate = ''
+    let weakTrackOut = ''
 
     if (checkType === 'geo_quad_pilot') {
       const total = Number(data?.geoQuad?.summary?.totalPilot || 3)
@@ -2643,14 +2732,67 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
               : `待完成微卡：${targetCard ? targetCard.title : targetCardId}（纸笔不写代码，双关防蒙）`
         if (done) completedDate = toLocalYmd(targetCard?.date)
       } else {
+        const passedOnPlanDateCards = items.filter((it) => it?.status === 'passed' && toLocalYmd(it?.date) === planDate)
+        const drillHitEntry = Object.entries(paperDrillsMap).find(
+          ([, rec]) => rec?.date === planDate && (rec.status === 'independent' || rec.status === 'assisted'),
+        )
+        const paperDrillDoneToday = drillHitEntry
+          ? { id: drillHitEntry[0], title: PAPER_DRILL_TITLES[Number(drillHitEntry[0]) - 1] || `第 ${drillHitEntry[0]} 张` }
+          : null
+        const weakCards = items.filter((it) => it?.stage === 'stage5' || it?.stage === 'stage6')
+        const weakPassed = weakCards.filter((it) => it?.status === 'passed').length
+        const nextWeak = pickPriorityDailyModelingCard(weakCards.filter((it) => it?.status !== 'passed'))
+        const weakTrackText =
+          weakCards.length > 0
+            ? weakPassed >= weakCards.length
+              ? `Stage 5/6 弱项专项：${weakPassed}/${weakCards.length} 全部通关`
+              : `Stage 5/6 弱项专项：${weakPassed}/${weakCards.length}${nextWeak ? ` · 下一张：${nextWeak.title}` : ''}`
+            : ''
         const passedCnt = items.filter((it) => it?.status === 'passed').length
-        const passedOnPlanDate = items.some((it) => it?.status === 'passed' && String(it?.date || '') === planDate)
-        done = passedOnPlanDate || (planDate === todayStr && Boolean(dm.todayPassed))
+        done = passedOnPlanDateCards.length > 0 || (planDate === todayStr && Boolean(dm.todayPassed)) || Boolean(paperDrillDoneToday)
         statusTag = done ? 'done' : passedCnt > 0 ? 'in_progress' : 'todo'
-        progressText = done
-          ? `⭐ ${planDate === todayStr ? '今日' : planDate} 已完成 5 分钟建模打卡`
-          : `当前累计已过 ${passedCnt}/${total} 关（${planDate === todayStr ? '今日' : planDate} 待打卡）`
+        const dateLabel = planDate === todayStr ? '今日' : planDate
+        if (passedOnPlanDateCards.length > 0) {
+          progressText = `⭐ ${dateLabel}已打卡：${passedOnPlanDateCards.map((c) => c.title).join('、')}`
+        } else if (paperDrillDoneToday) {
+          progressText = `⭐ ${dateLabel}已完成纸笔短练第 ${paperDrillDoneToday.id} 张「${paperDrillDoneToday.title}」（与建模打卡共用今日短练名额）`
+        } else if (done) {
+          progressText = `⭐ ${dateLabel}已完成 5 分钟建模打卡`
+        } else {
+          progressText = `当前累计已过 ${passedCnt}/${total} 关（${dateLabel}待打卡）`
+        }
         if (done) completedDate = planDate
+        if (weakTrackText) weakTrackOut = weakTrackText
+      }
+    } else if (checkType === 'review_center_item') {
+      const targetId = String(check.itemId || '').trim()
+      const targetContest = String(check.contest || '').trim()
+      const rcItem = rcItems.find(
+        (it) => (targetId && String(it?.id || '') === targetId) || (targetContest && String(it?.contest || '') === targetContest),
+      )
+      if (!rcItem) {
+        done = false
+        statusTag = 'todo'
+        progressText = '周复习记录待同步'
+      } else {
+        const pidLabel = String(rcItem.variant || rcItem.pid || '').toUpperCase()
+        done =
+          rcItem.step === 'done' ||
+          (rcItem.changed === todayStr && ['checking', 'told', 'transfer'].includes(rcItem.step)) ||
+          rcItem.oral === todayStr ||
+          rcItem.independent === todayStr ||
+          rcItem.transfer === todayStr
+        statusTag = done ? 'done' : rcItem.opened ? 'in_progress' : 'todo'
+        if (rcItem.step === 'oral') progressText = `待闭卷口述（${pidLabel} · 开放日 ${rcItem.due || todayStr}）`
+        else if (rcItem.step === 'rewrite') progressText = `待空白独立重写（${pidLabel}）`
+        else if (rcItem.step === 'variant') progressText = `待换题闭卷口述（${pidLabel}）`
+        else if (rcItem.step === 'learn') progressText = `待重新理解（${pidLabel}）`
+        else if (rcItem.step === 'told') progressText = '✓ 已自述讲完，等待家长确认'
+        else if (rcItem.step === 'checking') progressText = '✓ 已独立提交，等待同步与家长核对'
+        else if (rcItem.step === 'transfer') progressText = '✓ 口述已通过，待家长安排换题'
+        else if (rcItem.step === 'done') progressText = '✓ 已完成复习闭环'
+        else progressText = `当前进度：${rcItem.step || '待继续'}`
+        if (done) completedDate = rcItem.changed || todayStr
       }
     } else if (checkType === 'parent_confirm') {
       const rec = confirmations[id]
@@ -2683,6 +2825,8 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       statusTag,
       progressText,
       canParentConfirm,
+      ...(weakTrackOut ? { weakTrackText: weakTrackOut } : {}),
+      ...(rawItem?.budgetOverflow ? { budgetOverflow: true } : {}),
       ...(completedDate ? { completedDate } : {}),
       ...(rawItem?.carriedFrom ? { carriedFrom: String(rawItem.carriedFrom) } : {}),
       ...(parentNote ? { parentNote } : {}),
@@ -2734,8 +2878,20 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
   const upcomingPlan = evaluatedPlans.find((p) => p.date > todayStr) || null
   const recentPlan = [...evaluatedPlans].reverse().find((p) => p.date < todayStr) || null
 
+  const dueReviewCenterItem = rcObj
+    ? (rcObj.mainId ? rcItems.find((i) => String(i?.id || '') === String(rcObj.mainId)) : null) ||
+      (rcObj.served
+        ? rcItems.find((i) => i?.changed === todayStr && ['checking', 'told', 'transfer', 'done'].includes(i?.step))
+        : null) ||
+      null
+    : null
+
   let autoTodayPlan = null
-  if (!todayPlan && !upcomingPlan && evalCtx.autoGenerateToday !== false) {
+  const shouldAutoGenerateToday =
+    !todayPlan &&
+    evalCtx.autoGenerateToday !== false &&
+    (!upcomingPlan || Boolean(recentPlan) || upcomingPlan.date > tomorrowStr || Boolean(dueReviewCenterItem))
+  if (shouldAutoGenerateToday) {
     const autoRawItems = []
     const seenIds = new Set()
     const carriedObjPids = new Set()
@@ -2761,7 +2917,12 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
         if (seenIds.has(rawId)) continue
         seenIds.add(rawId)
         carriedCount += 1
-        autoRawItems.push({ ...rawIt, carriedFrom: recentPlan.date })
+        autoRawItems.push({
+          ...rawIt,
+          title: sanitizeCarriedText(rawIt?.title),
+          subtitle: sanitizeCarriedText(rawIt?.subtitle),
+          carriedFrom: recentPlan.date,
+        })
         if (ev.checkType === 'daily_modeling' && rawIt?.required !== false) hasRequiredDm = true
         if (ev.checkType === 'obj_paper_clear' || ev.checkType === 'obj_paper_score') {
           if (rawIt?.check?.pid) carriedObjPids.add(String(rawIt.check.pid).trim())
@@ -3114,14 +3275,79 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       }
     }
 
+    if (dueReviewCenterItem && !autoRawItems.some((it) => it?.check?.type === 'review_center_item')) {
+      const stepLabelMap = {
+        oral: '闭卷口述',
+        rewrite: '独立重写',
+        variant: '换题口述',
+        learn: '重新理解',
+        told: '周复习',
+        checking: '周复习',
+        transfer: '周复习',
+        done: '周复习',
+      }
+      const stepLabel = stepLabelMap[dueReviewCenterItem.step] || '周复习'
+      const rcPid = String(dueReviewCenterItem.variant || dueReviewCenterItem.pid || '').toUpperCase()
+      autoRawItems.push({
+        id: `auto-${todayStr}-rc-${dueReviewCenterItem.contest}`,
+        title: `延迟复习｜${stepLabel} ${rcPid}`,
+        subtitle: '来自周复习中心（原状态同步，不写第二份进度）',
+        category: 'review',
+        estMinutes: 15,
+        required: true,
+        check: {
+          type: 'review_center_item',
+          itemId: dueReviewCenterItem.id,
+          contest: dueReviewCenterItem.contest,
+        },
+        action: {
+          kind: 'review_center',
+          itemId: dueReviewCenterItem.id,
+          contest: dueReviewCenterItem.contest,
+          label: '🔁 去复习中心继续 →',
+        },
+      })
+    }
+
     if (autoRawItems.length > 0) {
       const reqRaw = autoRawItems.filter((it) => it.required !== false)
       const optRaw = autoRawItems.filter((it) => it.required === false)
-      const dmFirstReq = [
-        ...reqRaw.filter((it) => it?.check?.type === 'daily_modeling'),
-        ...reqRaw.filter((it) => it?.check?.type !== 'daily_modeling'),
-      ]
-      const orderedRaw = [...dmFirstReq, ...optRaw].map((it, idx) => ({ ...it, order: idx + 1 }))
+
+      // 冷静日预算：默认只保留「1 个短练 + 1 个主任务」（加轻量的家长口述抽查），多余必做自动折叠到「有精力再做」
+      const dmReqAll = reqRaw.filter((it) => it?.check?.type === 'daily_modeling')
+      const keptDm = dmReqAll.slice(0, 1)
+      const overflowDm = dmReqAll.slice(1).map((it) => ({ ...it, required: false, budgetOverflow: true }))
+      const parentCheckReq = reqRaw.filter((it) => it?.check?.type === 'parent_confirm')
+      const otherReq = reqRaw.filter((it) => it?.check?.type !== 'daily_modeling' && it?.check?.type !== 'parent_confirm')
+
+      const mainPriority = (it) => {
+        const t = String(it?.check?.type || '')
+        if (t === 'review_center_item') return 1
+        if (t === 'obj_paper_score') return 2
+        if (t === 'obj_paper_clear') return 3
+        if (t === 'oj_ac') return 4
+        if (t === 'geo_quad_retest' || t === 'geo_quad_pilot') return 5
+        if (t === 'combo_stage' || t === 'combo_exam') return 6
+        return 7
+      }
+
+      const keptShortGeo = []
+      let mainCandidates = otherReq
+      if (keptDm.length === 0) {
+        const geoIdx = mainCandidates.findIndex((it) => it?.check?.type === 'geo_quad_retest' || it?.check?.type === 'geo_quad_pilot')
+        if (geoIdx >= 0) {
+          keptShortGeo.push(mainCandidates[geoIdx])
+          mainCandidates = mainCandidates.filter((_, i) => i !== geoIdx)
+        }
+      }
+      const sortedMain = [...mainCandidates].sort((a, b) => mainPriority(a) - mainPriority(b))
+      const keptMain = sortedMain.slice(0, 1)
+      const overflowMain = sortedMain.slice(1).map((it) => ({ ...it, required: false, budgetOverflow: true }))
+
+      const orderedRaw = [...keptDm, ...keptShortGeo, ...keptMain, ...parentCheckReq, ...overflowDm, ...overflowMain, ...optRaw].map((it, idx) => ({
+        ...it,
+        order: idx + 1,
+      }))
       const evaluatedAutoItems = orderedRaw.map((it, idx) => evaluateItem(it, idx, todayStr))
       const focusNames = evaluatedAutoItems
         .filter((it) => it.required)
@@ -3164,6 +3390,23 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
           ? '最近一次任务单'
           : '暂无任务单'
 
+  const paperDrills = {
+    total: PAPER_DRILL_TITLES.length,
+    items: PAPER_DRILL_TITLES.map((title, i) => {
+      const id = String(i + 1)
+      if (isChildPlatform) return { id, title }
+      const rec = paperDrillsMap[id]
+      return {
+        id,
+        title,
+        status: rec?.status || '',
+        date: rec?.date || '',
+        updatedAt: rec?.updatedAt || '',
+        ...(rec?.note ? { note: rec.note } : {}),
+      }
+    }),
+  }
+
   return {
     today: todayStr,
     isTomorrow: Boolean(activePlan && activePlan.date === tomorrowStr),
@@ -3171,6 +3414,8 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
     modeLabel,
     activeDate: activePlan?.date || '',
     activePlan,
+    upcomingPreview: upcomingPlan && activePlan?.date !== upcomingPlan.date ? upcomingPlan : null,
+    paperDrills,
     plans: evaluatedPlans,
   }
 }
@@ -3816,10 +4061,13 @@ function computeDynamicSolvedStats(solvedList, solvedTimelineMd = '') {
   return { platSolved, uniqueAc: roots.size }
 }
 
-function buildOverviewStats(allSubs, solved, unsolvedCleaned, mistakeCards, platformMtimes, workspace, solvedTimelineMd = '') {
+export function buildOverviewStats(allSubs, solved, unsolvedCleaned, mistakeCards, platformMtimes, workspace, solvedTimelineMd = '', atcoderHistory = []) {
   const now = Date.now()
   const dayMs = 86400 * 1000
   const cutoff30 = now - 30 * dayMs
+  const normPlatKey = (p) => String(p || '').trim().replace(/^号爸(?=\(|$)/, '好吧')
+  const isObjectiveSub = (s) =>
+    String(s?.platform || '') === '信奥李拜天' && GESP8_OBJ_PID_SET.has(String(s?.pid || '').trim())
 
   const verdictsAll = {}
   const platCounts = { 信奥李拜天: 0, 洛谷: 0, 号爸平台: 0, AtCoder: 0 }
@@ -3842,23 +4090,41 @@ function buildOverviewStats(allSubs, solved, unsolvedCleaned, mistakeCards, plat
     }
   }
 
-  // Recent 30-day KPIs (Argon Goodhart-proof metrics)
+  // Recent 30-day KPIs (编程题按首次 AC 前提交数计，客观卷单独分离统计)
   const r30Verdicts = {}
-  const r30ByProb = new Map()
+  const r30ProgByProb = new Map()
+  const recent30Obj = []
   for (const s of recent30) {
     r30Verdicts[s.verdict] = (r30Verdicts[s.verdict] || 0) + 1
-    const key = `${s.platform}:${s.pid}`
-    if (!r30ByProb.has(key)) r30ByProb.set(key, [])
-    r30ByProb.get(key).push(s)
+    if (isObjectiveSub(s)) {
+      recent30Obj.push(s)
+      continue
+    }
+    const key = `${normPlatKey(s.platform)}:${s.pid}`
+    if (!r30ProgByProb.has(key)) r30ProgByProb.set(key, [])
+    r30ProgByProb.get(key).push(s)
   }
 
   let probsTotal30 = 0
-  let probsRunaway30 = 0 // >= 4 submissions on same problem
-  for (const list of r30ByProb.values()) {
+  let probsRunaway30 = 0 // >= 4 submissions up to first AC on same programming problem
+  for (const list of r30ProgByProb.values()) {
     probsTotal30 += 1
-    if (list.length >= 4) probsRunaway30 += 1
+    const ordered = list
+      .map((s, idx) => ({ s, idx, ts: Date.parse(s.timestamp || s.date || '') }))
+      .sort((a, b) => {
+        const ta = Number.isFinite(a.ts) ? a.ts : 0
+        const tb = Number.isFinite(b.ts) ? b.ts : 0
+        if (ta !== tb) return ta - tb
+        return a.idx - b.idx
+      })
+      .map((x) => x.s)
+    const acIdx = ordered.findIndex((s) => String(s?.verdict || '').toUpperCase() === 'AC')
+    const attempts = acIdx >= 0 ? acIdx + 1 : ordered.length
+    if (attempts >= 4) probsRunaway30 += 1
   }
   const runawayRate30 = probsTotal30 > 0 ? Math.round((probsRunaway30 / probsTotal30) * 100) : 0
+  const objSubs30d = recent30Obj.length
+  const objPapers30d = new Set(recent30Obj.map((s) => String(s?.pid || '').trim()).filter(Boolean)).size
 
   const lateAc30 = recent30Late.filter((s) => s.verdict === 'AC').length
   const lateCount30 = recent30Late.length
@@ -3886,9 +4152,27 @@ function buildOverviewStats(allSubs, solved, unsolvedCleaned, mistakeCards, plat
   }
   retentionPool.sort((a, b) => b.attempts - a.attempts || a.ageDays - b.ageDays)
 
-  // Always surface known high-value retention regressions (e.g. LIS / 垃圾陷阱) if present
-  const recent7Days = recent30.filter((s) => Date.parse(s.timestamp || '') >= now - 7 * dayMs)
-  const recent7Ac = new Set(recent7Days.filter((s) => s.verdict === 'AC').map((s) => `${s.platform}:${s.pid}`)).size
+  // 近 7 天新过：按每道题全历史首次 AC 时间判定，重交旧题不虚增
+  const cutoff7 = now - 7 * dayMs
+  const recent7Days = recent30.filter((s) => Date.parse(s.timestamp || '') >= cutoff7)
+  const firstAcTsByProb = new Map()
+  const recordFirstAc = (item) => {
+    const pid = String(item?.pid || '').trim()
+    if (!pid || isObjectiveSub(item)) return
+    const ts = Date.parse(item?.timestamp || (item?.date ? `${item.date}T00:00:00+08:00` : ''))
+    if (!Number.isFinite(ts)) return
+    const key = `${normPlatKey(item?.platform)}:${pid}`
+    const prev = firstAcTsByProb.get(key)
+    if (prev === undefined || ts < prev) firstAcTsByProb.set(key, ts)
+  }
+  for (const item of solved || []) recordFirstAc(item)
+  for (const s of allSubs || []) {
+    if (String(s?.verdict || '').toUpperCase() === 'AC') recordFirstAc(s)
+  }
+  let recent7Ac = 0
+  for (const ts of firstAcTsByProb.values()) {
+    if (ts >= cutoff7) recent7Ac += 1
+  }
 
   const nowDate = new Date()
   const localHour = nowDate.getHours()
@@ -3897,14 +4181,17 @@ function buildOverviewStats(allSubs, solved, unsolvedCleaned, mistakeCards, plat
   const isWarningZone = localHour === 21 && localMin < 15
 
   const { platSolved, uniqueAc } = computeDynamicSolvedStats(solved, solvedTimelineMd)
+  const atcStats = computeAtCoderRatingStats(atcoderHistory)
 
   return {
     workspace,
     student: {
       name: '麒麒（陈彦旭）',
       grade: '小学六年级',
-      atcoderRating: 293,
-      atcoderPeakPerf: 1136,
+      atcoderRating: atcStats.rating,
+      atcoderPeakPerf: atcStats.peakPerf,
+      atcoderLatestContest: atcStats.latestContest,
+      atcoderRatedCount: atcStats.ratedCount,
       oilibaitianRank: 'No.14 (RP 253.55)',
     },
     clock: {
@@ -3929,6 +4216,8 @@ function buildOverviewStats(allSubs, solved, unsolvedCleaned, mistakeCards, plat
       probsAttempted: probsTotal30,
       runawayProbs: probsRunaway30,
       runawayRate: runawayRate30,
+      objSubs30d,
+      objPapers30d,
       lateCount: lateCount30,
       lateAc: lateAc30,
       lateShare: lateShare30,
@@ -5210,11 +5499,12 @@ export function apply(ctx, config) {
       await syncLocalStudyCatalog(false)
     }
     const syncDir = path.join(workspace, 'training/sync_logs')
-    const [allSubs, solved, oiRecords, oiActivities, quizProg, feedbackDoc, localCatalog, solvedMd, unsolvedCleaned, mistakeCards, courseNotes, mOi, mLg, mHb, mAc, agyStatus] = await Promise.all([
+    const [allSubs, solved, oiRecords, oiActivities, atcoderHistory, quizProg, feedbackDoc, localCatalog, solvedMd, unsolvedCleaned, mistakeCards, courseNotes, mOi, mLg, mHb, mAc, agyStatus] = await Promise.all([
       readJsonFile(path.join(syncDir, 'all_submissions_timeline.json')),
       readJsonFile(path.join(syncDir, 'solved_timeline.json')),
       readJsonFile(path.join(syncDir, 'oilibaitian_uid79_records.json')),
       readJsonFile(path.join(syncDir, 'oilibaitian_uid79_activities.json')),
+      readJsonFile(path.join(syncDir, 'atcoder_chenyanxu_history.json')),
       readJsonFile(path.join(workspace, 'training', 'quiz_progress.json')),
       readJsonFile(path.join(workspace, 'training', 'student_feedback.json')),
       readJsonFile(localCatalogPath),
@@ -5262,6 +5552,7 @@ export function apply(ctx, config) {
       { oilibaitian: mOi, luogu: mLg, haoba: mHb, atcoder: mAc },
       workspace,
       solvedMd,
+      atcoderHistory || [],
     )
     const attemptedObjPids = new Set(
       (Array.isArray(oiRecords) ? oiRecords : [])
@@ -5288,6 +5579,14 @@ export function apply(ctx, config) {
     data.dailyModeling = await buildDailyModelingData(workspace, quizProg?.dailyModeling || {})
     data.combinatorics = await buildCombinatoricsData(workspace, quizProg?.combinatorics || {})
     data.geoQuad = await buildGeoQuadData(workspace, quizProg?.geoQuadPilot || {})
+    if (reviewCenter) {
+      try {
+        data.reviewCenter = await reviewCenter.overview(quizProg)
+      } catch {
+        // 坏的同步文件不能影响原学习台，也不能误作空记录继续写入。
+        data.reviewCenter = { unavailable: true }
+      }
+    }
     data.dailyPlan = await buildDailyPlanData(workspace, {
       todayStr: localDateStamp(),
       data,
@@ -5303,14 +5602,6 @@ export function apply(ctx, config) {
         const { clearSpanSec: _cs, avgSecPerQ: _aq, suspectedFastClear: _sf, ...safePaper } = p
         return safePaper
       })
-    }
-    if (reviewCenter && includeAgy) {
-      try {
-        data.reviewCenter = await reviewCenter.overview(quizProg)
-      } catch {
-        // 坏的同步文件不能影响原学习台，也不能误作空记录继续写入。
-        data.reviewCenter = { unavailable: true }
-      }
     }
     data.localCppCatalog = localCatalog || null
     const oaCfg = await resolveOpenAiConfig(workspace)
@@ -7427,6 +7718,10 @@ export function apply(ctx, config) {
       }
       // 优先攻克 Stage 5（状态瘦身）→ Stage 6（量纲找茬），再推进其他待练新卡
       const nextTodo = pickPriorityDailyModelingCard(items)
+      const weakCards = items.filter((it) => it.stage === 'stage5' || it.stage === 'stage6')
+      const weakPassed = weakCards.filter((it) => it.status === 'passed').length
+      const nextWeak = pickPriorityDailyModelingCard(weakCards.filter((it) => it.status !== 'passed'))
+      const todayPassedTitles = items.filter((it) => it.status === 'passed' && it.date === todayStr).map((it) => it.title)
       return {
         updatedAt: String(doc.updatedAt || ''),
         stages,
@@ -7435,6 +7730,13 @@ export function apply(ctx, config) {
         passedCount,
         pausedCount,
         todayPassed,
+        todayPassedTitles,
+        weakSummary: {
+          passedCount: weakPassed,
+          total: weakCards.length,
+          nextId: nextWeak ? nextWeak.id : null,
+          nextTitle: nextWeak ? nextWeak.title : '',
+        },
         streakDays,
         recommendedId: nextTodo ? nextTodo.id : null,
       }
@@ -9312,6 +9614,46 @@ export function apply(ctx, config) {
     }
   }
 
+  async function handlePaperDrills(_req, res) {
+    try {
+      const drillPath = path.join(workspace, 'courses', 'math_lab', 'paper_drills_7.html')
+      const html = await fs.readFile(drillPath, 'utf8')
+      const buf = Buffer.from(html, 'utf8')
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'content-length': String(buf.length),
+        'cache-control': 'no-store',
+      })
+      res.end(buf)
+    } catch (err) {
+      return sendJson(res, { ok: false, error: `七次纸笔短练加载失败: ${err?.message || err}` }, 404)
+    }
+  }
+
+  async function handleOpenPaperDrills(req, res) {
+    if ((req.method || 'GET').toUpperCase() !== 'POST') {
+      return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
+    }
+    try {
+      const drillPath = path.join(workspace, 'courses', 'math_lab', 'paper_drills_7.html')
+      await fs.access(drillPath)
+      const host = String(req.headers?.host || '').trim()
+      const target = /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host)
+        ? `http://${host}/dsh-oi-coach/paper-drills`
+        : drillPath
+      if (process.platform === 'darwin') {
+        await runHiddenExecFile('open', [target], { timeout: 5000 })
+      } else if (process.platform === 'win32') {
+        await runHiddenExecFile('rundll32.exe', ['url.dll,FileProtocolHandler', target], { timeout: 5000 })
+      } else {
+        await runHiddenExecFile('xdg-open', [target], { timeout: 5000 })
+      }
+      return sendJson(res, { ok: true, target }, 200)
+    } catch (err) {
+      return sendJson(res, { ok: false, error: `打开浏览器失败: ${err?.message || err}` }, 500)
+    }
+  }
+
   async function handleOpenOj(req, res) {
     if ((req.method || 'GET').toUpperCase() !== 'POST') {
       return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
@@ -10673,6 +11015,44 @@ export function apply(ctx, config) {
         return sendJson(res, { ok: false, error: '仅限 Mac 家长端凭口令操作每日任务确认' }, 403)
       }
       const action = String(body?.action || '').trim()
+      const planPath = path.join(workspace, 'profile', 'daily_plan.json')
+      if (action === 'set_paper_drill') {
+        const drillId = String(body?.drillId || '').trim()
+        if (!/^[1-7]$/.test(drillId)) {
+          return sendJson(res, { ok: false, error: 'drillId 须为 1~7' }, 400)
+        }
+        const status = String(body?.status || '').trim()
+        if (!['independent', 'assisted', 'retry', 'clear'].includes(status)) {
+          return sendJson(res, { ok: false, error: 'status 须为 independent / assisted / retry / clear' }, 400)
+        }
+        const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 120) : ''
+        await runWithQuizProgressLock(async () => {
+          const doc = (await readJsonFile(planPath)) || { version: 1, updatedAt: '', confirmations: {}, paperDrills: {}, plans: [] }
+          const cleanDrills = sanitizePaperDrills(doc.paperDrills)
+          const nowIso = new Date().toISOString()
+          if (status === 'clear') {
+            delete cleanDrills[drillId]
+          } else {
+            cleanDrills[drillId] = {
+              status,
+              date: localDateStamp(),
+              updatedAt: nowIso,
+              ...(note ? { note } : {}),
+            }
+          }
+          const nextDoc = {
+            ...doc,
+            version: doc.version || 1,
+            updatedAt: nowIso,
+            paperDrills: cleanDrills,
+            plans: Array.isArray(doc.plans) ? doc.plans : [],
+          }
+          await writeFileAtomic(planPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
+          scheduleAutoSync('daily-plan', 3000)
+        })
+        const overview = await loadOverviewData(false)
+        return sendJson(res, { ok: true, drillId, status, dailyPlan: overview.dailyPlan }, 200)
+      }
       if (action !== 'confirm_item') {
         return sendJson(res, { ok: false, error: '不支持的 action' }, 400)
       }
@@ -10684,7 +11064,6 @@ export function apply(ctx, config) {
       const confirmed = Boolean(body?.confirmed)
       const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 200) : ''
 
-      const planPath = path.join(workspace, 'profile', 'daily_plan.json')
       const txRes = await runWithQuizProgressLock(async () => {
         const doc = await readJsonFile(planPath)
         if (!doc || !Array.isArray(doc.plans)) {
@@ -11060,11 +11439,13 @@ export function apply(ctx, config) {
       [`${API_BASE}/study-folders`, handleStudyFolders],
       [`${API_BASE}/local-cpp-file`, handleLocalCppFile],
       [`${API_BASE}/open-math-lab`, handleOpenMathLab],
+      [`${API_BASE}/open-paper-drills`, handleOpenPaperDrills],
       [`${API_BASE}/open-oj`, handleOpenOj],
       [`${API_BASE}/chat-image`, handleChatImage],
       [`${API_BASE}/problem-image`, handleProblemImage],
       [`${API_BASE}/problem-preview`, handleProblemPreview],
       ['/dsh-oi-coach/math-lab', handleMathLab],
+      ['/dsh-oi-coach/paper-drills', handlePaperDrills],
     ]
     for (const [routePath, handler] of routes) {
       child.effect(() =>

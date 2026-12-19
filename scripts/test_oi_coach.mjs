@@ -209,9 +209,11 @@ await test('Route & tool registration completeness', async () => {
     '/dsh-oi-coach/api/feedback',
     '/dsh-oi-coach/api/static-check',
     '/dsh-oi-coach/api/open-math-lab',
+    '/dsh-oi-coach/api/open-paper-drills',
     '/dsh-oi-coach/api/open-oj',
     '/dsh-oi-coach/api/problem-preview',
     '/dsh-oi-coach/math-lab',
+    '/dsh-oi-coach/paper-drills',
   ]
   for (const r of expectedRoutes) assert.ok(routes.has(r), `Missing route: ${r}`)
   assert.ok(tools.has('save_mistake_card'), 'Missing tool save_mistake_card')
@@ -3094,7 +3096,7 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.ok(flattenText(tree).includes('桥接本地「C++学习」工作区') && flattenText(tree).includes('combo.cpp'), 'Local C++ study folder tab did not render synced catalog')
   findButtons(tree).find((b) => flattenText(b).includes('成长')).props.onClick()
   tree = slots.main()
-  assert.ok(flattenText(tree).includes('四平台累计独立 AC'))
+  assert.ok(flattenText(tree).includes('四平台去重通过题数'))
   assert.ok(flattenText(tree).includes('家长端教研与数据同步') && flattenText(tree).includes('一键同步四平台'), 'Mac parent mode should show parent 4-OJ sync button')
 
   // Open a doc shortcut -> verify DocModal renders rich math, table, details
@@ -3881,9 +3883,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.11, stale wording cleanup & v1.6.11 fixes assertions
+      // 5. Version 1.6.12, stale wording cleanup & v1.6.12 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.11', 'package.json version must be 1.6.11')
+      assert.equal(pkgJson.version, '1.6.12', 'package.json version must be 1.6.12')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3891,7 +3893,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.11') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.11 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.12') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.12 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3909,7 +3911,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.11'",
+        "APP_VERSION = '1.6.12'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5440,15 +5442,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.11
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.11'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.11 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.12
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.12'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.12 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.11'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.11 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.12'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.12 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -9142,6 +9144,264 @@ await test('v1.6.11 Batch 2 & anti-fatigue pacing: per-submission obj gate, same
   assert.ok(fbVid && fbVid.status === 'reviewed' && fbVid.reply.includes('Ctrl+V'), 'Expected reply to video feedback')
 
   return 'Issue 02 subKey gate + Issue 03 low-score retest cap + Issue 04 sync semantics + Issue 08 NFKC/non-contradictory copy + anti-fatigue pacing verified'
+})
+
+await test('v1.6.12 Batch 3: dynamic AtCoder/KPIs, calm daily plan, review-center surfacing, weak-track separation & paper drills', async () => {
+  // 1. computeAtCoderRatingStats on real repo file & edge cases
+  const realHist = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'sync_logs', 'atcoder_chenyanxu_history.json'), 'utf8'))
+  const realAtc = pluginMod.computeAtCoderRatingStats(realHist)
+  assert.equal(realAtc.rating, 398, `Expected real AtCoder rating 398, got ${realAtc.rating}`)
+  assert.equal(realAtc.peakPerf, 1146, `Expected real AtCoder peakPerf 1146, got ${realAtc.peakPerf}`)
+  assert.equal(realAtc.latestContest, 'ABC488', `Expected latest rated contest ABC488, got ${realAtc.latestContest}`)
+  assert.equal(realAtc.ratedCount, 23, `Expected 23 rated contests, got ${realAtc.ratedCount}`)
+
+  const edgeAtc = pluginMod.computeAtCoderRatingStats([
+    { IsRated: true, NewRating: 350, Performance: 900, ContestScreenName: 'abc401.contest.atcoder.jp', EndTime: '2026-10-01T22:40:00+09:00' },
+    { IsRated: false, NewRating: 999, Performance: 2500, ContestScreenName: 'abc499.contest.atcoder.jp', EndTime: '2026-12-18T22:40:00+09:00' },
+    { IsRated: true, NewRating: 310, Performance: 1200, ContestScreenName: 'abc400.contest.atcoder.jp', EndTime: '2026-09-20T22:40:00+09:00' },
+  ])
+  assert.equal(edgeAtc.rating, 350, 'Out-of-order rated history must pick latest chronological rated contest & ignore unrated')
+  assert.equal(edgeAtc.peakPerf, 1200)
+  assert.equal(edgeAtc.latestContest, 'ABC401')
+  const emptyAtc = pluginMod.computeAtCoderRatingStats([])
+  assert.equal(emptyAtc.rating, null)
+  assert.equal(emptyAtc.peakPerf, null)
+
+  // 2. buildOverviewStats: objective papers excluded from programming runaway rate; post-AC re-submits ignored; recent7Ac first-AC only
+  const now = Date.now()
+  const day = 86400 * 1000
+  const isoAgo = (days) => new Date(now - days * day).toISOString()
+  const dateAgo = (days) => isoAgo(days).slice(0, 10)
+  const synthSubs = [
+    // Objective paper #1694 with 5 subs in 30d -> must NOT count toward programming runaway
+    ...Array.from({ length: 5 }, (_, i) => ({ platform: '信奥李拜天', pid: '1694', verdict: i === 4 ? 'AC' : 'WA', timestamp: isoAgo(10 - i), date: dateAgo(10 - i) })),
+    // Programming problem A: 1st try AC (20d ago), then 4 re-submits in last 2d -> NOT runaway, NOT recent7Ac
+    { platform: '信奥李拜天', pid: '9001', verdict: 'AC', timestamp: isoAgo(20), date: dateAgo(20) },
+    ...Array.from({ length: 4 }, (_, i) => ({ platform: '信奥李拜天', pid: '9001', verdict: 'AC', timestamp: isoAgo(2 - i * 0.1), date: dateAgo(2) })),
+    // Programming problem B: 3 WA + 1 AC (within last 3d) -> runaway AND recent7Ac
+    { platform: '洛谷', pid: 'P9002', verdict: 'WA', timestamp: isoAgo(5), date: dateAgo(5) },
+    { platform: '洛谷', pid: 'P9002', verdict: 'WA', timestamp: isoAgo(4), date: dateAgo(4) },
+    { platform: '洛谷', pid: 'P9002', verdict: 'WA', timestamp: isoAgo(3.5), date: dateAgo(3.5) },
+    { platform: '洛谷', pid: 'P9002', verdict: 'AC', timestamp: isoAgo(3), date: dateAgo(3) },
+  ]
+  const synthSolved = [
+    { platform: '信奥李拜天', pid: '9001', title: '旧题', timestamp: isoAgo(20), date: dateAgo(20) },
+    { platform: '洛谷', pid: 'P9002', title: '新题', timestamp: isoAgo(3), date: dateAgo(3) },
+  ]
+  const ovStats = pluginMod.buildOverviewStats(synthSubs, synthSolved, [], [], {}, REPO_ROOT, '', realHist)
+  assert.equal(ovStats.student.atcoderRating, 398)
+  assert.equal(ovStats.student.atcoderPeakPerf, 1146)
+  assert.equal(ovStats.student.atcoderLatestContest, 'ABC488')
+  assert.equal(ovStats.kpis30d.probsAttempted, 2, 'Objective paper #1694 must be excluded from programming probsAttempted')
+  assert.equal(ovStats.kpis30d.runawayProbs, 1, 'Only P9002 (3 WA + 1 AC) should count as runaway; 9001 had 1st-try AC')
+  assert.equal(ovStats.kpis30d.runawayRate, 50)
+  assert.equal(ovStats.kpis30d.objPapers30d, 1)
+  assert.equal(ovStats.kpis30d.objSubs30d, 5)
+  assert.equal(ovStats.kpis30d.recent7Ac, 1, 'Re-AC of old problem 9001 must NOT inflate recent7Ac')
+
+  // 3. Issue 06: future plan does NOT hide today's auto-plan + upcomingPreview + stale wording cleanup + reviewCenter + calm budget
+  const rcMain = { id: 'ev-abc487', contest: 'abc487', pid: 'abc487_c', step: 'oral', due: '2026-12-19', changed: '2026-12-12', opened: false }
+  const issue6Doc = {
+    version: 1,
+    plans: [
+      {
+        date: '2026-12-15',
+        title: '周二',
+        items: [
+          {
+            id: 'carry-combo',
+            order: 1,
+            title: '攻克排列组合第 4 关（补完剩余 3 题）',
+            subtitle: '昨晚已完成前 1 题，昨日 34/50',
+            category: 'combinatorics',
+            estMinutes: 30,
+            required: true,
+            check: { type: 'combo_stage', stage: 4 },
+            action: { kind: 'combinatorics', stage: 4 },
+          },
+          {
+            id: 'carry-oj',
+            order: 2,
+            title: '完成作业 #1562（昨日 10/100）',
+            subtitle: '先合上昨晚的对话再写',
+            category: 'coding',
+            estMinutes: 40,
+            required: true,
+            check: { type: 'oj_ac', pid: '1562' },
+            action: { kind: 'coach_problem', pid: '1562' },
+          },
+        ],
+      },
+      {
+        date: '2026-12-21',
+        title: '下周预排计划',
+        items: [{ id: 'fut-1', order: 1, title: '预排题', category: 'general', estMinutes: 20, required: true, check: { type: 'manual' } }],
+      },
+    ],
+  }
+  const issue6Data = {
+    dailyModeling: {
+      total: 10,
+      recommendedId: 'dm-w1',
+      todayPassed: true,
+      items: [
+        { id: 'dm-1', stage: 'stage1', title: '不变量入门', status: 'passed', date: '2026-12-19' },
+        { id: 'dm-w1', stage: 'stage5', title: '状态瘦身①', status: 'pending', date: '' },
+        { id: 'dm-w2', stage: 'stage6', title: '量纲找茬①', status: 'pending', date: '' },
+      ],
+    },
+    combinatorics: { stages: [{ id: 's4', order: 4, questions: [{ status: 'pending' }, { status: 'pending' }] }] },
+    reviewCenter: { unavailable: false, blocked: false, served: false, mainId: 'ev-abc487', items: [rcMain] },
+  }
+  const issue6Res = pluginMod.evaluateDailyPlanData(issue6Doc, { todayStr: '2026-12-19', data: issue6Data, isChildPlatform: false })
+  assert.equal(issue6Res.mode, 'today', 'Future 2026-12-21 plan must NOT hide today auto-plan when recent plan exists')
+  assert.equal(issue6Res.activeDate, '2026-12-19')
+  assert.equal(issue6Res.upcomingPreview?.date, '2026-12-21', 'upcomingPreview must expose pre-scheduled future plan')
+
+  const carriedCombo = issue6Res.activePlan.items.find((x) => x.id === 'carry-combo')
+  const carriedOj = issue6Res.activePlan.items.find((x) => x.id === 'carry-oj')
+  assert.ok(carriedCombo && !/剩余\s*3\s*题/.test(carriedCombo.title) && !/昨晚|昨日/.test(carriedCombo.subtitle), `Stale wording not cleaned: ${carriedCombo?.title} / ${carriedCombo?.subtitle}`)
+  assert.ok(carriedOj && !/昨日/.test(carriedOj.title) && !/昨晚/.test(carriedOj.subtitle), `Stale wording not cleaned: ${carriedOj?.title} / ${carriedOj?.subtitle}`)
+
+  const rcTask = issue6Res.activePlan.items.find((x) => x.checkType === 'review_center_item')
+  assert.ok(rcTask && rcTask.required === true && rcTask.action.kind === 'review_center', 'Due reviewCenter item must surface as primary required task')
+  assert.equal(rcTask.done, false)
+
+  // Calm daily budget: only 1 short drill (daily_modeling) + 1 main task (review_center_item) remain required
+  const reqItems = issue6Res.activePlan.items.filter((x) => x.required)
+  const overflowItems = issue6Res.activePlan.items.filter((x) => !x.required && x.budgetOverflow)
+  assert.equal(reqItems.length, 2, `Calm budget should keep 1 short drill + 1 main task, got ${reqItems.map((x) => x.id).join(', ')}`)
+  assert.ok(overflowItems.length >= 2, 'Excess carried required items must move to budgetOverflow optional section')
+
+  // Review-center item marks done when step === 'told' on todayStr
+  const rcDoneRes = pluginMod.evaluateDailyPlanData(issue6Doc, {
+    todayStr: '2026-12-19',
+    data: { ...issue6Data, reviewCenter: { unavailable: false, blocked: false, served: true, mainId: null, items: [{ ...rcMain, step: 'told', changed: '2026-12-19' }] } },
+  })
+  assert.equal(rcDoneRes.activePlan.items.find((x) => x.checkType === 'review_center_item')?.done, true)
+
+  // 4. Issue 07: actual completed card name separated from Stage 5/6 weak track
+  const dmTask = issue6Res.activePlan.items.find((x) => x.checkType === 'daily_modeling')
+  assert.equal(dmTask.done, true)
+  assert.ok(dmTask.progressText.includes('不变量入门'), `Expected actual completed card title in progressText: ${dmTask.progressText}`)
+  assert.ok(dmTask.weakTrackText && dmTask.weakTrackText.includes('Stage 5/6 弱项专项：0/2') && dmTask.weakTrackText.includes('状态瘦身①'), `Expected separated weakTrackText: ${dmTask.weakTrackText}`)
+
+  // 5. Paper drills HTML route, 3 upgrades, zero LaTeX & zero answer keys
+  const { res: pdRes, out: pdOut } = makeRes()
+  await routes.get('/dsh-oi-coach/paper-drills')(makeReq('GET', '/dsh-oi-coach/paper-drills'), pdRes)
+  assert.equal(pdOut.status, 200, 'GET /dsh-oi-coach/paper-drills must return 200')
+  assert.ok(pdOut.body.includes('20 号站坐到 60 号站'), 'Card 1 upgrade missing')
+  assert.ok(pdOut.body.includes('四张数字卡') && pdOut.body.includes('4 × 3 = 12'), 'Card 2 upgrade missing')
+  assert.ok(pdOut.body.includes('存球衣号方便还是存格号方便'), 'Card 7 upgrade missing')
+  assert.ok(!/\$[^$\n]+\$/.test(pdOut.body), 'paper_drills_7.html must contain zero raw LaTeX')
+  assert.ok(!/answerKey|参考答案|评分标准/.test(pdOut.body), 'paper_drills_7.html must contain zero answer keys')
+
+  // 6. Mac-only PIN-protected set_paper_drill route (isolated temp workspace, never touches live profile/daily_plan.json)
+  const tmpPd = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-paper-drills-'))
+  try {
+    await fs.mkdir(path.join(tmpPd, 'profile'), { recursive: true })
+    await fs.writeFile(path.join(tmpPd, '.env.local'), 'OI_PARENT_PIN=246810\n', 'utf8')
+    const makeTempRoutes = (plat) => {
+      const rMap = new Map()
+      const ctxFake = {
+        logger: { info() {}, warn() {}, error() {} },
+        on() {},
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({ effect: (d) => (typeof d === 'function' ? d() : undefined), webServer: { register: ({ path: p, handler }) => rMap.set(p, handler) } })
+          }
+        },
+      }
+      const prevPlat = Object.getOwnPropertyDescriptor(process, 'platform')
+      if (plat) Object.defineProperty(process, 'platform', { value: plat, configurable: true })
+      try {
+        pluginMod.apply(ctxFake, { workspace: tmpPd, reviewCenter: false })
+      } finally {
+        if (prevPlat) Object.defineProperty(process, 'platform', prevPlat)
+      }
+      return rMap
+    }
+
+    const winMap = makeTempRoutes('win32')
+    const { res: rWin, out: oWin } = makeRes()
+    await winMap.get('/dsh-oi-coach/api/daily-plan')(
+      makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'set_paper_drill', drillId: '1', status: 'independent' }, { 'x-oi-parent-pin': '246810' }),
+      rWin,
+    )
+    assert.equal(oWin.status, 403, 'Windows must receive 403 on set_paper_drill')
+
+    const macMap = makeTempRoutes('darwin')
+    const { res: rNoPin, out: oNoPin } = makeRes()
+    await macMap.get('/dsh-oi-coach/api/daily-plan')(
+      makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'set_paper_drill', drillId: '1', status: 'independent' }),
+      rNoPin,
+    )
+    assert.equal(oNoPin.status, 403, 'Missing PIN must receive 403 on set_paper_drill')
+
+    const { res: rMac, out: oMac, json: jMac } = makeRes()
+    await fs.writeFile(
+      path.join(tmpPd, 'profile', 'daily_plan.json'),
+      JSON.stringify({ version: 1, confirmations: { keep1: { confirmed: true } }, plans: [{ date: '2026-12-15', title: '保留', items: [] }] }),
+      'utf8',
+    )
+    const { res: rBadId, out: oBadId } = makeRes()
+    await macMap.get('/dsh-oi-coach/api/daily-plan')(
+      makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'set_paper_drill', drillId: '9', status: 'independent' }, { 'x-oi-parent-pin': '246810' }),
+      rBadId,
+    )
+    assert.equal(oBadId.status, 400, 'Invalid drillId must return 400')
+    const { res: rBadSt, out: oBadSt } = makeRes()
+    await macMap.get('/dsh-oi-coach/api/daily-plan')(
+      makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'set_paper_drill', drillId: '1', status: 'bogus' }, { 'x-oi-parent-pin': '246810' }),
+      rBadSt,
+    )
+    assert.equal(oBadSt.status, 400, 'Invalid status must return 400')
+
+    await macMap.get('/dsh-oi-coach/api/daily-plan')(
+      makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'set_paper_drill', drillId: '1', status: 'independent', note: '讲清了单位' }, { 'x-oi-parent-pin': '246810' }),
+      rMac,
+    )
+    assert.equal(oMac.status, 200, `Mac with valid PIN must succeed, got ${oMac.status}: ${oMac.body}`)
+    const savedDoc = JSON.parse(await fs.readFile(path.join(tmpPd, 'profile', 'daily_plan.json'), 'utf8'))
+    assert.equal(savedDoc.paperDrills['1'].status, 'independent')
+    assert.equal(savedDoc.confirmations.keep1.confirmed, true, 'set_paper_drill must preserve existing confirmations')
+    assert.equal(savedDoc.plans.length, 1, 'set_paper_drill must preserve existing plans')
+    assert.equal(jMac().dailyPlan.paperDrills.items[0].status, 'independent')
+
+    // Shared daily short-drill quota: paper drill done today satisfies daily_modeling check
+    const sharedQuotaMac = pluginMod.evaluateDailyPlanData(savedDoc, {
+      todayStr: savedDoc.paperDrills['1'].date,
+      data: { dailyModeling: { total: 8, todayPassed: false, items: [{ id: 'dm-w1', stage: 'stage5', title: '状态瘦身①', status: 'pending' }] } },
+      isChildPlatform: false,
+    })
+    assert.equal(sharedQuotaMac.activePlan.items.find((x) => x.checkType === 'daily_modeling')?.done, true, 'Paper drill done today must satisfy shared short-drill quota')
+    const sharedQuotaWin = pluginMod.evaluateDailyPlanData(savedDoc, {
+      todayStr: savedDoc.paperDrills['1'].date,
+      data: { dailyModeling: { total: 8, todayPassed: false, items: [] } },
+      isChildPlatform: true,
+    })
+    assert.equal(sharedQuotaWin.paperDrills.items[0].status, undefined, 'Windows must NOT receive parent paperDrill mastery status')
+
+    const { res: rClr, out: oClr } = makeRes()
+    await macMap.get('/dsh-oi-coach/api/daily-plan')(
+      makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'set_paper_drill', drillId: '1', status: 'clear' }, { 'x-oi-parent-pin': '246810' }),
+      rClr,
+    )
+    assert.equal(oClr.status, 200, 'status=clear must succeed on Mac with valid PIN')
+    const clearedDoc = JSON.parse(await fs.readFile(path.join(tmpPd, 'profile', 'daily_plan.json'), 'utf8'))
+    assert.equal(clearedDoc.paperDrills['1'], undefined, 'status=clear must delete the drill record')
+  } finally {
+    await fs.rm(tmpPd, { recursive: true, force: true })
+  }
+
+  // 7. client.js honest labels, softened phrasing & safe opened review_center launch
+  const cliSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  assert.ok(cliSrc.includes('四平台去重通过题数') && !cliSrc.includes('四平台累计独立 AC'), 'client.js must rename 四平台累计独立 AC -> 四平台去重通过题数')
+  assert.ok(cliSrc.includes('清零节奏较快') && !cliSrc.includes(' · ⚡ 疑似快刷'), 'client.js must soften 疑似快刷 UI copy')
+  assert.ok(cliSrc.includes('七次纸笔短练'), 'client.js must include 七次纸笔短练 UI entry')
+  assert.ok(cliSrc.includes("void reviewDo('paper', targetIt)") && cliSrc.includes('m.paper?.statement'), 'Opened review_center launch must fetch paper safely before rendering reviewWork')
+
+  return 'AtCoder dynamic 398/1146 + programming-only runaway + first-AC recent7Ac + calm daily plan + reviewCenter + weakTrack + paper drills verified'
 })
 
 // Summary

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>七次纸笔短练 · 信奥练习册</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#173334;--sea:#08685b;--weak:#506d69;--line:#d2dfda;--chalk:#f1f6f2;--orange:#ffd57c}
+body{margin:0;min-height:100vh;color:var(--ink);background:#f5f3eb;font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button,a{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{border:0;background:none;padding:0;color:inherit}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:3px solid #a96113;outline-offset:4px}
+.wrap{width:min(1030px,93%);margin:auto;padding-bottom:24px}
+header,.logotype,.top,.time,.footer,.act,aside h2,nav a,.bottombar,.hint{display:flex;align-items:center}
+header,.top,.footer,.bottombar{justify-content:space-between}
+header{height:92px}
+.logotype{font-size:21px;font-weight:800;gap:11px}
+.logo{height:41px;width:41px;background:var(--ink);border-radius:13px;display:grid;place-items:center}
+.print{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;padding:7px 12px;border-radius:9px;border:1px solid #bdccc6}
+.print:hover{background:white}
+main{display:grid;grid-template-columns:210px minmax(0,1fr);gap:24px;align-items:start}
+aside{padding:11px 0}
+aside h2{font-size:14px;color:var(--weak);margin:0 0 12px 10px;gap:8px;font-weight:600}
+nav{display:grid;gap:6px}
+nav a{padding:11px 12px;border-radius:12px;gap:11px;color:#415957;line-height:1.3;font-size:15px;font-weight:550}
+.n{border:1px solid #c5d2cd;border-radius:9px;min-width:31px;min-height:31px;display:grid;place-items:center;font:600 14px/1.1 ui-monospace,Menlo,Consolas,monospace}
+nav a:hover{background:#e9ece4}
+nav a[aria-current]{background:#dcebe2;color:#075649;font-weight:700}
+nav a[aria-current] .n{background:var(--sea);color:white;border-color:var(--sea)}
+.sheet{background:#fffefa;border:1px solid #dadfd7;border-radius:25px;box-shadow:0 6px 0 #e6e7de,0 10px 29px #2d4f4520;position:relative;overflow:hidden}
+.top{background:var(--ink);color:white;padding:16px clamp(20px,4vw,40px);font-size:14px}
+.time{gap:7px;color:#f5f6ea}
+.seq{display:flex;font-weight:600;align-items:center;gap:6px}
+.seq b{color:var(--orange);font:bold 21px/1 ui-monospace,Menlo,Consolas,monospace}
+.body{padding:clamp(22px,3.4vw,40px) clamp(22px,4vw,40px) 24px}
+h1{font-size:clamp(25px,3.2vw,34px);margin:0 0 11px;font-weight:800;line-height:1.35;letter-spacing:-.6px}
+p{margin:0}
+.story,.ask{font-size:clamp(17px,2vw,20px);letter-spacing:.15px}
+.story{line-height:1.8}
+.figure{margin:23px 0;padding:clamp(15px,2vw,25px);border-radius:17px;background-color:#eff6f2;background-image:radial-gradient(#d1e3d9 .86px,transparent .86px);background-size:15px 15px;border:1px solid #d5e2d9}
+table{background:#fff;border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;text-align:center;border:1px solid #aec9bd;border-radius:11px;overflow:hidden;font-weight:600;font-size:clamp(16px,1.8vw,19px);font-variant-numeric:tabular-nums}
+th,td{padding:10px 3px;border-right:1px solid #cdded5;border-bottom:1px solid #cdded5}
+th{background:#e0eee7;width:26%;font-size:clamp(13px,1.7vw,16px);color:#24514c}
+tr:last-child>*{border-bottom:0}td:last-child{border-right:0}
+.cards,.routes{display:flex;justify-content:center;gap:clamp(9px,2vw,21px);flex-wrap:wrap;align-items:center}
+.cards span{padding:10px 0;width:clamp(45px,9.2vw,80px);background:#fffdf8;color:var(--sea);border:2px solid #8ab9a7;border-radius:12px;box-shadow:0 4px #cbdfd3;text-align:center;font:700 clamp(30px,5vw,44px)/1.4 ui-monospace,Menlo,Consolas,monospace}
+.cards span:nth-child(odd){transform:rotate(-3deg)}.cards span:nth-child(even){transform:rotate(2deg)}
+.routes span{white-space:nowrap;display:flex;gap:10px;align-items:center;font-weight:700;color:#104c42;background:white;border-radius:12px;padding:11px 16px;border:1px solid #bdd2c9;font-size:19px}
+.routes em{font-size:24px;line-height:1;font-family:Arial,sans-serif;font-style:normal}
+.extra{padding-top:19px;display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:10px;font-weight:700;font-size:17px}
+.ask{margin-top:22px;font-weight:650;line-height:1.75}
+.ask-sub{margin-top:12px;font-size:clamp(15.5px,1.7vw,18px);color:#274a45;line-height:1.7;padding:11px 14px;border-left:4px solid var(--sea);background:#f3f8f5;border-radius:0 10px 10px 0}
+.underline{box-shadow:inset 0 -.32em #ffe4a9}
+.em-mark{background:#fff0c2;padding:0 4px;border-radius:4px;font-weight:800;color:#153632;text-decoration:underline;text-decoration-color:#d89c2e;text-decoration-thickness:2px;text-underline-offset:3px}
+.hint{gap:10px;margin-top:24px;color:var(--weak);font-size:14px}.hint svg{flex-shrink:0}
+.footer{padding:18px clamp(22px,4vw,40px) 23px;border-top:1px dashed #bccfc4;gap:15px}
+.act{justify-content:center;gap:9px;min-height:44px;border-radius:12px;padding:9px 17px;font-weight:650;font-size:15px;color:var(--sea);border:1px solid #aac5bc}
+.act:not(:disabled):hover{background:#e5efe8}
+.act:disabled{opacity:.38;cursor:default}
+.act.next{color:white;background:var(--sea);border-color:var(--sea)}
+.act.next:hover{background:#084a42}
+.bottombar{color:#59716d;font-size:13px;padding:22px 1px 0;gap:8px;flex-wrap:wrap}
+.bottombar span:first-child{font-weight:600}
+@media(max-width:800px){
+  main{grid-template-columns:1fr;gap:15px}header{height:72px}aside{padding:0}aside h2,.nm{display:none}
+  nav{grid-template-columns:repeat(7,1fr);gap:4px}nav a{justify-content:center;padding:5px 0;border-radius:9px}
+  .n{min-width:29px;min-height:31px;border:none}nav a[aria-current]{background:var(--sea)}
+  .print{font-size:13px;padding:6px 9px}.logotype{font-size:18px;gap:8px}.logo{width:34px;height:34px;border-radius:10px}
+}
+@media(max-width:530px){
+  .wrap{width:94%}.sheet{border-radius:18px}.body{padding:19px 17px}.top{padding:12px 17px}
+  .story,.ask{font-size:17px;line-height:1.66}.figure{margin:18px 0;padding:13px 8px}
+  .routes{gap:7px}.routes span{font-size:16px;gap:4px;padding:9px 10px}.routes em{font-size:20px}
+  .footer{padding:14px 16px 17px;gap:6px}.bottombar{font-size:12px;justify-content:center}
+  .hint{margin-top:18px;font-size:13px}.act{font-size:14px;padding:8px 12px}
+  th{width:29%}.extra{font-size:15px;gap:6px}.print svg{display:none}
+}
+@media print{
+  @page{margin:18mm}
+  body,.figure,.sheet,.top{background:white;color:#132626}.wrap{width:100%}header{height:62px}
+  aside,.footer,.print,.bottombar,.logo{display:none!important}main{display:block}
+  .sheet{box-shadow:none;border:1px solid #aaa;border-radius:12px}
+  .top{border-bottom:1px solid #aaa}.seq b,.time{color:#132626}.hint{display:none}
+  .body{padding:24px}.body:after{content:"写下你的想法";display:block;color:#425352;border-top:1px dashed #aaa;padding-top:16px;margin-top:32px;height:55mm}
+  .figure,th,td{border-color:#9aaaa4}.story,.ask{font-size:16pt}.ask-sub{background:white;border-color:#888;font-size:13.5pt}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logotype"><span class="logo" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M5 4h8M5 9h5M5 20h14" stroke="white" stroke-width="2" stroke-linecap="round"/><path d="M8 17l1-4L18 4l3 3-9 9z" fill="#ffd57c" stroke="#ffd57c" stroke-linejoin="round"/></svg></span>七次纸笔短练</div>
+  <button class="print" type="button" onclick="window.print()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6z"/><path d="M16 11.5h2"/></svg>打印这张</button>
+</header>
+<main>
+  <aside><h2>选一张练习卡</h2><nav aria-label="选择练习卡" id="toc"></nav></aside>
+  <div>
+    <article class="sheet" aria-labelledby="card-title">
+      <div class="top"><span class="seq">第 <b id="pos">01</b> 张 / 07</span><span class="time"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 5v5l3 2"/></svg>约 5～8 分钟</span></div>
+      <div class="body">
+        <div id="problem" aria-live="polite" aria-atomic="true"></div>
+        <div class="hint"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M3 17l1-5L14 2l4 4L8 16zM12 4l4 4" stroke-linejoin="round"/></svg>在纸上画一画，写下你怎么想的。今天只做一张就够了，和 5 分钟建模打卡共用今日短练名额。</div>
+      </div>
+      <div class="footer"><button class="act" id="prev" type="button">← 上一张</button><button class="act next" id="next" type="button">下一张 →</button></div>
+    </article>
+    <div class="bottombar"><span>信奥练习册　·　独立尝试</span><span>离线可用，无答案，不自动记分</span></div>
+  </div>
+</main>
+<noscript>请用允许 JavaScript 的浏览器打开这本练习册。</noscript>
+</div>
+<script>
+const tasks = [
+  {
+    title: '车站时刻表',
+    story: '小车依次经过四个站。表里记着从出发到各站用了多少分钟。',
+    rows: [['格号', 0, 1, 2, 3], ['站号', 9, 20, 35, 60], ['用时（分）', 4, 7, 11, 15]],
+    ask: '① 你想查到达 20 号站的用时，请在纸上写出你会读的格号和读到的时间。',
+    askSub: '② 从 20 号站坐到 60 号站要花几分钟？算式里应该减哪一行，为什么不能减 3 − 1 或 60 − 20？',
+  },
+  {
+    title: '四张数字卡',
+    story: '桌上有四张数字卡。任选两张，排成一个两位数。每张卡最多用一次。',
+    digits: [0, 2, 5, 8],
+    ask: '① 一共能排几个不同的两位数？请按十位分组把它们列在纸上。',
+    askSub: '② 为什么不能直接算 4 × 3 = 12？',
+  },
+  {
+    title: '公园的路牌',
+    story: '公园有甲、乙、丙、丁四个小亭。下面是所有小路。每条小路都能来回走。',
+    routes: ['甲 ↔ 乙', '甲 ↔ 丙', '丙 ↔ 丁'],
+    ask: '每个小亭都有一块路牌，写着从这里沿一条小路就能到达的亭名。四块牌上一共要写几个名字？',
+  },
+  {
+    title: '停车场的记录',
+    story: '停车场把每辆车的颜色记在下面的小表里。小林看见一个车号，就直接去读同样格号里的颜色。',
+    rows: [['格号', 0, 1, 2], ['车号', 2, 4, 9], ['颜色', '绿', '蓝', '黄']],
+    ask: '从表中最小的车号开始试。第一个让小林读错颜色的例子是什么？写下他读到的颜色和车的实际颜色。',
+  },
+  {
+    title: '储物柜密码',
+    story: '储物柜用两个数字作密码。每次从下面四张卡里取两张，按先后顺序输入，每张最多用一次。第一位允许是 0。',
+    digits: [0, 3, 8, 9],
+    ask: '一共能设多少种不同的密码？写下你怎样确认没有漏数或重复。',
+  },
+  {
+    title: '小岛渡船',
+    story: '北、东、南、西四座小岛只开通了下面这些航线。单箭头表示只能顺着箭头走，双箭头表示可以往返。',
+    routes: ['北 → 东', '东 ↔ 南', '南 → 北', '南 → 西'],
+    ask: '每座岛的码头牌只写从这里坐一班船能直达的岛名。四块牌上一共要写几个名字？',
+  },
+  {
+    title: '球队传球记录',
+    storyPrefix: '三名球员每人有一个记录格。箭头从传球人的球衣号指向',
+    storyHighlight: '接球人的球衣号',
+    storySuffix: '。下面是这场练习的全部传球。',
+    rows: [['格号', 0, 1, 2], ['球衣号', 3, 8, 15]],
+    routes: ['3 → 15', '15 → 8', '3 → 8'],
+    ask: '① 每个格里要记下这名球员把球传给过哪些球衣号。请画出三个格子，填好这张记录表。',
+    askSub: '② 想想看：如果程序要顺着 0 号格继续查「15 号又传给了谁」，格里存球衣号方便还是存格号方便？',
+  },
+]
+const byId = id => document.getElementById(id)
+const num = i => String(i + 1).padStart(2, '0')
+function el(tag, cls, txt) {
+  const node = document.createElement(tag)
+  if (cls) node.className = cls
+  if (txt != null) node.textContent = txt
+  return node
+}
+tasks.forEach((t, i) => {
+  const link = el('a')
+  link.href = '#' + (i + 1)
+  link.setAttribute('aria-label', '第' + (i + 1) + '张，' + t.title)
+  link.append(el('span', 'n', num(i)), el('span', 'nm', t.title))
+  byId('toc').append(link)
+})
+let active = 0
+function display() {
+  active = /^#[1-7]$/.test(location.hash) ? Number(location.hash.slice(1)) - 1 : 0
+  const task = tasks[active]
+  byId('pos').textContent = num(active)
+  document.title = task.title + ' · 七次纸笔短练'
+  Array.from(byId('toc').children).forEach((a, i) => i === active ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))
+  const title = el('h1')
+  title.id = 'card-title'
+  title.append(el('span', 'underline', task.title))
+  const story = el('p', 'story')
+  if (task.storyHighlight) {
+    story.append(task.storyPrefix, el('span', 'em-mark', task.storyHighlight), task.storySuffix)
+  } else {
+    story.textContent = task.story
+  }
+  const figure = el('div', 'figure')
+  if (task.rows) {
+    const table = el('table')
+    table.setAttribute('aria-label', task.title)
+    const body = el('tbody')
+    task.rows.forEach(values => {
+      const tr = el('tr')
+      values.forEach((v, i) => {
+        const cell = el(i === 0 ? 'th' : 'td', '', v)
+        if (!i) cell.scope = 'row'
+        tr.append(cell)
+      })
+      body.append(tr)
+    })
+    table.append(body)
+    figure.append(table)
+  }
+  if (task.digits) {
+    const cards = el('div', 'cards')
+    task.digits.forEach(n => cards.append(el('span', '', n)))
+    figure.append(cards)
+  }
+  if (task.routes) {
+    const lines = el('div', 'routes' + (task.rows ? ' extra' : ''))
+    task.routes.forEach(label => {
+      const line = el('span')
+      const [a, s, b] = label.split(' ')
+      line.append(a, el('em', '', s), b)
+      line.setAttribute('role', 'img')
+      line.setAttribute('aria-label', a + (s === '↔' ? '往返' : '到') + b)
+      lines.append(line)
+    })
+    figure.append(lines)
+  }
+  const nodes = [title, story, figure, el('p', 'ask', task.ask)]
+  if (task.askSub) nodes.push(el('p', 'ask-sub', task.askSub))
+  byId('problem').replaceChildren(...nodes)
+  byId('prev').disabled = active === 0
+  byId('next').textContent = active === tasks.length - 1 ? '回到第一张 ↺' : '下一张 →'
+}
+byId('prev').onclick = () => { if (active > 0) location.hash = String(active) }
+byId('next').onclick = () => { location.hash = String((active + 1) % tasks.length + 1) }
+window.addEventListener('hashchange', () => { display(); window.scrollTo(0, 0) })
+display()
+</script>
+</body>
+</html>

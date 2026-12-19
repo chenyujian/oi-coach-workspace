@@ -5,8 +5,17 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.11'
+    const APP_VERSION = '1.6.12'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.12',
+        date: '2026-12-19',
+        items: [
+          '📊 真实动态数据看板：AtCoder Rating 与最高表现改为实时读取官方历史（398 / 1146）；「近 30 天 ≥4 交占比」仅统计编程题首次 AC 前尝试并单独列出客观卷重测；「近 7 天新过」只计首次 AC；文案更名「四平台去重通过题数」。',
+          '📅 冷静每日任务单：未来预排计划不再遮盖今日自动任务（改为顶部预告条）；自动顺延任务自动清理旧日期/旧剩余题数文字；到期周复习项直通每日任务；默认仅展示「1 短练 + 1 主任务」，其余自动折叠至「有精力再做」。',
+          '📝 七次纸笔短练 & 弱项进度清晰分离：新增可打印离线练习册（升级第 1、2、7 张），与 5 分钟建模打卡共用今日短练名额；打卡进度明确显示当日实际完成卡名与「Stage 5/6 弱项专项」进度；Mac 端提供口令保护 3 态家长记录。',
+        ],
+      },
       {
         version: 'v1.6.11',
         date: '2026-12-19',
@@ -1327,6 +1336,8 @@ window.__ModuleLoader__.load({
       geoQuadBusy: '',
       dailyPlanDate: '',
       dailyPlanBusy: '',
+      dailyPlanShowOptional: false,
+      paperDrillBusy: '',
       gesp8QuizAnswers: loadSavedGesp8Quiz(),
       gesp8ObjCleared: loadSavedObjCleared(),
       gesp8ObjClearedAttempts: {},
@@ -2618,6 +2629,15 @@ window.__ModuleLoader__.load({
         await fetchJson(`${API}/open-math-lab`, { method: 'POST' })
       } catch (err) {
         setState({ error: err?.message || '无法调起系统浏览器，请直接使用页面内嵌训练营。' })
+      }
+    }
+
+    async function openPaperDrillsInBrowser() {
+      setState({ error: null })
+      try {
+        await fetchJson(`${API}/open-paper-drills`, { method: 'POST' })
+      } catch (err) {
+        setState({ error: err?.message || '无法打开七次纸笔短练练习册，请稍后再试。' })
       }
     }
 
@@ -5153,7 +5173,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'oi-rv-stack' },
         rvRow(h('b', { className: 'oi-rv-kicker' }, rvName(pid)), h('span', { className: 'oi-pill' }, reviewLabel(it))),
         rvTitle(oral ? '如果今天碰到这道题，你会怎么想？' : '先用自己的话说说，题目要你求什么？'),
-        m.paper.statement ? h('div', { className: 'oi-rv-paper' }, m.paper.statement) :
+        m.paper?.statement ? h('div', { className: 'oi-rv-paper' }, m.paper.statement) :
           rvNote('本地还没有题面。请打开 AtCoder 原题，回来后继续。'),
         rvRow(rvBtn('打开原题', () => openOjUrl(url, rvName(pid))),
           oral ? rvBtn('请闭卷考官提问', () => reviewCoach(it, true)) : null),
@@ -6280,7 +6300,7 @@ window.__ModuleLoader__.load({
                     h(
                       'div',
                       { className: 'oi-card', style: { display: 'grid', gap: 4 } },
-                      h('div', { style: { fontSize: 12.5, color: C.sub, fontWeight: 600 } }, '四平台累计独立 AC'),
+                      h('div', { style: { fontSize: 12.5, color: C.sub, fontWeight: 600 } }, '四平台去重通过题数'),
                       h('div', { style: { fontSize: 28, fontWeight: 800, color: C.accent } }, `${data.totals.uniqueAc} 题`),
                       h('div', { style: { fontSize: 12.5, color: C.sub } }, `近 7 天新过 ${k.recent7Ac} 题 · 总提交 ${data.totals.submissions} 次`),
                     ),
@@ -6289,14 +6309,22 @@ window.__ModuleLoader__.load({
                       { className: 'oi-card', style: { display: 'grid', gap: 4 } },
                       h('div', { style: { fontSize: 12.5, color: C.sub, fontWeight: 600 } }, '近 30 天单题 ≥4 交占比'),
                       h('div', { style: { fontSize: 28, fontWeight: 800, color: k.runawayRate > 15 ? C.warn : C.ok } }, `${k.runawayRate}%`),
-                      h('div', { style: { fontSize: 12.5, color: C.sub } }, `${k.runawayProbs}/${k.probsAttempted} 题 · 目标 ≤ 15%`),
+                      h(
+                        'div',
+                        { style: { fontSize: 12.5, color: C.sub } },
+                        `${k.runawayProbs}/${k.probsAttempted} 道编程题 · 目标 ≤ 15%${k.objPapers30d > 0 ? `（另含 ${k.objPapers30d} 套客观卷）` : ''}`,
+                      ),
                     ),
                     h(
                       'div',
                       { className: 'oi-card', style: { display: 'grid', gap: 4 } },
                       h('div', { style: { fontSize: 12.5, color: C.sub, fontWeight: 600 } }, 'AtCoder Rating / 近 30 天 CE'),
-                      h('div', { style: { fontSize: 28, fontWeight: 800, color: C.text } }, `${data.student.atcoderRating} / ${k.ceCount} CE`),
-                      h('div', { style: { fontSize: 12.5, color: C.sub } }, `最高表现 ${data.student.atcoderPeakPerf} · 同期 TLE ${k.tleCount} 次`),
+                      h('div', { style: { fontSize: 28, fontWeight: 800, color: C.text } }, `${data.student.atcoderRating ?? '--'} / ${k.ceCount} CE`),
+                      h(
+                        'div',
+                        { style: { fontSize: 12.5, color: C.sub } },
+                        `最高表现 ${data.student.atcoderPeakPerf ?? '--'}${data.student.atcoderLatestContest ? ` (${data.student.atcoderLatestContest})` : ''} · 同期 TLE ${k.tleCount} 次`,
+                      ),
                     ),
                   ),
 
@@ -7523,10 +7551,54 @@ window.__ModuleLoader__.load({
       }
     }
 
+    async function updatePaperDrillStatus(drillId, status) {
+      if (!drillId || state.paperDrillBusy || state.data?.isWindows) return
+      const pin = ensureParentPin('更新七次纸笔短练家长验收状态，请输入家长口令：')
+      if (!pin) return
+      const dpEpoch = ++dailyPlanEpoch
+      setState({ paperDrillBusy: String(drillId), error: null, notice: null })
+      try {
+        const res = await fetchJson(`${API}/daily-plan`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-oi-parent-pin': pin },
+          body: JSON.stringify({ action: 'set_paper_drill', drillId: String(drillId), status }),
+        })
+        const labelMap = { independent: '独立讲清', assisted: '提示后讲清', retry: '还需再试' }
+        setState({
+          paperDrillBusy: '',
+          ...(res?.dailyPlan && state.data && dpEpoch === dailyPlanEpoch ? { data: { ...state.data, dailyPlan: res.dailyPlan } } : {}),
+          notice: {
+            text:
+              status === 'clear'
+                ? `↩ 已清除第 ${drillId} 张纸笔短练验收记录`
+                : `✅ 第 ${drillId} 张纸笔短练已记录为「${labelMap[status] || status}」（与每日建模共用今日短练名额）`,
+          },
+        })
+      } catch (err) {
+        activeParentPin = ''
+        setState({ paperDrillBusy: '', error: `保存失败：${err?.message || String(err)}` })
+      }
+    }
+
     async function launchDailyPlanAction(item, data) {
       const act = item?.action || {}
       const kind = String(act.kind || 'none')
       const dailyReturnNav = { tab: 'daily', label: '↩ 返回今日任务' }
+      if (kind === 'review_center') {
+        const rcItems = Array.isArray(data?.reviewCenter?.items) ? data.reviewCenter.items : []
+        const targetIt = rcItems.find(
+          (x) =>
+            (act.itemId && String(x?.id || '') === String(act.itemId)) ||
+            (act.contest && String(x?.contest || '') === String(act.contest)),
+        )
+        setState({ tab: 'coach' })
+        if (targetIt?.opened && targetIt.actions?.includes('stuck')) {
+          void reviewDo('paper', targetIt)
+        } else {
+          openReview('list', targetIt ? { id: targetIt.id } : {})
+        }
+        return
+      }
       if (kind === 'geo_quad') {
         setState({
           tab: 'gesp8',
@@ -7638,6 +7710,7 @@ window.__ModuleLoader__.load({
         combinatorics: { icon: '🎲', label: '排列组合', color: C.accent },
         coding: { icon: '💻', label: '编程作业', color: C.ok },
         modeling: { icon: '⏱️', label: '无代码建模', color: C.accent },
+        review: { icon: '🔁', label: '延迟复习', color: C.accent },
         parent_check: { icon: '👨‍👦', label: '家长口述抽查', color: C.sub },
         general: { icon: '📌', label: '专项任务', color: C.sub },
       }
@@ -7669,6 +7742,212 @@ window.__ModuleLoader__.load({
       const isToday = activePlan.date === dp?.today
       const isFuture = dp?.today && activePlan.date > dp.today
       const modeBadge = isToday ? '📅 今日任务' : isFuture ? `📅 预告 · ${activePlan.date}` : `📅 历史任务 · ${activePlan.date}`
+      const allPlanItems = Array.isArray(activePlan.items) ? activePlan.items : []
+      const requiredPlanItems = allPlanItems.filter((it) => it.required)
+      const optionalPlanItems = allPlanItems.filter((it) => !it.required)
+      const optionalMinutes = optionalPlanItems.reduce((acc, it) => acc + (Number(it.estMinutes || 0) || 0), 0)
+      const upcomingPreview = dp?.upcomingPreview && dp.upcomingPreview.date !== activePlan.date ? dp.upcomingPreview : null
+      const drillItems = Array.isArray(dp?.paperDrills?.items) ? dp.paperDrills.items : []
+      const DRILL_STATUS_META = {
+        '': { next: 'independent', label: '未练', color: C.sub, border: C.border },
+        independent: { next: 'assisted', label: '独立讲清', color: C.ok, border: C.ok },
+        assisted: { next: 'retry', label: '提示后讲清', color: C.accent, border: C.accent },
+        retry: { next: 'clear', label: '还需再试', color: C.warn, border: C.warn },
+      }
+
+      const renderPlanItemCard = (item, idx) => {
+        const cat = CAT_META[item.category] || CAT_META.general
+        const act = item.action || {}
+        const isParentCheck = item.checkType === 'parent_confirm' || act.kind === 'parent_confirm'
+        const linkedPaper = (act.kind === 'obj_review' || act.kind === 'obj_oj') && act.pid ? objPaperByPid.get(String(act.pid)) : null
+        const isBusy = st.dailyPlanBusy === item.id
+        const statusColor = item.done ? C.ok : item.statusTag === 'in_progress' || item.statusTag === 'syncing' ? C.accent : C.sub
+
+        return h(
+          'div',
+          {
+            key: item.id,
+            className: 'oi-card',
+            style: {
+              padding: '14px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 14,
+              flexWrap: 'wrap',
+              borderColor: item.done ? C.ok : C.border,
+              opacity: !item.required && !item.done ? 0.94 : 1,
+            },
+          },
+          h(
+            'div',
+            { style: { display: 'flex', gap: 12, alignItems: 'flex-start', flex: '1 1 360px', minWidth: 240 } },
+            h(
+              'div',
+              {
+                style: {
+                  width: 30,
+                  height: 30,
+                  borderRadius: '50%',
+                  flexShrink: 0,
+                  marginTop: 2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 800,
+                  fontSize: 13.5,
+                  background: item.done ? C.ok : C.base,
+                  color: item.done ? '#fff' : item.required ? C.accent : C.sub,
+                  border: `2px solid ${item.done ? C.ok : item.required ? C.accent : C.border}`,
+                },
+              },
+              item.done ? '✓' : String(item.order || idx + 1),
+            ),
+            h(
+              'div',
+              { style: { display: 'grid', gap: 5, minWidth: 0, flex: 1 } },
+              h(
+                'div',
+                { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+                h(
+                  'span',
+                  { className: 'oi-pill', style: { fontSize: 11, color: cat.color, borderColor: cat.color, fontWeight: 700 } },
+                  `${cat.icon} ${cat.label}`,
+                ),
+                !item.required
+                  ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.sub } }, item.budgetOverflow ? '有精力再做' : '选做加餐')
+                  : null,
+                item.carriedFrom
+                  ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.warn, borderColor: C.warn } }, `顺延自 ${String(item.carriedFrom).slice(5)}`)
+                  : null,
+                item.estMinutes > 0
+                  ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.sub } }, `约 ${item.estMinutes} 分钟`)
+                  : null,
+              ),
+              h(
+                'div',
+                {
+                  style: {
+                    fontSize: 15,
+                    fontWeight: 800,
+                    color: C.text,
+                    textDecoration: item.done ? 'line-through' : 'none',
+                    opacity: item.done ? 0.78 : 1,
+                  },
+                },
+                item.title,
+              ),
+              item.subtitle
+                ? h('div', { style: { fontSize: 12.5, color: C.sub, lineHeight: 1.5 } }, item.subtitle)
+                : null,
+              h(
+                'div',
+                { style: { fontSize: 12.5, fontWeight: 700, color: statusColor } },
+                item.progressText,
+              ),
+              item.weakTrackText
+                ? h(
+                    'div',
+                    { style: { fontSize: 12, color: C.sub, lineHeight: 1.4 } },
+                    `🎯 ${item.weakTrackText}`,
+                  )
+                : null,
+              !data?.isWindows && item.parentNote
+                ? h(
+                    'div',
+                    {
+                      style: {
+                        fontSize: 11.5,
+                        color: C.sub,
+                        background: C.layer,
+                        border: `1px dashed ${C.border}`,
+                        borderRadius: 7,
+                        padding: '5px 8px',
+                        lineHeight: 1.45,
+                      },
+                    },
+                    `🔒 家长验收要点：${item.parentNote}`,
+                  )
+                : null,
+            ),
+          ),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+            isParentCheck
+              ? data?.isWindows || !item.canParentConfirm
+                ? h(
+                    'span',
+                    {
+                      className: 'oi-pill',
+                      style: {
+                        fontSize: 12,
+                        padding: '5px 10px',
+                        color: item.done ? C.ok : C.sub,
+                        borderColor: item.done ? C.ok : C.border,
+                        fontWeight: 700,
+                      },
+                    },
+                    item.done ? '✅ 爸爸已确认' : '👨‍👦 完成后找爸爸抽查',
+                  )
+                : h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: item.done ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                      style: { padding: '6px 12px', fontSize: 12.5 },
+                      disabled: isBusy,
+                      onClick: () => void confirmDailyPlanItem(item.id, !item.done),
+                    },
+                    isBusy ? '保存中…' : item.done ? '↩ 取消家长确认' : '✅ 家长确认已通过',
+                  )
+              : h(
+                  React.Fragment,
+                  null,
+                  act.kind && act.kind !== 'none'
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: item.done ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                          style: { padding: '7px 14px', fontSize: 12.5, fontWeight: 700 },
+                          disabled: Boolean(st.busy),
+                          onClick: () => void launchDailyPlanAction(item, data),
+                        },
+                        linkedPaper?.wrongDetailPending
+                          ? '🔄 同步错题明细'
+                          : act.label || (item.done ? '查看详情 →' : '立即开始 →'),
+                      )
+                    : null,
+                  linkedPaper?.url && act.kind === 'obj_review'
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-btn',
+                          style: { padding: '6px 10px', fontSize: 12 },
+                          onClick: () => void openOjUrl(linkedPaper.url, `${linkedPaper.pid} ${linkedPaper.title}`),
+                        },
+                        '🔗 去 OJ 原卷',
+                      )
+                    : null,
+                  linkedPaper && act.kind === 'obj_oj' && !item.done
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-btn',
+                          style: { padding: '6px 10px', fontSize: 12 },
+                          disabled: Boolean(st.busy),
+                          onClick: () => void requestOjUnlockSync(linkedPaper.pid, linkedPaper.title),
+                        },
+                        '🔄 刚交完卷？拉最新分',
+                      )
+                    : null,
+                ),
+          ),
+        )
+      }
 
       return h(
         'div',
@@ -7751,6 +8030,16 @@ window.__ModuleLoader__.load({
                     type: 'button',
                     className: 'oi-btn',
                     style: { fontSize: 12.5, padding: '6px 11px' },
+                    onClick: () => void openPaperDrillsInBrowser(),
+                  },
+                  '📝 七次纸笔短练（打印/离线）',
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn',
+                    style: { fontSize: 12.5, padding: '6px 11px' },
                     disabled: Boolean(st.loading || st.busy),
                     onClick: () => void loadOverview(),
                   },
@@ -7812,195 +8101,123 @@ window.__ModuleLoader__.load({
               : null,
           ),
 
-          // 任务逐项清单
-          ...(activePlan.items || []).map((item, idx) => {
-            const cat = CAT_META[item.category] || CAT_META.general
-            const act = item.action || {}
-            const isParentCheck = item.checkType === 'parent_confirm' || act.kind === 'parent_confirm'
-            const linkedPaper = (act.kind === 'obj_review' || act.kind === 'obj_oj') && act.pid ? objPaperByPid.get(String(act.pid)) : null
-            const isBusy = st.dailyPlanBusy === item.id
-            const statusColor = item.done ? C.ok : item.statusTag === 'in_progress' || item.statusTag === 'syncing' ? C.accent : C.sub
-
-            return h(
-              'div',
-              {
-                key: item.id,
-                className: 'oi-card',
-                style: {
-                  padding: '14px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 14,
-                  flexWrap: 'wrap',
-                  borderColor: item.done ? C.ok : C.border,
-                  opacity: !item.required && !item.done ? 0.94 : 1,
-                },
-              },
-              h(
+          // 未来预排计划独立预告条（不遮盖今日自动任务）
+          upcomingPreview
+            ? h(
                 'div',
-                { style: { display: 'flex', gap: 12, alignItems: 'flex-start', flex: '1 1 360px', minWidth: 240 } },
-                // 序号 / 完成绿勾圆章
-                h(
-                  'div',
-                  {
-                    style: {
-                      width: 30,
-                      height: 30,
-                      borderRadius: '50%',
-                      flexShrink: 0,
-                      marginTop: 2,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 800,
-                      fontSize: 13.5,
-                      background: item.done ? C.ok : C.base,
-                      color: item.done ? '#fff' : item.required ? C.accent : C.sub,
-                      border: `2px solid ${item.done ? C.ok : item.required ? C.accent : C.border}`,
-                    },
+                {
+                  className: 'oi-card-flat',
+                  style: {
+                    padding: '10px 14px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                    flexWrap: 'wrap',
                   },
-                  item.done ? '✓' : String(item.order || idx + 1),
+                },
+                h(
+                  'span',
+                  { style: { fontSize: 12.5, color: C.sub } },
+                  `📅 未来计划预告：${upcomingPreview.date} · ${upcomingPreview.title}`,
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn',
+                    style: { fontSize: 12, padding: '4px 10px' },
+                    onClick: () => setState({ dailyPlanDate: upcomingPreview.date }),
+                  },
+                  '查看预告 →',
+                ),
+              )
+            : null,
+
+          // 任务逐项清单（默认只展开必做「1 短练 + 1 主任务」）
+          ...requiredPlanItems.map((item, idx) => renderPlanItemCard(item, idx)),
+
+          // 其余可选项 / 有精力再做（默认折叠降低心理压迫）
+          optionalPlanItems.length > 0
+            ? h(
+                'div',
+                { style: { display: 'grid', gap: 10 } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn',
+                    style: {
+                      justifyContent: 'space-between',
+                      padding: '10px 14px',
+                      fontSize: 13,
+                      color: C.sub,
+                    },
+                    onClick: () => setState({ dailyPlanShowOptional: !st.dailyPlanShowOptional }),
+                  },
+                  `✨ 其余可选项 / 有精力再做（${optionalPlanItems.length} 项${optionalMinutes > 0 ? ` · 约 ${optionalMinutes} 分钟` : ''}）`,
+                  h('span', null, st.dailyPlanShowOptional ? '收起 ▲' : '点击展开 ▼'),
+                ),
+                st.dailyPlanShowOptional
+                  ? h(
+                      'div',
+                      { style: { display: 'grid', gap: 10 } },
+                      ...optionalPlanItems.map((item, idx) => renderPlanItemCard(item, requiredPlanItems.length + idx)),
+                    )
+                  : null,
+              )
+            : null,
+
+          // 仅 Mac 家长端：七次纸笔短练 3 态验收条（口令保护，与每日建模共用今日短练名额）
+          !data?.isWindows && drillItems.length > 0
+            ? h(
+                'div',
+                {
+                  className: 'oi-card-flat',
+                  style: { padding: '12px 14px', display: 'grid', gap: 8 },
+                },
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                  h(
+                    'span',
+                    { style: { fontSize: 12.5, fontWeight: 700, color: C.text } },
+                    '📝 七次纸笔短练 · 家长 3 态验收记录（仅 Mac 可见，与每日建模二选一）',
+                  ),
+                  h(
+                    'span',
+                    { style: { fontSize: 11.5, color: C.sub } },
+                    '点击循环切换：未练 → 独立讲清 → 提示后讲清 → 还需再试',
+                  ),
                 ),
                 h(
                   'div',
-                  { style: { display: 'grid', gap: 5, minWidth: 0, flex: 1 } },
-                  h(
-                    'div',
-                    { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-                    h(
-                      'span',
-                      { className: 'oi-pill', style: { fontSize: 11, color: cat.color, borderColor: cat.color, fontWeight: 700 } },
-                      `${cat.icon} ${cat.label}`,
-                    ),
-                    !item.required
-                      ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.sub } }, '选做加餐')
-                      : null,
-                    item.carriedFrom
-                      ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.warn, borderColor: C.warn } }, `顺延自 ${String(item.carriedFrom).slice(5)}`)
-                      : null,
-                    item.estMinutes > 0
-                      ? h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.sub } }, `约 ${item.estMinutes} 分钟`)
-                      : null,
-                  ),
-                  h(
-                    'div',
-                    {
-                      style: {
-                        fontSize: 15,
-                        fontWeight: 800,
-                        color: C.text,
-                        textDecoration: item.done ? 'line-through' : 'none',
-                        opacity: item.done ? 0.78 : 1,
+                  { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  ...drillItems.map((d) => {
+                    const meta = DRILL_STATUS_META[d.status || ''] || DRILL_STATUS_META['']
+                    const busy = st.paperDrillBusy === String(d.id)
+                    return h(
+                      'button',
+                      {
+                        key: d.id,
+                        type: 'button',
+                        className: 'oi-chip',
+                        disabled: busy,
+                        style: {
+                          fontSize: 12,
+                          color: meta.color,
+                          borderColor: meta.border,
+                          fontWeight: d.status ? 700 : 500,
+                        },
+                        title: d.date ? `${d.title}（${d.date}）` : d.title,
+                        onClick: () => void updatePaperDrillStatus(d.id, meta.next),
                       },
-                    },
-                    item.title,
-                  ),
-                  item.subtitle
-                    ? h('div', { style: { fontSize: 12.5, color: C.sub, lineHeight: 1.5 } }, item.subtitle)
-                    : null,
-                  h(
-                    'div',
-                    { style: { fontSize: 12.5, fontWeight: 700, color: statusColor } },
-                    item.progressText,
-                  ),
-                  !data?.isWindows && item.parentNote
-                    ? h(
-                        'div',
-                        {
-                          style: {
-                            fontSize: 11.5,
-                            color: C.sub,
-                            background: C.layer,
-                            border: `1px dashed ${C.border}`,
-                            borderRadius: 7,
-                            padding: '5px 8px',
-                            lineHeight: 1.45,
-                          },
-                        },
-                        `🔒 家长验收要点：${item.parentNote}`,
-                      )
-                    : null,
+                      `${String(d.id).padStart(2, '0')} ${d.title} · ${busy ? '保存中…' : meta.label}`,
+                    )
+                  }),
                 ),
-              ),
-              // 右侧操作区
-              h(
-                'div',
-                { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-                isParentCheck
-                  ? data?.isWindows || !item.canParentConfirm
-                    ? h(
-                        'span',
-                        {
-                          className: 'oi-pill',
-                          style: {
-                            fontSize: 12,
-                            padding: '5px 10px',
-                            color: item.done ? C.ok : C.sub,
-                            borderColor: item.done ? C.ok : C.border,
-                            fontWeight: 700,
-                          },
-                        },
-                        item.done ? '✅ 爸爸已确认' : '👨‍👦 完成后找爸爸抽查',
-                      )
-                    : h(
-                        'button',
-                        {
-                          type: 'button',
-                          className: item.done ? 'oi-btn' : 'oi-btn oi-btn-primary',
-                          style: { padding: '6px 12px', fontSize: 12.5 },
-                          disabled: isBusy,
-                          onClick: () => void confirmDailyPlanItem(item.id, !item.done),
-                        },
-                        isBusy ? '保存中…' : item.done ? '↩ 取消家长确认' : '✅ 家长确认已通过',
-                      )
-                  : h(
-                      React.Fragment,
-                      null,
-                      act.kind && act.kind !== 'none'
-                        ? h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: item.done ? 'oi-btn' : 'oi-btn oi-btn-primary',
-                              style: { padding: '7px 14px', fontSize: 12.5, fontWeight: 700 },
-                              disabled: Boolean(st.busy),
-                              onClick: () => void launchDailyPlanAction(item, data),
-                            },
-                            linkedPaper?.wrongDetailPending
-                              ? '🔄 同步错题明细'
-                              : act.label || (item.done ? '查看详情 →' : '立即开始 →'),
-                          )
-                        : null,
-                      linkedPaper?.url && act.kind === 'obj_review'
-                        ? h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'oi-btn',
-                              style: { padding: '6px 10px', fontSize: 12 },
-                              onClick: () => void openOjUrl(linkedPaper.url, `${linkedPaper.pid} ${linkedPaper.title}`),
-                            },
-                            '🔗 去 OJ 原卷',
-                          )
-                        : null,
-                      linkedPaper && act.kind === 'obj_oj' && !item.done
-                        ? h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'oi-btn',
-                              style: { padding: '6px 10px', fontSize: 12 },
-                              disabled: Boolean(st.busy),
-                              onClick: () => void requestOjUnlockSync(linkedPaper.pid, linkedPaper.title),
-                            },
-                            '🔄 刚交完卷？拉最新分',
-                          )
-                        : null,
-                    ),
-              ),
-            )
-          }),
+              )
+            : null,
 
           // 底部说明条（真实联动防虚勾原则）
           h(
@@ -8930,11 +9147,34 @@ window.__ModuleLoader__.load({
                           'div',
                           { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
                           h('span', { style: { fontWeight: 800, fontSize: 13.5, color: C.text } }, '⏱️ 每日 5 分钟无代码建模打卡'),
-                          h('span', { className: 'oi-pill', style: { color: dm.todayPassed ? C.ok : C.accent, borderColor: dm.todayPassed ? C.ok : C.accent, fontWeight: 700, fontSize: 11.5 } }, dm.todayPassed ? '⭐ 今日已打卡' : `已过 ${passedCnt}/${dm.total} 关`),
+                          h(
+                            'span',
+                            {
+                              className: 'oi-pill',
+                              style: {
+                                color: dm.todayPassed ? C.ok : C.accent,
+                                borderColor: dm.todayPassed ? C.ok : C.accent,
+                                fontWeight: 700,
+                                fontSize: 11.5,
+                              },
+                            },
+                            dm.todayPassed
+                              ? Array.isArray(dm.todayPassedTitles) && dm.todayPassedTitles.length > 0
+                                ? `⭐ 今日已打卡：${dm.todayPassedTitles.join('、')}`
+                                : '⭐ 今日已打卡'
+                              : `已过 ${passedCnt}/${dm.total} 关`,
+                          ),
                           dm.streakDays > 0
                             ? h('span', { className: 'oi-pill', style: { color: C.warn, borderColor: C.warn, fontWeight: 700, fontSize: 11.5 } }, `🔥 连胜 ${dm.streakDays} 天`)
                             : null,
                         ),
+                        dm.weakSummary && dm.weakSummary.total > 0
+                          ? h(
+                              'div',
+                              { style: { fontSize: 12, color: C.sub } },
+                              `🎯 Stage 5/6 弱项专项：${dm.weakSummary.passedCount}/${dm.weakSummary.total}${dm.weakSummary.nextTitle ? `（下一张：${dm.weakSummary.nextTitle}）` : '（全部通关）'}`,
+                            )
+                          : null,
                         nextCard
                           ? h(
                               'div',
@@ -8959,6 +9199,16 @@ window.__ModuleLoader__.load({
                               passedCnt >= dm.total ? '🔄 重温建模打卡' : '✏️ 5 分钟闯关（不写代码）',
                             )
                           : null,
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn',
+                            style: { padding: '6px 12px', fontSize: 12.5 },
+                            onClick: () => void openPaperDrillsInBrowser(),
+                          },
+                          '📝 七次纸笔短练',
+                        ),
                         h(
                           'button',
                           {
@@ -12953,7 +13203,7 @@ window.__ModuleLoader__.load({
                                               fontWeight: p.suspectedFastClear ? 600 : 400,
                                             },
                                           },
-                                          `👨‍💻 清零耗时 ${p.clearSpanSec < 60 ? '<1 分钟' : `${Math.round(p.clearSpanSec / 60)} 分钟`}（均 ${p.avgSecPerQ} 秒/题）${p.suspectedFastClear ? ' · ⚡ 疑似快刷，建议优先闭卷重测' : ''}`,
+                                          `👨‍💻 清零耗时 ${p.clearSpanSec < 60 ? '<1 分钟' : `${Math.round(p.clearSpanSec / 60)} 分钟`}（均 ${p.avgSecPerQ} 秒/题）${p.suspectedFastClear ? ' · ⚡ 清零节奏较快，建议优先抽查重测' : ''}`,
                                         )
                                       : null,
                                   )
