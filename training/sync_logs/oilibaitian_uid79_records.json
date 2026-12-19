@@ -15526,5 +15526,53 @@
     "judgeAt": "2026-12-19T02:27:21.979Z",
     "rejudged": false,
     "files": {}
+  },
+  {
+    "_id": "6b25fb2a20b06cac15419935",
+    "status": 6,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 1562,
+    "domainId": "system",
+    "score": 87,
+    "time": 4197.012,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-19T03:34:13.856Z",
+    "rejudged": false,
+    "contest": "6b225c9e20b06cac1541447a",
+    "files": {}
+  },
+  {
+    "_id": "6b25fb5820b06cac15419943",
+    "status": 6,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 1562,
+    "domainId": "system",
+    "score": 87,
+    "time": 4197.713,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-19T03:34:56.450Z",
+    "rejudged": false,
+    "contest": "6b225c9e20b06cac1541447a",
+    "files": {}
+  },
+  {
+    "_id": "6b25fb7020b06cac15419948",
+    "status": 1,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 1562,
+    "domainId": "system",
+    "score": 100,
+    "time": 4964.150999,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-19T03:35:21.684Z",
+    "rejudged": false,
+    "contest": "6b225c9e20b06cac1541447a",
+    "files": {}
   }
 ]

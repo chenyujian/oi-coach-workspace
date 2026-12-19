@@ -35,11 +35,18 @@
       {
         "pid": "1562",
         "title": "[ABC375F] Road Blocked",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "最短路",
+          "AtCoder"
+        ],
+        "submissions": 3,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "RE",
+          "RE",
+          "AC"
+        ]
       },
       {
         "pid": "809",
