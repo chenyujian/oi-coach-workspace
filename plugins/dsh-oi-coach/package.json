@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.13",
+  "version": "1.6.14",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.13：修复网页复制 KaTeX 数学公式在粘贴与 Markdown 预览时重复两遍的问题（HTML 粘贴兼容无 annotation 的 KaTeX/MathML 并修复嵌套 span 残留，纯文本与预览同步去重且零误伤正常数字）。",
+  "description": "麒麒 OI 学习台 v1.6.14：支持在待验卡状态下收起「上机前自检卡」为一行提示条并加滚动限高（42vh），不遮挡对话、不绕过门禁。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

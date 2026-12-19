@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.13'
+    const APP_VERSION = '1.6.14'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.14',
+        date: '2026-12-19',
+        items: [
+          '📝 采纳麒麒建议：「上机前自检卡」在待验卡（requested）状态下也可以点「收起 ▲」折叠成一行提示条，方便先看对话和教练逐栏练；同时给展开态加了滚动限高（maxHeight: 42vh），不再遮挡半屏，门禁校验不变、想填随时点「展开填写 ▼」。',
+        ],
+      },
       {
         version: 'v1.6.13',
         date: '2026-12-19',
@@ -1427,6 +1434,9 @@ window.__ModuleLoader__.load({
       replyPreviewMd: false,
       activePrimerId: 'combo-mod',
       primerAnswers: {},
+      codeGateOpen: false,
+      codeGateCollapsed: false,
+      codeGateDraft: { a1: '', a2: '', a3: '' },
       docModal: null,
     }
     let seenPullAt = undefined
@@ -2387,10 +2397,10 @@ window.__ModuleLoader__.load({
             setState({
               ...(inf?.error ? { error: inf.error } : {}),
               ...(polledGate?.key && state.agyChat.codeGate?.key && polledGate.key !== state.agyChat.codeGate.key && polledGate.status === 'locked'
-                ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
+                ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
                 : {}),
-              ...(polledGate?.status === 'requested' && state.agyChat.codeGate?.status !== 'requested' ? { codeGateOpen: true } : {}),
-              ...(polledGate?.status === 'passed' ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
+              ...(polledGate?.status === 'requested' && state.agyChat.codeGate?.status !== 'requested' ? { codeGateOpen: true, codeGateCollapsed: false } : {}),
+              ...(polledGate?.status === 'passed' ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
               agyChat: {
                 ...state.agyChat,
                 title: rec.title || state.agyChat.title,
@@ -2530,7 +2540,7 @@ window.__ModuleLoader__.load({
           showCoachToolbox: false,
           confirmObjClearQid: null,
           replyPreviewMd: false,
-          ...(state.agyChat?.chatId !== rec.id ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
+          ...(state.agyChat?.chatId !== rec.id ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
           ...(rec.subMode === 'gesp8-obj-review' ? { showHistoryRail: false } : {}),
           agyChat: {
             open: true,
@@ -2963,7 +2973,7 @@ window.__ModuleLoader__.load({
         intakeText: '',
         intakePreviewMd: false,
         replyPreviewMd: false,
-        ...(isNew ? { chatHistory: nextChatHistory, intakeImages: [], intakeFiles: [], codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : { replyImages: [], replyFiles: [] }),
+        ...(isNew ? { chatHistory: nextChatHistory, intakeImages: [], intakeFiles: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : { replyImages: [], replyFiles: [] }),
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
         ...(isNew
           ? {
@@ -3177,10 +3187,10 @@ window.__ModuleLoader__.load({
             messages: nextChatMsgs,
           },
           ...(res.codeGate?.key && state.agyChat?.codeGate?.key && res.codeGate.key !== state.agyChat.codeGate.key && res.codeGate.status === 'locked'
-            ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
+            ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } }
             : {}),
-          ...(res.codeGate?.status === 'requested' && state.agyChat?.codeGate?.status !== 'requested' ? { codeGateOpen: true } : {}),
-          ...(res.codeGate?.status === 'passed' ? { codeGateOpen: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
+          ...(res.codeGate?.status === 'requested' && state.agyChat?.codeGate?.status !== 'requested' ? { codeGateOpen: true, codeGateCollapsed: false } : {}),
+          ...(res.codeGate?.status === 'passed' ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' } } : {}),
         })
         if ((subMode || state.agyChat?.subMode) === 'gesp8-obj-review') {
           const syncRes = syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, {
@@ -3492,21 +3502,68 @@ window.__ModuleLoader__.load({
     function renderCodeGateCard(chat, st) {
       if (!isCodeGateEligibleChat(chat) || !chat.chatId) return null
       const status = chat.codeGate?.status || 'locked'
-      if (status === 'passed' || !(status === 'requested' || st.codeGateOpen)) return null
+      if (status === 'passed') return null
+      if (status === 'requested' && st.codeGateCollapsed) {
+        return h(
+          'div',
+          {
+            className: 'oi-code-gate-card oi-code-gate-collapsed',
+            style: {
+              border: `1px solid ${C.warn || C.accent}`,
+              borderRadius: 10,
+              padding: '6px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              background: C.layer,
+              fontSize: 12.5,
+            },
+          },
+          h('span', { style: { fontWeight: 700, color: C.text } }, '📝 上机前自检卡（待通过验卡 · 已收起，可先看对话）'),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'oi-btn oi-btn-primary',
+              style: { padding: '3px 10px', fontSize: 12, flexShrink: 0 },
+              onClick: () => setState({ codeGateCollapsed: false, codeGateOpen: true }),
+            },
+            '展开填写 ▼',
+          ),
+        )
+      }
+      if (!(status === 'requested' || st.codeGateOpen)) return null
       const d = st.codeGateDraft || {}
       return h(
         'div',
         {
           className: 'oi-code-gate-card',
-          style: { border: `1.5px solid ${C.warn || C.accent}`, borderRadius: 12, padding: '10px 12px', display: 'grid', gap: 8, background: C.layer },
+          style: {
+            border: `1.5px solid ${C.warn || C.accent}`,
+            borderRadius: 12,
+            padding: '10px 12px',
+            display: 'grid',
+            gap: 8,
+            background: C.layer,
+            maxHeight: '42vh',
+            overflowY: 'auto',
+          },
         },
         h(
           'div',
           { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
           h('div', { style: { fontWeight: 800, fontSize: 14 } }, '📝 上机前自检卡（用你自己的话 + 小数字，教练确认后再写代码）'),
-          status === 'requested'
-            ? null
-            : h('button', { type: 'button', className: 'oi-btn', style: { padding: '2px 8px', fontSize: 12 }, onClick: () => setState({ codeGateOpen: false }) }, '收起'),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'oi-btn',
+              style: { padding: '2px 8px', fontSize: 12, flexShrink: 0 },
+              onClick: () => setState({ codeGateCollapsed: true, codeGateOpen: false }),
+            },
+            '收起 ▲',
+          ),
         ),
         ...CODE_GATE_FIELDS.map((f) =>
           h(
@@ -10426,7 +10483,7 @@ window.__ModuleLoader__.load({
                     disabled: chat.sending,
                     onClick: () => {
                       if (quick === CODE_GATE_CHIP_LABEL) {
-                        setState({ codeGateOpen: true })
+                        setState({ codeGateOpen: true, codeGateCollapsed: false })
                         return
                       }
                       if (isRetestMode && /思路：|关系式：|边界坑：/.test(quick)) {

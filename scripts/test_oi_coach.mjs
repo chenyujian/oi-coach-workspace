@@ -3883,9 +3883,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.13, stale wording cleanup & v1.6.13 fixes assertions
+      // 5. Version 1.6.14, stale wording cleanup & v1.6.14 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.13', 'package.json version must be 1.6.13')
+      assert.equal(pkgJson.version, '1.6.14', 'package.json version must be 1.6.14')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3893,7 +3893,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.13') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.13 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.14') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.14 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3911,7 +3911,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.13'",
+        "APP_VERSION = '1.6.14'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5060,6 +5060,27 @@ if (process.platform !== 'win32') {
         findButtons(cTree).find((b) => flattenText(b).includes('交给教练验卡')).props.onClick()
         cTree = cSlots.main()
         assert.ok(flattenText(cTree).includes('至少写 8 个字'), 'Empty self-check card submit must render notice toast text')
+
+        // v1.6.14: requested self-check card can collapse to slim bar without bypassing gate, and re-expand
+        const collapseBtn = findButtons(cTree).find((b) => flattenText(b).includes('收起 ▲'))
+        assert.ok(collapseBtn, 'Requested self-check card must expose a collapse button (收起 ▲)')
+        collapseBtn.props.onClick()
+        cTree = cSlots.main()
+        const collapsedText = flattenText(cTree)
+        assert.ok(
+          collapsedText.includes('已收起') &&
+            collapsedText.includes('展开填写') &&
+            !collapsedText.includes('交给教练验卡') &&
+            !collapsedText.includes('跳过自检'),
+          `Collapsed self-check card bar invalid: ${collapsedText.slice(0, 500)}`,
+        )
+        findButtons(cTree).find((b) => flattenText(b).includes('展开填写')).props.onClick()
+        cTree = cSlots.main()
+        assert.ok(flattenText(cTree).includes('交给教练验卡'), 'Clicking 展开填写 must restore the 3-field self-check card')
+
+        const fbDoc1614 = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'student_feedback.json'), 'utf8'))
+        const fb1614 = (fbDoc1614.items || []).find((x) => x.id === 'fb-1797687570292-2aa2f4')
+        assert.ok(fb1614 && fb1614.status === 'adopted' && fb1614.reply.includes('v1.6.14'), 'Expected adopted reply for collapsible self-check card feedback')
       } finally {
         for (const cl of effectCleanups) {
           try { cl() } catch { /* ignore */ }
@@ -5442,15 +5463,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.13
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.13'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.13 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.14
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.14'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.14 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.13'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.13 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.14'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.14 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
