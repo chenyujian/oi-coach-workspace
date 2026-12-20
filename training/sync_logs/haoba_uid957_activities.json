@@ -8,35 +8,41 @@
     "beginAt": "2026-12-13T16:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-12-14T15:35:06.370Z",
-    "progress": 0,
-    "dateSort": "2026-12-14T15:35:06.370Z",
+    "progress": 50,
+    "dateSort": "2026-12-19T12:48:43.582Z",
     "problems": [
       {
         "pid": "5401",
         "title": "国际象棋的初始摆法",
         "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "5402",
         "title": "第 K 个排列",
         "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "5403",
         "title": "最长连续 X",
         "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "5404",
@@ -76,8 +82,8 @@
     "beginAt": "2026-12-12T05:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-12-12T05:04:16.879Z",
-    "progress": 12,
-    "dateSort": "2026-12-12T06:44:32.228Z",
+    "progress": 25,
+    "dateSort": "2026-12-19T06:55:48.371Z",
     "problems": [
       {
         "pid": "5379",
@@ -148,10 +154,12 @@
         "pid": "5383",
         "title": "消除",
         "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       }
     ]
   },
