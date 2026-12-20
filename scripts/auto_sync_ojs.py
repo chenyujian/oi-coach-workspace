@@ -46,6 +46,20 @@ def resolve_python_for(need_crypto: bool = False) -> str:
     return sys.executable or "/usr/bin/python3"
 
 
+def strip_ephemeral_profile_fields(obj: object) -> object:
+    """移除每次登录同步必然变动的易失时间戳字段（fetchedAt、sdoc、udoc.loginat）。"""
+    if not isinstance(obj, dict):
+        return obj
+    clean = dict(obj)
+    clean.pop("fetchedAt", None)
+    clean.pop("sdoc", None)
+    if isinstance(clean.get("udoc"), dict):
+        udoc_copy = dict(clean["udoc"])
+        udoc_copy.pop("loginat", None)
+        clean["udoc"] = udoc_copy
+    return clean
+
+
 def snapshot_json_digest() -> str:
     """计算四平台核心 JSON 记录与题面缓存的摘要，忽略纯 Markdown 时间戳行变化。"""
     h = hashlib.sha256()
@@ -54,10 +68,9 @@ def snapshot_json_digest() -> str:
     )
     for p in targets:
         if p.name == "oilibaitian_uid79_profile.json":
-            # fetchedAt timestamp changes every run; strip fetchedAt before hashing
+            # fetchedAt / sdoc / udoc.loginat change every login; strip them before hashing
             try:
-                obj = json.loads(p.read_text(encoding="utf-8"))
-                obj.pop("fetchedAt", None)
+                obj = strip_ephemeral_profile_fields(json.loads(p.read_text(encoding="utf-8")))
                 h.update(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode("utf-8"))
                 continue
             except Exception:
@@ -278,7 +291,7 @@ def get_dirty_paths(git_bin: str, paths: list[str]) -> set[str] | None:
 
 
 def has_real_json_changes_vs_head(git_bin: str) -> bool | None:
-    """检查相对于 Git HEAD 是否存在真实的 JSON 数据变更（自动忽略仅 fetchedAt 变动的 profile.json）。Git 查询失败返回 None。"""
+    """检查相对于 Git HEAD 是否存在真实的 JSON 数据变更（自动忽略仅 fetchedAt/sdoc/udoc.loginat 变动的 profile.json）。Git 查询失败返回 None。"""
     st = subprocess.run(
         [git_bin, "status", "--porcelain", "--", "training/sync_logs", "training/problem_cache"],
         cwd=str(REPO_ROOT),
@@ -306,9 +319,7 @@ def has_real_json_changes_vs_head(git_bin: str) -> bool | None:
                 if head_proc.returncode == 0:
                     head_obj = json.loads(head_proc.stdout)
                     cur_obj = json.loads((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
-                    head_obj.pop("fetchedAt", None)
-                    cur_obj.pop("fetchedAt", None)
-                    if head_obj == cur_obj:
+                    if strip_ephemeral_profile_fields(head_obj) == strip_ephemeral_profile_fields(cur_obj):
                         continue
             except Exception:
                 pass

@@ -3885,9 +3885,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.17, stale wording cleanup & v1.6.17 fixes assertions
+      // 5. Version 1.6.18, stale wording cleanup & v1.6.18 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.17', 'package.json version must be 1.6.17')
+      assert.equal(pkgJson.version, '1.6.18', 'package.json version must be 1.6.18')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3895,7 +3895,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.17') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.17 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.18') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.18 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3913,7 +3913,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.17'",
+        "APP_VERSION = '1.6.18'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5465,15 +5465,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.17
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.17'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.17 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.18
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.18'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.18 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.17'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.17 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.18'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.18 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -10296,6 +10296,317 @@ await test('v1.6.17 scratch-paper stamp rewards ledger & parent game-time redemp
   }
 
   return 'ledger unit + Mac/Win 403/400/200 E2E + grant/rate/redeem/revoke + overview + topbar pill & modal UI verified'
+})
+
+await test('v1.6.18 sync pipeline guards, GESP8 mock-substitute protection, final-week objective priority & dispose hygiene', async () => {
+  // 1. GESP8 mock-substitute protection on live overview & client UI
+  const { res: rOv, out: oOv, json: jOv } = makeRes()
+  await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv)
+  assert.equal(oOv.status, 200, `GET /api/overview failed: ${oOv.status}`)
+  const gesp8 = jOv().data?.gesp8
+  assert.ok(gesp8 && Array.isArray(gesp8.quadrants), 'Missing gesp8 quadrants in overview')
+  const allQuadProbs = gesp8.quadrants.flatMap((q) => q.items || [])
+  const reservedTargetPids = ['2700', '1345', '786', '801']
+  const recPids = (gesp8.recommendedNext || []).map((p) => String(p.pid))
+  for (const pid of reservedTargetPids) {
+    const prob = allQuadProbs.find((p) => String(p.pid) === pid)
+    assert.ok(prob, `Missing expected GESP8 mock substitute problem #${pid} in quadrants`)
+    if (!gesp8.summary?.examPassed && !prob.solved && Number(prob.attempts || 0) === 0 && !prob.assignedByTeacher) {
+      assert.ok(prob.reservedForMock, `#${pid} must have reservedForMock set before exam`)
+      assert.ok(!recPids.includes(pid), `Reserved substitute #${pid} must NOT appear in recommendedNext: ${recPids.join(',')}`)
+    }
+  }
+  const p1800 = allQuadProbs.find((p) => String(p.pid) === '1800')
+  const p2699 = allQuadProbs.find((p) => String(p.pid) === '2699')
+  if (p1800 && !p1800.solved) {
+    assert.ok(recPids.includes('1800'), `Attempted unsolved #1800 must be eligible in recommendedNext, got ${recPids.join(',')}`)
+  }
+  if (p2699 && !p2699.solved) {
+    assert.ok(recPids.includes('2699'), `Unsolved #2699 must appear in recommendedNext, got ${recPids.join(',')}`)
+  }
+  const cliSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  assert.ok(
+    cliSrc.includes('🔒 留作全真模考替补') && cliSrc.includes('🔒 去全真模考舱开考 →') && cliSrc.includes('仍单题辅导'),
+    'client.js missing GESP8 reserved mock-substitute UI badges and buttons',
+  )
+
+  // 2. Final-week objective priority & single-oral calm budget
+  const dueObjPaper = {
+    pid: '1694',
+    title: 'GESP 2025年3月八级客观卷',
+    isMock: false,
+    tier: 'regular',
+    attempts: 1,
+    latestScaled: 36,
+    scaledBest: 36,
+    latestAt: '2026-12-14T10:00:00Z',
+    submissionKey: 'sub-1694-1',
+    wrongQuestions: [3, 7],
+    wrongDetailPending: false,
+  }
+  const dueRcItem = {
+    id: 'ev-abc487-c',
+    contest: 'ABC487',
+    problem: 'C',
+    title: 'ABC487 C',
+    step: 'scheduled',
+    tellDate: '2026-12-20',
+    tellDue: true,
+    rewriteDue: false,
+    changed: '2026-12-13',
+  }
+  const basePlanDoc = {
+    version: 1,
+    updatedAt: '2026-12-19T12:00:00Z',
+    confirmations: {},
+    plans: [
+      {
+        date: '2026-12-19',
+        title: '昨日计划',
+        items: [
+          {
+            id: 'oral-a',
+            order: 1,
+            title: '口述复盘 A',
+            category: 'review',
+            estMinutes: 10,
+            required: true,
+            check: { type: 'parent_confirm', key: 'oral-a' },
+          },
+          {
+            id: 'oral-b',
+            order: 2,
+            title: '口述复盘 B',
+            category: 'review',
+            estMinutes: 10,
+            required: true,
+            check: { type: 'parent_confirm', key: 'oral-b' },
+          },
+        ],
+      },
+    ],
+  }
+  const finalWeekRes = pluginMod.evaluateDailyPlanData(basePlanDoc, {
+    todayStr: '2026-12-20',
+    quizProgress: {
+      objClearedAttempts: {
+        1694: {
+          'sub-1694-1': { 3: '2026-12-15T10:00:00Z', 7: '2026-12-15T10:05:00Z' },
+        },
+      },
+    },
+    data: {
+      dailyModeling: { total: 8, todayPassed: false, items: [{ id: 'dm-1', stage: 'stage5', title: '状态瘦身', status: 'pending' }] },
+      gesp8: { objectivePapers: [dueObjPaper] },
+      reviewCenter: { unavailable: false, blocked: false, served: false, mainId: 'ev-abc487-c', items: [dueRcItem] },
+    },
+    isChildPlatform: false,
+  })
+  const fwItems = finalWeekRes.activePlan.items
+  const objScoreItem = fwItems.find((it) => it.checkType === 'obj_paper_score')
+  const rcOverflowItem = fwItems.find((it) => it.checkType === 'review_center_item')
+  const fwParentItems = fwItems.filter((it) => it.checkType === 'parent_confirm')
+  assert.ok(objScoreItem && objScoreItem.required === true, 'Due #1694 obj_paper_score must win required main task during final week')
+  assert.ok(rcOverflowItem && rcOverflowItem.required === false && rcOverflowItem.budgetOverflow === true, 'review_center_item must overflow when obj_paper_score wins main task')
+  assert.equal(fwParentItems.filter((it) => it.required).length, 1, 'At most 1 parent_confirm may stay required when main task is non-oral')
+  assert.equal(fwParentItems.filter((it) => !it.required && it.budgetOverflow).length, 1, '2nd parent_confirm must overflow to optional')
+
+  // When review_center_item wins main task (no objective papers due), 0 parent_confirm items stay required
+  const rcWinsRes = pluginMod.evaluateDailyPlanData(basePlanDoc, {
+    todayStr: '2026-12-20',
+    data: {
+      dailyModeling: { total: 8, todayPassed: false, items: [{ id: 'dm-1', stage: 'stage5', title: '状态瘦身', status: 'pending' }] },
+      gesp8: { objectivePapers: [] },
+      reviewCenter: { unavailable: false, blocked: false, served: false, mainId: 'ev-abc487-c', items: [dueRcItem] },
+    },
+    isChildPlatform: false,
+  })
+  const rwItems = rcWinsRes.activePlan.items
+  const rcWinTask = rwItems.find((it) => it.checkType === 'review_center_item')
+  const rwParentItems = rwItems.filter((it) => it.checkType === 'parent_confirm')
+  assert.ok(rcWinTask && rcWinTask.required === true, 'review_center_item must win when no objective papers are due')
+  assert.equal(rwParentItems.filter((it) => it.required).length, 0, '0 parent_confirm items may stay required when review_center_item is main task')
+  assert.equal(rwParentItems.filter((it) => !it.required && it.budgetOverflow).length, 2, 'Both parent_confirm items must overflow when main task is oral review')
+
+  // 3. Dispose hygiene, constant-time PIN check & cordis.patch.yml cleanup
+  const patchText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'cordis.patch.yml'), 'utf8')
+  assert.ok(!patchText.includes('gemini-4-argon') && !patchText.includes('gemini-4-neon'), 'cordis.patch.yml must not reference legacy gemini-4-argon/neon')
+  assert.ok(patchText.includes('gemini-helium-high'), 'cordis.patch.yml must reference gemini-helium-high')
+  const idxSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'index.js'), 'utf8')
+  assert.ok(idxSrc.includes('timingSafeEqual'), 'index.js must use timingSafeEqual for PIN comparison')
+  assert.ok(!idxSrc.slice(0, 600).includes('Argon'), 'index.js header comment must not contain legacy Argon wording')
+
+  const tmpDisp = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-v1618-disp-'))
+  const effectDisposers = []
+  try {
+    await fs.mkdir(path.join(tmpDisp, 'profile'), { recursive: true })
+    await fs.writeFile(path.join(tmpDisp, '.env.local'), 'OI_PARENT_PIN=246810\n', 'utf8')
+    await fs.writeFile(
+      path.join(tmpDisp, 'profile', 'daily_plan.json'),
+      JSON.stringify({ version: 1, updatedAt: '', confirmations: {}, plans: [] }),
+      'utf8',
+    )
+    const beforeExitListeners = process.listenerCount('exit')
+    const tmpRoutes = new Map()
+    pluginMod.apply(
+      {
+        logger: { info() {}, warn() {}, error() {} },
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const ret = cb()
+                if (typeof ret === 'function') effectDisposers.push(ret)
+              },
+              webServer: { register: ({ path: p, handler }) => tmpRoutes.set(p, handler) },
+            })
+          }
+        },
+      },
+      { workspace: tmpDisp, dshHome: tmpDisp, simulateWindows: false, enablePrewarm: false },
+    )
+    assert.equal(process.listenerCount('exit'), beforeExitListeners + 1, 'apply() registers 1 exit listener')
+
+    // Verify constant-time PIN check via /api/daily-plan (different length, wrong same length, exact match)
+    const dpHandler = tmpRoutes.get('/dsh-oi-coach/api/daily-plan')
+    const { res: rShortPin, out: oShortPin } = makeRes()
+    await dpHandler(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_set_rate', minutesPerStamp: 12 }, { 'x-oi-parent-pin': '246' }), rShortPin)
+    assert.equal(oShortPin.status, 403, 'Short PIN must return 403 without throwing')
+    const { res: rWrongPin, out: oWrongPin } = makeRes()
+    await dpHandler(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_set_rate', minutesPerStamp: 12 }, { 'x-oi-parent-pin': '246811' }), rWrongPin)
+    assert.equal(oWrongPin.status, 403, 'Wrong same-length PIN must return 403')
+    if (process.platform === 'darwin') {
+      const { res: rGoodPin, out: oGoodPin } = makeRes()
+      await dpHandler(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_set_rate', minutesPerStamp: 12 }, { 'x-oi-parent-pin': '246810' }), rGoodPin)
+      assert.equal(oGoodPin.status, 200, 'Exact PIN on darwin must return 200')
+    }
+
+    while (effectDisposers.length > 0) effectDisposers.pop()()
+    assert.equal(process.listenerCount('exit'), beforeExitListeners, 'Disposing child.effect must remove exit listener and prevent MaxListenersExceededWarning')
+  } finally {
+    while (effectDisposers.length > 0) effectDisposers.pop()()
+    await fs.rm(tmpDisp, { recursive: true, force: true })
+  }
+
+  // 4. Python v1.6.18 sync helpers (strip_ephemeral_profile_fields & fetch_haoba 403 skip vs fail-closed)
+  const tmpPy18 = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-sync-v1618-'))
+  try {
+    const pyScript18 = `
+import argparse, json, sys, urllib.error
+from pathlib import Path
+
+repo = Path(${JSON.stringify(REPO_ROOT)})
+tmp = Path(${JSON.stringify(tmpPy18)})
+sys.path.insert(0, str(repo / "scripts"))
+import auto_sync_ojs as aso
+import fetch_haoba as fh
+
+# 4a. strip_ephemeral_profile_fields ignores fetchedAt, udoc.loginat, sdoc while detecting real udoc/pdocs changes
+doc_a = {
+    "fetchedAt": "2026-12-20T01:00:00Z",
+    "udoc": {"_id": 79, "uname": "q", "loginat": "2026-12-20T01:00:00Z", "nAccept": 120},
+    "sdoc": {"session": "volatile-1"},
+    "pdocs": [{"pid": 100, "score": 100}],
+}
+doc_b = {
+    "fetchedAt": "2026-12-20T02:00:00Z",
+    "udoc": {"_id": 79, "uname": "q", "loginat": "2026-12-20T02:00:00Z", "nAccept": 120},
+    "sdoc": {"session": "volatile-2"},
+    "pdocs": [{"pid": 100, "score": 100}],
+}
+doc_real_udoc = {
+    "fetchedAt": "2026-12-20T02:00:00Z",
+    "udoc": {"_id": 79, "uname": "q", "loginat": "2026-12-20T02:00:00Z", "nAccept": 121},
+    "sdoc": {"session": "volatile-2"},
+    "pdocs": [{"pid": 100, "score": 100}],
+}
+doc_real_pdocs = {
+    "fetchedAt": "2026-12-20T02:00:00Z",
+    "udoc": {"_id": 79, "uname": "q", "loginat": "2026-12-20T02:00:00Z", "nAccept": 120},
+    "sdoc": {"session": "volatile-2"},
+    "pdocs": [{"pid": 100, "score": 100}, {"pid": 101, "score": 80}],
+}
+assert aso.strip_ephemeral_profile_fields(doc_a) == aso.strip_ephemeral_profile_fields(doc_b), "Ephemeral fields must be stripped"
+assert aso.strip_ephemeral_profile_fields(doc_a) != aso.strip_ephemeral_profile_fields(doc_real_udoc), "Real udoc change must be detected"
+assert aso.strip_ephemeral_profile_fields(doc_a) != aso.strip_ephemeral_profile_fields(doc_real_pdocs), "Real pdocs change must be detected"
+
+# 4b. fetch_haoba.run_sync skips unrecorded Cpp2023 HTTP 403 (rc=0, preserves cpptrain), fails closed on known activity HTTP 403 (rc=2)
+sync_dir = tmp / "sync_logs"
+pending_dir = tmp / "pending"
+sync_dir.mkdir(parents=True, exist_ok=True)
+fh.SYNC_DIR = sync_dir
+fh.PENDING_DIR = pending_dir
+rec_path = sync_dir / "haoba_uid957_records.json"
+act_path = sync_dir / "haoba_uid957_activities.json"
+
+def seed():
+    base_recs = [
+        {"_id": "r1", "_domain": "cpptrain", "pid": 100, "status": 1, "score": 100, "judgeAt": "2026-12-01T01:00:00Z"},
+        {"_id": "r2", "_domain": "Cpp2023", "pid": 200, "status": 1, "score": 100, "judgeAt": "2026-12-02T01:00:00Z"},
+    ]
+    base_acts = [
+        {"domain": "cpptrain", "tid": "t1", "kind": "homework", "rule": "homework", "title": "HW1", "dateSort": "2026-12-01", "problems": []},
+    ]
+    rec_path.write_text(json.dumps(base_recs), encoding="utf-8")
+    act_path.write_text(json.dumps(base_acts), encoding="utf-8")
+    return base_recs, base_acts
+
+class FakeClient:
+    uname = "test"
+    uid = 957
+    def __init__(self, handler):
+        self.handler = handler
+    def get_json(self, p):
+        return self.handler(p)
+
+args = argparse.Namespace(domains="cpptrain,Cpp2023", uid=957, days=30, delay=0.0)
+
+# Unrecorded Cpp2023 activity returns HTTP 403 -> skip cleanly (rc == 0), preserve cpptrain records
+seed()
+def h_unrecorded_403(p):
+    if p.startswith("/d/cpptrain/user/"):
+        return {"tdocs": [{"docId": "t1", "rule": "homework", "title": "HW1"}]}
+    if p.startswith("/d/cpptrain/homework/t1"):
+        return {"tdoc": {"docId": "t1", "title": "HW1", "pids": [100]}, "tsdoc": {}, "pdict": {"100": {"title": "P100"}}}
+    if p.startswith("/d/cpptrain/record?tid=t1"):
+        return {"rdocs": [{"_id": "r1", "pid": 100, "status": 1, "score": 100, "judgeAt": "2026-12-01T01:00:00Z"}], "pdict": {"100": {"title": "P100"}}}
+    if p.startswith("/d/Cpp2023/user/"):
+        return {"tdocs": [{"docId": "t_new_403", "rule": "homework", "title": "LockedCourse"}]}
+    if p.startswith("/d/Cpp2023/homework/t_new_403"):
+        raise urllib.error.HTTPError("https://haoba.vip" + p, 403, "Forbidden", {}, None)
+    if p.startswith("/d/Cpp2023/record"):
+        return {"rdocs": [{"_id": "r2", "pid": 200, "status": 1, "score": 100, "judgeAt": "2026-12-02T01:00:00Z"}], "pdict": {}}
+    return {"rdocs": [], "pdict": {}}
+
+rc_skip = fh.run_sync(args, client=FakeClient(h_unrecorded_403))
+assert rc_skip == 0, f"Expected rc=0 when unrecorded Cpp2023 activity returns 403, got {rc_skip}"
+saved_ids = {r["_id"] for r in json.loads(rec_path.read_text(encoding="utf-8"))}
+assert "r1" in saved_ids and "r2" in saved_ids, f"cpptrain/Cpp2023 records must be preserved: {saved_ids}"
+
+# Known activity in existing_activities returns HTTP 403 -> fail closed (rc == 2)
+b_recs, b_acts = seed()
+def h_known_403(p):
+    if p.startswith("/d/cpptrain/user/"):
+        return {"tdocs": [{"docId": "t1", "rule": "homework", "title": "HW1"}]}
+    if p.startswith("/d/cpptrain/homework/t1"):
+        raise urllib.error.HTTPError("https://haoba.vip" + p, 403, "Forbidden", {}, None)
+    if "/user/" in p:
+        return {"tdocs": []}
+    return {"rdocs": [], "pdict": {}}
+
+rc_fail = fh.run_sync(args, client=FakeClient(h_known_403))
+assert rc_fail == 2, f"Expected rc=2 fail-closed when known activity returns 403, got {rc_fail}"
+assert json.loads(rec_path.read_text(encoding="utf-8")) == b_recs, "Baseline records must remain untouched on known-activity 403"
+print("V1618_PY_OK")
+`
+    const pyBin = existsSync('/opt/homebrew/bin/python3.14') ? '/opt/homebrew/bin/python3.14' : 'python3'
+    const pyOut = execFileSync(pyBin, ['-c', pyScript18], { encoding: 'utf8', timeout: 20_000 })
+    assert.ok(pyOut.includes('V1618_PY_OK'), `Unexpected Python v1.6.18 test output: ${pyOut}`)
+  } finally {
+    await fs.rm(tmpPy18, { recursive: true, force: true })
+  }
+
+  return 'GESP8 reserved substitutes + final-week obj priority + single-oral budget + dispose hygiene + timingSafeEqual + Python 403/ephemeral guards verified'
 })
 
 // Summary

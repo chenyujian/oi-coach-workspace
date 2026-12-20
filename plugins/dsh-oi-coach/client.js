@@ -5,8 +5,17 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.17'
+    const APP_VERSION = '1.6.18'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.18',
+        date: '2026-12-20',
+        items: [
+          '🛡️ GESP 八级考前模考替补保护：尚未开考的全真模考合卷替补题（如 #2700、#1345、#786、#801）在编程真题棋盘自动标为「🔒 留作全真模考替补」并移出日常推荐队列，引导优先在模考舱限时开考，不提前透题！',
+          '📅 考前冲刺冷静预算升级：12 月 26 日考试前，到期客观卷闭卷重交与清错自动排在主任务最前；同日不再把复习中心口述与家长口述抽查叠在一起，只留 1 项口述任务、其余自动归入「有精力再做」。',
+          '⚙️ 后台稳定性与同步加固：修复插件重载时定时器与退出监听残留、升级家长口令常时间比对，并优化好吧与自动同步脚本（忽略登录时间戳抖动空提交、未记录课程 403 跳过而不破坏已有数据）。',
+        ],
+      },
       {
         version: 'v1.6.17',
         date: '2026-12-20',
@@ -13614,6 +13623,7 @@ window.__ModuleLoader__.load({
                       { className: 'oi-grid-2' },
                       ...qd.items.map((p) => {
                         const isLockedMock = p.tier === 'mock' && !p.solved && p.attempts === 0 && !p.assignedByTeacher
+                        const isReservedSub = Boolean(p.reservedForMock) && !p.solved && Number(p.attempts || 0) === 0 && !p.assignedByTeacher && !s.examPassed
                         const badgeColor = p.solved ? C.ok : p.tier === 'p0' ? C.warn : isLockedMock ? C.sub : C.accent
                         const badgeText = p.solved
                           ? '✓ 已攻克 (25/25)'
@@ -13663,12 +13673,15 @@ window.__ModuleLoader__.load({
                             !isLockedMock && p.archBadge
                               ? h('span', { className: 'oi-pill', style: { fontSize: 11, padding: '1px 7px', color: C.accent, borderColor: C.accent } }, p.archBadge)
                               : null,
+                            isReservedSub
+                              ? h('span', { className: 'oi-pill', style: { fontSize: 11, padding: '1px 7px', color: C.warn, borderColor: C.warn } }, '🔒 留作全真模考替补')
+                              : null,
                             h(
                               'span',
                               null,
                               isLockedMock
                                 ? '🔒 全真模考封存（首交后自动解锁考点标签与深度复盘）'
-                                : `考点：${p.tag}${p.bestScore !== null && !p.solved ? ` · 历史最高 ${p.bestScore} 分（折算 ${p.scaled25}/25 分）` : ''}`,
+                                : `考点：${p.tag}${p.bestScore !== null && !p.solved ? ` · 历史最高 ${p.bestScore} 分（折算 ${p.scaled25}/25 分）` : ''}${isReservedSub ? ' · 💡 已预留给全真模考合卷，建议先在模考舱限时开考' : ''}`,
                             ),
                           ),
                           h(
@@ -13684,16 +13697,38 @@ window.__ModuleLoader__.load({
                                   },
                                   '🔒 前往全真模考舱开启 →',
                                 )
-                              : h(
+                              : isReservedSub
+                                ? h(
+                                    'button',
+                                    {
+                                      type: 'button',
+                                      className: 'oi-btn',
+                                      onClick: () => setState({ gesp8SubTab: 'mock' }),
+                                    },
+                                    '🔒 去全真模考舱开考 →',
+                                  )
+                                : h(
+                                    'button',
+                                    {
+                                      type: 'button',
+                                      className: p.solved ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                                      disabled: !!st.busy,
+                                      onClick: () => launchGesp8Prob(p),
+                                    },
+                                    coachBtnText,
+                                  ),
+                            !isLockedMock && isReservedSub
+                              ? h(
                                   'button',
                                   {
                                     type: 'button',
-                                    className: p.solved ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                                    className: 'oi-btn oi-btn-ghost',
                                     disabled: !!st.busy,
                                     onClick: () => launchGesp8Prob(p),
                                   },
-                                  coachBtnText,
-                                ),
+                                  '仍单题辅导',
+                                )
+                              : null,
                             !isLockedMock
                               ? h(
                                   'button',

@@ -249,7 +249,9 @@ def fetch_paginated_records(client: HaobaClient, query_path: str, max_pages: int
     return all_rdocs, pdict_merged
 
 
-def resolve_activity_detail(client: HaobaClient, prefix: str, tid: str, rule: str) -> tuple[str, dict | None, bool]:
+def resolve_activity_detail(
+    client: HaobaClient, prefix: str, tid: str, rule: str
+) -> tuple[str, dict | None, bool, bool]:
     order = []
     if rule == "course":
         order = ["course", "homework", "contest"]
@@ -258,23 +260,26 @@ def resolve_activity_detail(client: HaobaClient, prefix: str, tid: str, rule: st
     else:
         order = ["contest", "course", "homework"]
 
-    had_network_error = False
+    had_other_error = False
+    had_forbidden = False
     for kind in order:
         try:
             d = client.get_json(f"{prefix}/{kind}/{tid}")
             if d.get("tdoc"):
-                return kind, d, False
+                return kind, d, False, False
         except urllib.error.HTTPError as e:
-            if e.code in (401, 403, 429) or e.code >= 500:
-                had_network_error = True
+            if e.code == 403:
+                had_forbidden = True
+            elif e.code in (401, 429) or e.code >= 500:
+                had_other_error = True
             continue
         except (urllib.error.URLError, TimeoutError, OSError, http.client.IncompleteRead):
-            had_network_error = True
+            had_other_error = True
             continue
         except Exception:
-            had_network_error = True
+            had_other_error = True
             continue
-    return order[0], None, had_network_error
+    return order[0], None, had_other_error, had_forbidden
 
 
 def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int:
@@ -299,6 +304,11 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
         return 2
     existing_rec_count = len(existing_records)
     existing_act_count = len(existing_activities)
+    known_activity_keys = {
+        (str(a.get("domain") or ""), str(a.get("tid") or ""))
+        for a in existing_activities
+        if isinstance(a, dict)
+    }
 
     domains = [d.strip() for d in args.domains.split(",") if d.strip()]
     all_activities: list[dict] = []
@@ -307,6 +317,7 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
     domain_stats: dict[str, dict] = {}
     failed_domains: list[str] = []
     failed_activities: list[str] = []
+    skipped_forbidden: list[str] = []
 
     for dom in domains:
         prefix = domain_prefix(dom)
@@ -345,12 +356,19 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
         for idx, t in enumerate(tdocs, 1):
             tid = str(t.get("docId") or t.get("_id"))
             rule = str(t.get("rule") or "")
-            kind, detail, had_net_err = resolve_activity_detail(client, prefix, tid, rule)
+            kind, detail, had_net_err, had_forbidden = resolve_activity_detail(client, prefix, tid, rule)
             if had_net_err:
                 print(f"   [失败] 活动 {dom}:{tid} 明细拉取网络异常")
                 failed_activities.append(f"{dom}:{tid}")
                 continue
             if not detail:
+                if had_forbidden:
+                    if (dom, tid) in known_activity_keys:
+                        print(f"   [失败] 已收录活动 {dom}:{tid} 明细返回 403 Forbidden")
+                        failed_activities.append(f"{dom}:{tid}")
+                        continue
+                    skipped_forbidden.append(f"{dom}:{tid}")
+                    continue
                 continue
 
             tdoc = detail.get("tdoc") or {}
@@ -368,6 +386,13 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
                 act_rdocs, rec_pdict = fetch_paginated_records(
                     client, f"{prefix}/record?tid={tid}&uidOrName={uid}", max_pages=10
                 )
+            except urllib.error.HTTPError as exc:
+                if exc.code == 403 and (dom, tid) not in known_activity_keys:
+                    skipped_forbidden.append(f"{dom}:{tid}")
+                    continue
+                print(f"   [失败] 活动 {dom}:{tid} 提交分页失败: {exc}")
+                failed_activities.append(f"{dom}:{tid}")
+                continue
             except Exception as exc:
                 print(f"   [失败] 活动 {dom}:{tid} 提交分页失败: {exc}")
                 failed_activities.append(f"{dom}:{tid}")
@@ -446,6 +471,9 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
             "activities": dom_acts,
             "publicRecords": len(gen_rdocs),
         }
+
+    if skipped_forbidden:
+        print(f"   [跳过] 共跳过 {len(skipped_forbidden)} 场无权限历史活动 (403)")
 
     # Rule A: 任意域或活动抓取失败即中止，绝不覆盖现有快照
     if failed_domains or failed_activities:

@@ -3,13 +3,13 @@
  *
  * 核心职责：
  * 1. 自动注册「麒麒 OI 学习台」工作区（绝不触碰或删除其他工作区，如投资研究）；
- * 2. 提供零 Token 的实时四平台看板与 Argon 防作弊指标 API（/dsh-oi-coach/api/*）；
+ * 2. 提供零 Token 的实时四平台看板与学情与防失控连交指标 API（/dsh-oi-coach/api/*）；
  * 3. 提供一键拉起 `oi-coach`（物理只读防改码）或 `oi-parent`（家长教研）会话接口；
  * 4. 向物理只读的 `oi-coach` 暴露唯一受控写工具 `save_mistake_card`（仅允许在 mistakes/ 新建错题卡）。
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
@@ -1753,8 +1753,11 @@ async function resolveParentPin(workspace) {
 async function verifyParentAccess(workspace, suppliedPin) {
   if (process.platform !== 'darwin') return false
   const expected = await resolveParentPin(workspace)
-  const supplied = String(suppliedPin || '').trim()
-  return Boolean(expected) && Boolean(supplied) && supplied === expected
+  const supplied = typeof suppliedPin === 'string' ? suppliedPin.trim() : ''
+  if (!expected || !supplied) return false
+  const bufA = Buffer.from(expected, 'utf8')
+  const bufB = Buffer.from(supplied, 'utf8')
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB)
 }
 
 const GESP8_EXAM_DATE = '2026-12-26'
@@ -3539,8 +3542,13 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       const parentCheckReq = reqRaw.filter((it) => it?.check?.type === 'parent_confirm')
       const otherReq = reqRaw.filter((it) => it?.check?.type !== 'daily_modeling' && it?.check?.type !== 'parent_confirm')
 
+      const inGesp8FinalWeek = Boolean(todayStr && todayStr <= GESP8_EXAM_DATE)
       const mainPriority = (it) => {
         const t = String(it?.check?.type || '')
+        if (inGesp8FinalWeek) {
+          if (t === 'obj_paper_score') return 0.5
+          if (t === 'obj_paper_clear') return 0.8
+        }
         if (t === 'review_center_item') return 1
         if (t === 'obj_paper_score') return 2
         if (t === 'obj_paper_clear') return 3
@@ -3563,7 +3571,24 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       const keptMain = sortedMain.slice(0, 1)
       const overflowMain = sortedMain.slice(1).map((it) => ({ ...it, required: false, budgetOverflow: true }))
 
-      const orderedRaw = [...keptDm, ...keptShortGeo, ...keptMain, ...parentCheckReq, ...overflowDm, ...overflowMain, ...optRaw].map((it, idx) => ({
+      const mainHasOralReview = keptMain.some((it) => it?.check?.type === 'review_center_item')
+      const keptParentCheck = mainHasOralReview ? [] : parentCheckReq.slice(0, 1)
+      const overflowParentCheck = (mainHasOralReview ? parentCheckReq : parentCheckReq.slice(1)).map((it) => ({
+        ...it,
+        required: false,
+        budgetOverflow: true,
+      }))
+
+      const orderedRaw = [
+        ...keptDm,
+        ...keptShortGeo,
+        ...keptMain,
+        ...keptParentCheck,
+        ...overflowDm,
+        ...overflowMain,
+        ...overflowParentCheck,
+        ...optRaw,
+      ].map((it, idx) => ({
         ...it,
         order: idx + 1,
       }))
@@ -4001,6 +4026,22 @@ export function buildGesp8SprintStats(
   const daysLeft = Math.max(0, Math.round((examMidnight - todayMidnight) / 86_400_000))
   const examPassed = todayMidnight > examMidnight
 
+  if (!examPassed) {
+    for (const ms of mockSuites) {
+      if (ms.completedAll3) continue
+      for (const slot of [ms.t1, ms.t2]) {
+        const targetSubPid = slot?.isSubstitute ? slot?.pid : slot?.substitute?.pid
+        if ((slot?.familiar || slot?.earlySolved || slot?.isSubstitute) && targetSubPid) {
+          const subProb = problems.find((p) => String(p.pid) === String(targetSubPid))
+          if (subProb && !subProb.solved && Number(subProb.attempts || 0) === 0 && !subProb.assignedByTeacher) {
+            subProb.reservedForMock = ms.id
+            subProb.reservedForMockTitle = ms.title
+          }
+        }
+      }
+    }
+  }
+
   const regularObjs = objectivePapers.filter((x) => !x.isMock)
   const submittedObjs = objectivePapers
     .filter((x) => x.scaledBest !== null)
@@ -4028,8 +4069,11 @@ export function buildGesp8SprintStats(
     }
   })
 
-  const recommendedNext = problems
-    .filter((p) => !p.solved && p.tier !== 'mock')
+  const isLockedUnseenMock = (p) =>
+    p.tier === 'mock' && !p.solved && Number(p.attempts || 0) === 0 && !p.assignedByTeacher
+  const nonReservedPool = problems.filter((p) => !p.solved && !isLockedUnseenMock(p) && !p.reservedForMock)
+  const fallbackPool = problems.filter((p) => !p.solved && !isLockedUnseenMock(p))
+  const recommendedNext = (nonReservedPool.length > 0 ? nonReservedPool : fallbackPool)
     .sort((a, b) => (a.archOrder || 2) - (b.archOrder || 2) || (a.tier === 'p0' ? -1 : 1))
     .slice(0, 4)
 
@@ -5645,10 +5689,20 @@ export function apply(ctx, config) {
     activeChatJobs.delete(chatId)
   }
 
-  ctx.on?.('dispose', () => {
-    if (startupSyncTimer) clearTimeout(startupSyncTimer)
-    if (debounceSyncTimer) clearTimeout(debounceSyncTimer)
-    if (heartbeatSyncTimer) clearInterval(heartbeatSyncTimer)
+  function cleanupRuntimeResources() {
+    process.removeListener('exit', destroyAllWarmWorkers)
+    if (startupSyncTimer) {
+      clearTimeout(startupSyncTimer)
+      startupSyncTimer = null
+    }
+    if (debounceSyncTimer) {
+      clearTimeout(debounceSyncTimer)
+      debounceSyncTimer = null
+    }
+    if (heartbeatSyncTimer) {
+      clearInterval(heartbeatSyncTimer)
+      heartbeatSyncTimer = null
+    }
     for (const job of activeChatJobs.values()) {
       if (job.cleanupTimer) clearTimeout(job.cleanupTimer)
       try {
@@ -5659,7 +5713,9 @@ export function apply(ctx, config) {
     }
     activeChatJobs.clear()
     destroyAllWarmWorkers()
-  })
+  }
+
+  ctx.on?.('dispose', cleanupRuntimeResources)
 
   async function handleSyncStatus(_req, res) {
     const ojSyncMeta = await readJsonFile(path.join(workspace, '.dsh', 'cache', 'last_oj_sync.json'))
@@ -12073,6 +12129,9 @@ export function apply(ctx, config) {
         }),
       )
     }
+    child.effect(() => () => {
+      cleanupRuntimeResources()
+    })
   })
 
   // 3. 向物理只读的 `oi-coach` 暴露唯一受控错题落盘工具 `save_mistake_card`
