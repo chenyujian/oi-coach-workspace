@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "asOfDate": "2026-12-20",
-  "updatedAt": "2026-12-20T21:37:08",
+  "asOfDate": "2026-12-21",
+  "updatedAt": "2026-12-21T01:39:34",
   "totals": {
     "totalSubmissions": 2857,
     "solvedEntries": 813,
@@ -16,8 +16,8 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-14",
-    "endDate": "2026-12-20",
+    "startDate": "2026-12-15",
+    "endDate": "2026-12-21",
     "progSubmissions": 22,
     "progAttempted": 9,
     "activeAttempted": 9,
@@ -31,33 +31,32 @@
     "reCount": 4
   },
   "window30d": {
-    "startDate": "2026-11-21",
-    "endDate": "2026-12-20",
-    "progSubmissions": 146,
-    "progAttempted": 51,
-    "activeAttempted": 51,
-    "progFirstAcCount": 50,
-    "firstTryAcCount": 22,
+    "startDate": "2026-11-22",
+    "endDate": "2026-12-21",
+    "progSubmissions": 135,
+    "progAttempted": 46,
+    "activeAttempted": 46,
+    "progFirstAcCount": 45,
+    "firstTryAcCount": 20,
     "firstTryAcRate": 44,
-    "runawayProbs": 18,
+    "runawayProbs": 16,
     "runawayRate": 35,
     "ceCount": 3,
-    "tleCount": 8,
+    "tleCount": 5,
     "reCount": 23
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-07",
-    "endDate": "2026-12-20",
+    "startDate": "2026-12-08",
+    "endDate": "2026-12-21",
     "counts": {
-      "independent": 10,
+      "independent": 9,
       "light_guided": 0,
-      "heavy_guided": 3
+      "heavy_guided": 2
     },
     "retestIds": [
       "5383",
       "1562",
-      "1777",
-      "2833"
+      "1777"
     ],
     "items": [
       {
@@ -228,44 +227,11 @@
         "classification": "independent",
         "label": "独立 AC",
         "needsDelayedRetest": false
-      },
-      {
-        "platform": "信奥李拜天",
-        "pid": "2833",
-        "title": "[ABC145D] Knight",
-        "acDate": "2026-12-07",
-        "attemptsBeforeAc": 4,
-        "matchedUserTurns": 22,
-        "matchedChatIds": [
-          "2026-12-07-2f7d68d5",
-          "2026-12-07-c4274e66"
-        ],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "heavy_guided",
-        "label": "重度引导/待复测",
-        "needsDelayedRetest": true
-      },
-      {
-        "platform": "信奥李拜天",
-        "pid": "2832",
-        "title": "[HNOI2008] 越狱",
-        "acDate": "2026-12-07",
-        "attemptsBeforeAc": 5,
-        "matchedUserTurns": 0,
-        "matchedChatIds": [],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
       }
     ]
   },
   "habits14d": {
-    "modelingSessions": 7,
+    "modelingSessions": 5,
     "objReviewSessions": 9,
     "dailyModelingSessions": 1,
     "comboDrillSessions": 13,
@@ -275,7 +241,7 @@
     "highFrictionGateCount": 1,
     "paperDrillsDone": 0,
     "mistakeCardsTotal": 6,
-    "mistakeCards14d": 1
+    "mistakeCards14d": 0
   },
   "gesp8Readiness": {
     "objPapersAttempted": 10,
@@ -291,12 +257,12 @@
   },
   "fourDimensions": {
     "coding": {
-      "status": "steady",
-      "summary": "近30天编程提交 146 次，CE 3 次、TLE 8 次、RE 23 次；近7天1A率 62%（5/8）。"
+      "status": "improving",
+      "summary": "近30天编程提交 135 次，CE 3 次、TLE 5 次、RE 23 次；近7天1A率 62%（5/8）。"
     },
     "algorithm": {
       "status": "improving",
-      "summary": "近14天新过编程题：独立 AC 10 题、轻启发 0 题、重度引导 3 题，待隔3~5天闭卷复测 4 题。"
+      "summary": "近14天新过编程题：独立 AC 9 题、轻启发 0 题、重度引导 2 题，待隔3~5天闭卷复测 3 题。"
     },
     "math": {
       "status": "steady",
@@ -304,8 +270,8 @@
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 35%（18/51）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 35%（16/46）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 8 题（1A 5 题；近14天零求助独立AC 10 题、引导后AC 3 题），近30天失控连交率 35%（CE 3 次 / TLE 8 次）；八级客观卷近3套均分 32.7/50，排列组合 18/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
+  "coachBrief": "近7天编程新过 8 题（1A 5 题；近14天零求助独立AC 9 题、引导后AC 2 题），近30天失控连交率 35%（CE 3 次 / TLE 5 次）；八级客观卷近3套均分 32.7/50，排列组合 18/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
 }
