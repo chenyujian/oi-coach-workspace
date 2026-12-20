@@ -387,12 +387,14 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
                     client, f"{prefix}/record?tid={tid}&uidOrName={uid}", max_pages=10
                 )
             except urllib.error.HTTPError as exc:
-                if exc.code == 403 and (dom, tid) not in known_activity_keys:
-                    skipped_forbidden.append(f"{dom}:{tid}")
+                if exc.code == 403:
+                    # Hydro restricts /record?tid=<homework> to teachers; fall back to tsdoc.journal
+                    # since resolve_activity_detail already succeeded. Rule B/C still guard counts & history.
+                    act_rdocs, rec_pdict = [], {}
+                else:
+                    print(f"   [失败] 活动 {dom}:{tid} 提交分页失败: {exc}")
+                    failed_activities.append(f"{dom}:{tid}")
                     continue
-                print(f"   [失败] 活动 {dom}:{tid} 提交分页失败: {exc}")
-                failed_activities.append(f"{dom}:{tid}")
-                continue
             except Exception as exc:
                 print(f"   [失败] 活动 {dom}:{tid} 提交分页失败: {exc}")
                 failed_activities.append(f"{dom}:{tid}")

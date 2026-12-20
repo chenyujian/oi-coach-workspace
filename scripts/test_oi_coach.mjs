@@ -10530,7 +10530,10 @@ assert aso.strip_ephemeral_profile_fields(doc_a) == aso.strip_ephemeral_profile_
 assert aso.strip_ephemeral_profile_fields(doc_a) != aso.strip_ephemeral_profile_fields(doc_real_udoc), "Real udoc change must be detected"
 assert aso.strip_ephemeral_profile_fields(doc_a) != aso.strip_ephemeral_profile_fields(doc_real_pdocs), "Real pdocs change must be detected"
 
-# 4b. fetch_haoba.run_sync skips unrecorded Cpp2023 HTTP 403 (rc=0, preserves cpptrain), fails closed on known activity HTTP 403 (rc=2)
+# 4b. fetch_haoba.run_sync Hydro 403 semantics:
+#   (1) Unrecorded Cpp2023 detail 403 -> skip (rc=0)
+#   (2) Recorded homework detail 200 (with tsdoc.journal) + /record?tid=... 403 -> fallback & preserve (rc=0)
+#   (3) Recorded activity detail 403 OR /record?tid=... 500 -> fail closed (rc=2, snapshot untouched)
 sync_dir = tmp / "sync_logs"
 pending_dir = tmp / "pending"
 sync_dir.mkdir(parents=True, exist_ok=True)
@@ -10561,9 +10564,9 @@ class FakeClient:
 
 args = argparse.Namespace(domains="cpptrain,Cpp2023", uid=957, days=30, delay=0.0)
 
-# Unrecorded Cpp2023 activity returns HTTP 403 -> skip cleanly (rc == 0), preserve cpptrain records
+# Case 1: Unrecorded Cpp2023 activity returns HTTP 403 on detail (/d/Cpp2023/contest/old_closed) -> skipped (rc == 0)
 seed()
-def h_unrecorded_403(p):
+def h_unrecorded_detail_403(p):
     if p.startswith("/d/cpptrain/user/"):
         return {"tdocs": [{"docId": "t1", "rule": "homework", "title": "HW1"}]}
     if p.startswith("/d/cpptrain/homework/t1"):
@@ -10571,21 +10574,53 @@ def h_unrecorded_403(p):
     if p.startswith("/d/cpptrain/record?tid=t1"):
         return {"rdocs": [{"_id": "r1", "pid": 100, "status": 1, "score": 100, "judgeAt": "2026-12-01T01:00:00Z"}], "pdict": {"100": {"title": "P100"}}}
     if p.startswith("/d/Cpp2023/user/"):
-        return {"tdocs": [{"docId": "t_new_403", "rule": "homework", "title": "LockedCourse"}]}
-    if p.startswith("/d/Cpp2023/homework/t_new_403"):
+        return {"tdocs": [{"docId": "old_closed", "rule": "oi", "title": "OldClosedContest"}]}
+    if p.startswith("/d/Cpp2023/contest/old_closed"):
         raise urllib.error.HTTPError("https://haoba.vip" + p, 403, "Forbidden", {}, None)
     if p.startswith("/d/Cpp2023/record"):
         return {"rdocs": [{"_id": "r2", "pid": 200, "status": 1, "score": 100, "judgeAt": "2026-12-02T01:00:00Z"}], "pdict": {}}
     return {"rdocs": [], "pdict": {}}
 
-rc_skip = fh.run_sync(args, client=FakeClient(h_unrecorded_403))
-assert rc_skip == 0, f"Expected rc=0 when unrecorded Cpp2023 activity returns 403, got {rc_skip}"
+rc_skip = fh.run_sync(args, client=FakeClient(h_unrecorded_detail_403))
+assert rc_skip == 0, f"Expected rc=0 when unrecorded Cpp2023 contest detail returns 403, got {rc_skip}"
 saved_ids = {r["_id"] for r in json.loads(rec_path.read_text(encoding="utf-8"))}
 assert "r1" in saved_ids and "r2" in saved_ids, f"cpptrain/Cpp2023 records must be preserved: {saved_ids}"
 
-# Known activity in existing_activities returns HTTP 403 -> fail closed (rc == 2)
+# Case 2: Recorded homework returns 200 on detail (with tsdoc.journal) + HTTP 403 on /record?tid=... -> fallback (rc == 0)
+seed()
+def h_hw_record_403(p):
+    if p.startswith("/d/cpptrain/user/"):
+        return {"tdocs": [{"docId": "t1", "rule": "homework", "title": "HW1"}]}
+    if p.startswith("/d/cpptrain/homework/t1"):
+        return {
+            "tdoc": {"docId": "t1", "title": "HW1", "pids": [100]},
+            "tsdoc": {
+                "journal": [
+                    {"rid": "r1", "pid": 100, "status": 1, "score": 100, "time": "2026-12-01T01:00:00Z"}
+                ]
+            },
+            "pdict": {"100": {"title": "P100"}},
+        }
+    if p.startswith("/d/cpptrain/record?tid=t1"):
+        raise urllib.error.HTTPError("https://haoba.vip" + p, 403, "Forbidden", {}, None)
+    if p.startswith("/d/cpptrain/record"):
+        return {"rdocs": [{"_id": "r1", "pid": 100, "status": 1, "score": 100, "judgeAt": "2026-12-01T01:00:00Z"}], "pdict": {"100": {"title": "P100"}}}
+    if p.startswith("/d/Cpp2023/user/"):
+        return {"tdocs": []}
+    if p.startswith("/d/Cpp2023/record"):
+        return {"rdocs": [{"_id": "r2", "pid": 200, "status": 1, "score": 100, "judgeAt": "2026-12-02T01:00:00Z"}], "pdict": {}}
+    return {"rdocs": [], "pdict": {}}
+
+rc_hw_rec403 = fh.run_sync(args, client=FakeClient(h_hw_record_403))
+assert rc_hw_rec403 == 0, f"Expected rc=0 when homework /record?tid=... returns 403 with tsdoc.journal fallback, got {rc_hw_rec403}"
+saved_ids_2 = {r["_id"] for r in json.loads(rec_path.read_text(encoding="utf-8"))}
+saved_tids_2 = {a["tid"] for a in json.loads(act_path.read_text(encoding="utf-8"))}
+assert "r1" in saved_ids_2 and "r2" in saved_ids_2, f"Records must be preserved on homework record 403: {saved_ids_2}"
+assert "t1" in saved_tids_2, f"Activity t1 must be preserved on homework record 403: {saved_tids_2}"
+
+# Case 3a: Recorded activity in existing_activities returns HTTP 403 on detail (/d/cpptrain/homework/t1) -> fail closed (rc == 2)
 b_recs, b_acts = seed()
-def h_known_403(p):
+def h_known_detail_403(p):
     if p.startswith("/d/cpptrain/user/"):
         return {"tdocs": [{"docId": "t1", "rule": "homework", "title": "HW1"}]}
     if p.startswith("/d/cpptrain/homework/t1"):
@@ -10594,9 +10629,28 @@ def h_known_403(p):
         return {"tdocs": []}
     return {"rdocs": [], "pdict": {}}
 
-rc_fail = fh.run_sync(args, client=FakeClient(h_known_403))
-assert rc_fail == 2, f"Expected rc=2 fail-closed when known activity returns 403, got {rc_fail}"
-assert json.loads(rec_path.read_text(encoding="utf-8")) == b_recs, "Baseline records must remain untouched on known-activity 403"
+rc_fail_detail = fh.run_sync(args, client=FakeClient(h_known_detail_403))
+assert rc_fail_detail == 2, f"Expected rc=2 fail-closed when known activity detail returns 403, got {rc_fail_detail}"
+assert json.loads(rec_path.read_text(encoding="utf-8")) == b_recs, "Baseline records must remain untouched on known-activity detail 403"
+assert json.loads(act_path.read_text(encoding="utf-8")) == b_acts, "Baseline activities must remain untouched on known-activity detail 403"
+
+# Case 3b: Recorded activity returns 200 on detail but HTTP 500 on /record?tid=t1 -> fail closed (rc == 2)
+b_recs, b_acts = seed()
+def h_known_record_500(p):
+    if p.startswith("/d/cpptrain/user/"):
+        return {"tdocs": [{"docId": "t1", "rule": "homework", "title": "HW1"}]}
+    if p.startswith("/d/cpptrain/homework/t1"):
+        return {"tdoc": {"docId": "t1", "title": "HW1", "pids": [100]}, "tsdoc": {}, "pdict": {"100": {"title": "P100"}}}
+    if p.startswith("/d/cpptrain/record?tid=t1"):
+        raise urllib.error.HTTPError("https://haoba.vip" + p, 500, "Internal Server Error", {}, None)
+    if "/user/" in p:
+        return {"tdocs": []}
+    return {"rdocs": [], "pdict": {}}
+
+rc_fail_500 = fh.run_sync(args, client=FakeClient(h_known_record_500))
+assert rc_fail_500 == 2, f"Expected rc=2 fail-closed when /record?tid=t1 returns HTTP 500, got {rc_fail_500}"
+assert json.loads(rec_path.read_text(encoding="utf-8")) == b_recs, "Baseline records must remain untouched on /record?tid=t1 500"
+assert json.loads(act_path.read_text(encoding="utf-8")) == b_acts, "Baseline activities must remain untouched on /record?tid=t1 500"
 print("V1618_PY_OK")
 `
     const pyBin = existsSync('/opt/homebrew/bin/python3.14') ? '/opt/homebrew/bin/python3.14' : 'python3'
