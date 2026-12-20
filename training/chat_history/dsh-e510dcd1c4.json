@@ -1,0 +1,27 @@
+{
+  "id": "dsh-e510dcd1c4",
+  "title": "[c++学习] 翻译古文：浮生若梦",
+  "mode": "coach",
+  "source": "dsh-native",
+  "workspaceLabel": "c++学习",
+  "subMode": "",
+  "model": "dsh-native",
+  "conversationId": null,
+  "previewQuery": "",
+  "skipProblemContext": false,
+  "createdAt": "2026-12-20T08:55:29.521Z",
+  "updatedAt": "2026-12-20T08:55:36.832Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "① 光阴者，百代之过客。\r\n② 而浮生若梦，为欢几何？翻译古文",
+      "ts": "2026-12-20T08:55:33.946Z"
+    },
+    {
+      "role": "assistant",
+      "text": "① **时间，是世世代代匆匆来去的过客。**\n\n② **而人生飘忽如梦，能得到的欢乐又有多少呢？**\n\n重点字词：**百代**指世世代代；**过客**指匆匆来去的旅客；**浮生**指飘忽不定的人生；**几何**在这里是“多少”的意思。",
+      "model": "dsh-native",
+      "ts": "2026-12-20T08:55:36.832Z"
+    }
+  ]
+}
