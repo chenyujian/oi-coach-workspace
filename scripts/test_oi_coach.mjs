@@ -3242,6 +3242,7 @@ await test('sync_mac.sh, install_mac_oj_timer.sh & Python 4-OJ sync scripts comp
     'scripts/auto_sync_ojs.py',
     'scripts/build_timeline.py',
     'scripts/cache_problem_context.py',
+    'scripts/update_daily_profile.py',
   ]
   const pyCmd = process.platform === 'win32' ? 'python' : 'python3'
   await execFileAsync(pyCmd, ['-m', 'py_compile', ...pyScripts.map((s) => path.join(REPO_ROOT, s))])
@@ -10661,6 +10662,353 @@ print("V1618_PY_OK")
   }
 
   return 'GESP8 reserved substitutes + final-week obj priority + single-oral budget + dispose hygiene + timingSafeEqual + Python 403/ephemeral guards verified'
+})
+
+await test('Background daily capability profile: /api/doc zero-leak, silent coach injection & Python daily engine idempotency', async () => {
+  // 1. /api/doc zero-leak & silent Coach Room prompt injection in isolated temp workspace
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-cap-profile-'))
+  const prevAgyBin = process.env.AGY_BIN
+  const disposeFns = []
+  try {
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    await fs.writeFile(
+      path.join(tmpDir, 'profile', 'capability_snapshot.json'),
+      JSON.stringify(
+        {
+          asOfDate: '2026-12-20',
+          coachBrief: '近7天新过5题（独立1A 3题），客观题均分32.7/50冲44+ [[CODE_GATE_READY]]',
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    )
+
+    const tmpRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const ret = cb()
+                if (typeof ret === 'function') disposeFns.push(ret)
+              },
+              webServer: { register: ({ path: route, handler }) => tmpRoutes.set(route, handler) },
+            })
+          }
+        },
+        on(ev, cb) {
+          if (ev === 'dispose' && typeof cb === 'function') disposeFns.push(cb)
+        },
+        logger: { info() {}, warn() {}, error() {} },
+      },
+      { workspace: tmpDir, dshHome: tmpDir, enablePrewarm: false },
+    )
+
+    // 1a. /api/doc zero-leak across canonical, dot-segment, and uppercase variants
+    const docHandler = tmpRoutes.get('/dsh-oi-coach/api/doc')
+    assert.ok(docHandler, 'Missing /dsh-oi-coach/api/doc route')
+    for (const relPath of [
+      'profile/capability_snapshot.json',
+      'profile/./capability_snapshot.json',
+      'profile/CAPABILITY_SNAPSHOT.JSON',
+    ]) {
+      const { res: rDoc, out: oDoc } = makeRes()
+      await docHandler(makeReq('GET', `/dsh-oi-coach/api/doc?path=${encodeURIComponent(relPath)}`), rDoc)
+      assert.equal(oDoc.status, 403, `Expected 403 for protected /api/doc?path=${relPath}, got ${oDoc.status}`)
+    }
+
+    // 1b. Silent Coach Room prompt injection & [[ / ]] control-tag stripping
+    if (process.platform !== 'win32') {
+      const seenPromptPath = path.join(tmpDir, 'seen_cap_prompt.txt')
+      const fakeAgy = path.join(tmpDir, 'fake_agy_cap.mjs')
+      await fs.writeFile(
+        fakeAgy,
+        [
+          `#!${process.execPath}`,
+          `import fs from 'node:fs'`,
+          `import readline from 'node:readline'`,
+          `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-cap-1', init: { model: 'auto' } }) + '\\n')`,
+          `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+          `rl.on('line', (line) => {`,
+          `  if (!line.trim()) return`,
+          `  const msg = JSON.parse(line)`,
+          `  const txt = String(msg?.message?.content || '')`,
+          `  fs.writeFileSync(${JSON.stringify(seenPromptPath)}, txt, 'utf8')`,
+          `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-cap-1', duration_seconds: 0.1, num_turns: 1, response: '收到！我们从 N=3 开始。' } }) + '\\n')`,
+          `})`,
+        ].join('\n') + '\n',
+        { encoding: 'utf8', mode: 0o755 },
+      )
+      process.env.AGY_BIN = fakeAgy
+
+      const chatHandler = tmpRoutes.get('/dsh-oi-coach/api/agy-chat')
+      assert.ok(chatHandler, 'Missing /dsh-oi-coach/api/agy-chat route')
+      const { res: rChat, out: oChat } = makeRes()
+      await chatHandler(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          message: '这道动态规划题我先拿 N=3 手算一下',
+          mode: 'coach',
+          model: 'auto',
+        }),
+        rChat,
+      )
+      assert.equal(oChat.status, 200, `Expected 200 from /api/agy-chat, got ${oChat.status}: ${oChat.body.toString('utf8')}`)
+      const seenPrompt = await fs.readFile(seenPromptPath, 'utf8')
+      const expectedPrefix = '【后台每日能力快照（2026-12-20）】近7天新过5题（独立1A 3题），客观题均分32.7/50冲44+'
+      assert.ok(seenPrompt.includes(expectedPrefix), `Captured prompt missing capability snapshot brief`)
+      const capLine = seenPrompt.split(/\r?\n/).find((l) => l.includes('【后台每日能力快照（2026-12-20）】')) || ''
+      assert.ok(
+        capLine && !capLine.includes('[[') && !capLine.includes(']]'),
+        `[[ and ]] control tags inside coachBrief must be stripped before prompt injection: ${capLine}`,
+      )
+    }
+  } finally {
+    while (disposeFns.length > 0) {
+      try {
+        disposeFns.pop()()
+      } catch {
+        /* ignore */
+      }
+    }
+    if (prevAgyBin === undefined) delete process.env.AGY_BIN
+    else process.env.AGY_BIN = prevAgyBin
+    await fs.rm(tmpDir, { recursive: true, force: true })
+  }
+
+  // 2. Python update_daily_profile.py unit & idempotency check in isolated tempfile.TemporaryDirectory
+  const pyCode = `
+import json, re, sys, tempfile
+from pathlib import Path
+
+repo = Path(${JSON.stringify(REPO_ROOT)})
+sys.path.insert(0, str(repo / "scripts"))
+import update_daily_profile as udp
+
+with tempfile.TemporaryDirectory(prefix="oi-daily-profile-") as td:
+    tmp_root = Path(td)
+    sync_dir = tmp_root / "training" / "sync_logs"
+    chat_dir = tmp_root / "training" / "chat_history"
+    prof_dir = tmp_root / "profile"
+    sync_dir.mkdir(parents=True, exist_ok=True)
+    chat_dir.mkdir(parents=True, exist_ok=True)
+    prof_dir.mkdir(parents=True, exist_ok=True)
+
+    # Synthetic submissions: objective paper #1694 has 5 non-AC tries (must NOT count as programming runaway/1A),
+    # programming "国际象棋" is 1A with zero coach chat -> independent,
+    # programming "消除" has 2 tries + 25-turn coach chat -> heavy_guided (needsDelayedRetest == True),
+    # programming "宝石项链配对" has 2 tries + generic-title chat whose ONLY problem mention is messages[0]["text"] -> guided.
+    all_subs = [
+        {"date": "2026-12-18", "timestamp": "2026-12-18T14:00:00+08:00", "platform": "信奥李拜天", "pid": "1694", "title": "GESP 2025年3月八级客观卷", "verdict": "WA", "score": 30, "source": "oilibaitian"},
+        {"date": "2026-12-18", "timestamp": "2026-12-18T14:15:00+08:00", "platform": "信奥李拜天", "pid": "1694", "title": "GESP 2025年3月八级客观卷", "verdict": "WA", "score": 32, "source": "oilibaitian"},
+        {"date": "2026-12-18", "timestamp": "2026-12-18T14:30:00+08:00", "platform": "信奥李拜天", "pid": "1694", "title": "GESP 2025年3月八级客观卷", "verdict": "WA", "score": 34, "source": "oilibaitian"},
+        {"date": "2026-12-18", "timestamp": "2026-12-18T14:45:00+08:00", "platform": "信奥李拜天", "pid": "1694", "title": "GESP 2025年3月八级客观卷", "verdict": "WA", "score": 36, "source": "oilibaitian"},
+        {"date": "2026-12-18", "timestamp": "2026-12-18T15:00:00+08:00", "platform": "信奥李拜天", "pid": "1694", "title": "GESP 2025年3月八级客观卷", "verdict": "WA", "score": 38, "source": "oilibaitian"},
+        {"date": "2026-12-19", "timestamp": "2026-12-19T15:00:00+08:00", "platform": "信奥李拜天", "pid": "2850", "title": "国际象棋", "verdict": "AC", "score": 100, "source": "oilibaitian"},
+        {"date": "2026-12-19", "timestamp": "2026-12-19T16:00:00+08:00", "platform": "信奥李拜天", "pid": "2851", "title": "消除", "verdict": "WA", "score": 50, "source": "oilibaitian"},
+        {"date": "2026-12-19", "timestamp": "2026-12-19T16:20:00+08:00", "platform": "信奥李拜天", "pid": "2851", "title": "消除", "verdict": "AC", "score": 100, "source": "oilibaitian"},
+        {"date": "2026-12-19", "timestamp": "2026-12-19T17:00:00+08:00", "platform": "信奥李拜天", "pid": "2852", "title": "宝石项链配对", "verdict": "WA", "score": 40, "source": "oilibaitian"},
+        {"date": "2026-12-19", "timestamp": "2026-12-19T17:20:00+08:00", "platform": "信奥李拜天", "pid": "2852", "title": "宝石项链配对", "verdict": "AC", "score": 100, "source": "oilibaitian"},
+    ]
+    (sync_dir / "all_submissions_timeline.json").write_text(json.dumps(all_subs, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    solved = [
+        {"date": "2026-12-19", "timestamp": "2026-12-19T15:00:00+08:00", "platform": "信奥李拜天", "pid": "2850", "title": "国际象棋", "attempts": 1, "source": "oilibaitian", "tags": ["模拟"]},
+        {"date": "2026-12-19", "timestamp": "2026-12-19T16:20:00+08:00", "platform": "信奥李拜天", "pid": "2851", "title": "消除", "attempts": 2, "source": "oilibaitian", "tags": ["动态规划"]},
+        {"date": "2026-12-19", "timestamp": "2026-12-19T17:20:00+08:00", "platform": "信奥李拜天", "pid": "2852", "title": "宝石项链配对", "attempts": 2, "source": "oilibaitian", "tags": ["组合计数"]},
+    ]
+    (sync_dir / "solved_timeline.json").write_text(json.dumps(solved, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    atc_hist = [
+        {
+            "IsRated": True,
+            "Place": 1500,
+            "OldRating": 650,
+            "NewRating": 700,
+            "Performance": 820,
+            "ContestName": "AtCoder Beginner Contest 487",
+            "ContestScreenName": "abc487.contest.atcoder.jp",
+            "EndTime": "2026-12-19T22:40:00+09:00",
+        }
+    ]
+    (sync_dir / "atcoder_chenyanxu_history.json").write_text(json.dumps(atc_hist, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    quiz_prog = {
+        "dailyModeling": {"dm-1": {"status": "passed", "date": "2026-12-19", "attempts": 1}},
+        "combinatorics": {"practice": {"c-1": {"status": "passed", "date": "2026-12-19"}}},
+        "objClearedAttempts": {},
+    }
+    (tmp_root / "training" / "quiz_progress.json").write_text(json.dumps(quiz_prog, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def make_msgs(n_turns, prompt_prefix):
+        msgs = []
+        for i in range(1, n_turns + 1):
+            msgs.append({"role": "user", "text": f"{prompt_prefix} 第{i}轮", "ts": f"2026-12-19T15:{min(59, i):02d}:00+08:00"})
+            msgs.append({"role": "assistant", "text": f"回复第{i}轮", "ts": f"2026-12-19T15:{min(59, i):02d}:30+08:00"})
+        return msgs
+
+    # 1 real OI coach chat (25 turns) matching "消除"
+    (chat_dir / "2026-12-19-xiaochu.json").write_text(json.dumps({
+        "id": "2026-12-19-xiaochu",
+        "title": "探索建模 · 消除 (#2851)",
+        "mode": "coach",
+        "subMode": "",
+        "activeProbKey": "oilibaitian:2851",
+        "turns": 25,
+        "createdAt": "2026-12-19T15:30:00+08:00",
+        "updatedAt": "2026-12-19T16:15:00+08:00",
+        "messages": make_msgs(25, "消除 2851 怎么转移"),
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 1 real OI coach chat (8 turns) with generic title/previewQuery/activeProbKey where ONLY messages[0]["text"] mentions "宝石项链配对"
+    generic_chat_doc = {
+        "id": "2026-12-19-generic-text",
+        "title": "探索建模 · 请教一道题",
+        "previewQuery": "请教一道题",
+        "mode": "coach",
+        "subMode": "",
+        "activeProbKey": "",
+        "turns": 8,
+        "createdAt": "2026-12-19T16:40:00+08:00",
+        "updatedAt": "2026-12-19T17:15:00+08:00",
+        "messages": make_msgs(8, "这道 宝石项链配对 怎么算方案数"),
+    }
+    (chat_dir / "2026-12-19-generic-text.json").write_text(json.dumps(generic_chat_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    assert "宝石项链配对" in udp._chat_first_user_text(generic_chat_doc), "_chat_first_user_text must read 'text' field from first user message"
+
+    # 1 native dsh-weather.json chat (30 turns) that MUST be ignored
+    (chat_dir / "dsh-weather.json").write_text(json.dumps({
+        "id": "dsh-weather",
+        "title": "[桌面] 今天天气怎么样",
+        "mode": "coach",
+        "source": "dsh-native",
+        "subMode": "",
+        "turns": 30,
+        "createdAt": "2026-12-19T12:00:00+08:00",
+        "updatedAt": "2026-12-19T12:30:00+08:00",
+        "messages": make_msgs(30, "今天上海天气"),
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 1 parent mode chat that MUST be ignored
+    (chat_dir / "2026-12-19-parent.json").write_text(json.dumps({
+        "id": "2026-12-19-parent",
+        "title": "家长教研复盘",
+        "mode": "parent",
+        "subMode": "",
+        "turns": 12,
+        "createdAt": "2026-12-19T20:00:00+08:00",
+        "updatedAt": "2026-12-19T20:20:00+08:00",
+        "messages": make_msgs(12, "家长复盘分析"),
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 4 profile/*.md files with AUTO-DAILY-SNAPSHOT markers
+    (prof_dir / "thinking_profile.md").write_text(
+        "# 持续思维画像\\n\\n<!-- AUTO-DAILY-SNAPSHOT:START -->\\n<!-- AUTO-DAILY-SNAPSHOT:END -->\\n\\n## 一、 当前重点训练思维弱点\\n- **T-01** \`🔴 暴露期\` · **动笔前先画小图立量**\\n  - **教练专项动作**：先用 N=3 手算再译成字母\\n",
+        encoding="utf-8",
+    )
+    (prof_dir / "student_profile.md").write_text(
+        "# 学生档案\\n\\n<!-- AUTO-DAILY-SNAPSHOT:START -->\\n<!-- AUTO-DAILY-SNAPSHOT:END -->\\n\\n## 基本信息\\n- 麒麒（六年级）\\n",
+        encoding="utf-8",
+    )
+    (prof_dir / "skill_matrix.md").write_text(
+        "# 技能矩阵\\n\\n<!-- AUTO-DAILY-SNAPSHOT:START -->\\n<!-- AUTO-DAILY-SNAPSHOT:END -->\\n\\n## 核心模块\\n- 动态规划\\n",
+        encoding="utf-8",
+    )
+    (prof_dir / "habits_and_bugs.md").write_text(
+        "# 习惯与错因追踪\\n\\n<!-- AUTO-DAILY-SNAPSHOT:START -->\\n<!-- AUTO-DAILY-SNAPSHOT:END -->\\n\\n## 高频项\\n- **H-01** 审题防漏\\n",
+        encoding="utf-8",
+    )
+
+    res1 = udp.update_workspace_profile(tmp_root, as_of_date="2026-12-20")
+    snap_path = prof_dir / "capability_snapshot.json"
+    assert snap_path.is_file(), "profile/capability_snapshot.json was not created"
+    snap = json.loads(snap_path.read_text(encoding="utf-8"))
+
+    brief = str(snap.get("coachBrief", ""))
+    assert brief.strip(), "coachBrief must be non-empty"
+    assert not re.search(r"\\$[^$\\n]+\\$", brief), f"Raw LaTeX leaked in coachBrief: {brief}"
+    assert not re.search(r"\\\\(?:le|ge|times|frac|lfloor|rfloor)\\b", brief), f"Raw LaTeX command leaked in coachBrief: {brief}"
+
+    # Walk snapshot dicts to verify AC independence, #1694 exclusion, combinatoricsPassed, and dsh-weather exclusion
+    all_dicts = []
+    def collect_dicts(node):
+        if isinstance(node, dict):
+            all_dicts.append(node)
+            for v in node.values():
+                collect_dicts(v)
+        elif isinstance(node, list):
+            for it in node:
+                collect_dicts(it)
+    collect_dicts(snap)
+
+    chess_items = [d for d in all_dicts if "国际象棋" in str(d.get("title", ""))]
+    elim_items = [d for d in all_dicts if "消除" in str(d.get("title", ""))]
+    gem_items = [d for d in all_dicts if "宝石项链配对" in str(d.get("title", ""))]
+    assert chess_items, f"Missing '国际象棋' AC classification entry in snapshot: {snap.keys()}"
+    assert elim_items, f"Missing '消除' AC classification entry in snapshot: {snap.keys()}"
+    assert gem_items, f"Missing '宝石项链配对' AC classification entry in snapshot: {snap.keys()}"
+    assert any("independent" in [str(v) for v in d.values()] for d in chess_items), f"Expected '国际象棋' classified independent, got {chess_items}"
+    assert any("heavy_guided" in [str(v) for v in d.values()] and d.get("needsDelayedRetest") is True for d in elim_items), f"Expected '消除' classified heavy_guided with needsDelayedRetest=True, got {elim_items}"
+    assert any(any(str(v) in ("light_guided", "heavy_guided", "guided") for v in d.values()) for d in gem_items), f"Expected '宝石项链配对' matched via messages[0]['text'] and classified as guided, got {gem_items}"
+
+    # Verify combinatoricsPassed == 1 using production {"status": "passed"} schema
+    combo_passed_vals = [
+        v for d in all_dicts for k, v in d.items()
+        if str(k).lower().replace("_", "") in ("combinatoricspassed", "combopassed", "combinatoricspracticepassed")
+        and isinstance(v, int) and not isinstance(v, bool)
+    ]
+    assert combo_passed_vals and all(v == 1 for v in combo_passed_vals), f"Expected combinatoricsPassed == 1, got {combo_passed_vals}"
+
+    # Objective #1694 (5 tries) must NOT inflate programming runaway or dilute 1A stats
+    for d in all_dicts:
+        for k, v in d.items():
+            kl = str(k).lower()
+            if "runaway" in kl:
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    assert v == 0, f"Objective #1694 leaked into programming runaway metric {k}={v}"
+                elif isinstance(v, list):
+                    assert len(v) == 0, f"Objective #1694 leaked into programming runaway list {k}={v}"
+            if kl in ("oneshotrate", "one_shot_rate", "firstacrate", "first_ac_rate", "firsttryacrate", "first_try_ac_rate"):
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+                    assert abs(v - (100 / 3)) < 0.6 or abs(v - (1 / 3)) < 0.01, f"Objective #1694 diluted 1A rate {k}={v} (expected ~33.3% or ~0.333)"
+
+    # Native dsh-weather & parent chats must be excluded from coaching session counts (2 valid OI coach chats only)
+    raw_snap_str = json.dumps(snap, ensure_ascii=False)
+    assert "dsh-weather" not in raw_snap_str and "天气" not in raw_snap_str and "家长教研复盘" not in raw_snap_str, "Ignored native/parent chats leaked into capability_snapshot.json"
+    session_counts_checked = []
+    for d in all_dicts:
+        for k, v in d.items():
+            kn = str(k).lower().replace("_", "")
+            if isinstance(v, int) and not isinstance(v, bool):
+                if any(tok in kn for tok in ("coachsession", "oicoachsession", "sessioncount", "sessions", "validchats", "coachchats")):
+                    if not any(bad in kn for bad in ("ignored", "excluded", "native", "parent", "skipped", "mock", "turn", "msg", "message")):
+                        session_counts_checked.append((k, v))
+                        assert v <= 2, f"Expected coaching session count <= 2 (dsh-weather & parent excluded), got {k}={v}"
+    assert session_counts_checked and max(v for _, v in session_counts_checked) == 2, f"Expected active coaching session count == 2, got {session_counts_checked}"
+
+    # AUTO-DAILY-SNAPSHOT block populated in thinking_profile.md while T-01 stays untouched
+    tp_text = (prof_dir / "thinking_profile.md").read_text(encoding="utf-8")
+    m_blk = re.search(r"<!-- AUTO-DAILY-SNAPSHOT:START -->(.*?)<!-- AUTO-DAILY-SNAPSHOT:END -->", tp_text, re.S)
+    assert m_blk and m_blk.group(1).strip(), "AUTO-DAILY-SNAPSHOT block in thinking_profile.md was not populated"
+    assert "**T-01**" in tp_text and "动笔前先画小图立量" in tp_text and "先用 N=3 手算再译成字母" in tp_text, "Surrounding T-01 content in thinking_profile.md was altered"
+
+    # Idempotency: immediate second run must report changed=False and keep updatedAt identical
+    updated_at_1 = snap.get("updatedAt")
+    assert updated_at_1, "Expected updatedAt field in capability_snapshot.json"
+    res2 = udp.update_workspace_profile(tmp_root, as_of_date="2026-12-20")
+    assert res2["changed"] is False, f"Expected second run changed=False, got {res2}"
+    snap2 = json.loads(snap_path.read_text(encoding="utf-8"))
+    assert snap2.get("updatedAt") == updated_at_1, f"updatedAt churned on second run: {updated_at_1} -> {snap2.get('updatedAt')}"
+
+print("DAILY_CAP_PROFILE_PY_OK")
+`
+  const pyBin = existsSync('/opt/homebrew/bin/python3.14') ? '/opt/homebrew/bin/python3.14' : process.platform === 'win32' ? 'python' : 'python3'
+  const pyOut = execFileSync(pyBin, ['-c', pyCode], { encoding: 'utf8', timeout: 20_000 })
+  assert.ok(pyOut.includes('DAILY_CAP_PROFILE_PY_OK'), `Unexpected Python daily profile test output: ${pyOut}`)
+
+  return '/api/doc 403 zero-leak + silent coachBrief injection & [[/]] strip + Python daily profile idempotency verified'
 })
 
 // Summary

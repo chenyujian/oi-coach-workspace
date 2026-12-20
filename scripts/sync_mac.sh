@@ -33,6 +33,7 @@ LEARNING_PATHS=(
   "profile/daily_modeling.json"
   "profile/daily_plan.json"
   "profile/geo_quad_lab.json"
+  "profile/capability_snapshot.json"
 )
 
 echo "==> 当前工作区: ${REPO_ROOT}"

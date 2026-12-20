@@ -5946,7 +5946,7 @@ export function apply(ctx, config) {
         return sendJson(res, { ok: false, error: '路径越界' }, 403)
       }
       const realLowerRel = path.relative(realWs, realAbs).replace(/\\/g, '/').toLowerCase()
-      // 每日 5 分钟无代码建模题库、排列组合题库、几何看图读式题库与每日任务单（含家长确认备注）严禁通过 /api/doc 直接读取
+      // 每日 5 分钟无代码建模题库、排列组合题库、几何看图读式题库、每日任务单与后台能力快照严禁通过 /api/doc 直接读取
       if (
         lowerRel.startsWith('training/review_events/') ||
         realLowerRel.startsWith('training/review_events/') ||
@@ -5957,7 +5957,9 @@ export function apply(ctx, config) {
         lowerRel === 'profile/geo_quad_lab.json' ||
         realLowerRel === 'profile/geo_quad_lab.json' ||
         lowerRel === 'profile/daily_plan.json' ||
-        realLowerRel === 'profile/daily_plan.json'
+        realLowerRel === 'profile/daily_plan.json' ||
+        lowerRel === 'profile/capability_snapshot.json' ||
+        realLowerRel === 'profile/capability_snapshot.json'
       ) {
         return sendJson(res, { ok: false, error: '受保护学习配置与题库文件不允许直接读取' }, 403)
       }
@@ -8840,9 +8842,40 @@ export function apply(ctx, config) {
     }
   }
 
+  async function loadCapabilitySnapshotBrief() {
+    try {
+      const doc = await readJsonFile(path.join(workspace, 'profile', 'capability_snapshot.json'))
+      const rawBrief = typeof doc?.coachBrief === 'string' ? doc.coachBrief.trim() : ''
+      if (!rawBrief) return ''
+      let cleanBrief = rawBrief
+      let prev
+      do {
+        prev = cleanBrief
+        cleanBrief = cleanBrief.replace(/\[\[|\]\]/g, '')
+      } while (cleanBrief !== prev)
+      cleanBrief = cleanBrief
+        .replace(/\r/g, '')
+        .replace(/\n+/g, ' ')
+        .trim()
+        .slice(0, 420)
+      if (!cleanBrief) return ''
+      const asOf =
+        typeof doc?.asOfDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(doc.asOfDate)
+          ? doc.asOfDate
+          : '最新'
+      return `【后台每日能力快照（${asOf}）】${cleanBrief}`
+    } catch {
+      return ''
+    }
+  }
+
   async function buildDynamicStudentSummary(activeProbKey = '') {
-    const thinkingSummary = await loadActiveThinkingProfileSummary(activeProbKey)
-    const tail = thinkingSummary ? `\n${thinkingSummary}` : '；高频老毛病：WA 后盲改连交、动笔前不估复杂度。'
+    const [capBrief, thinkingSummary] = await Promise.all([
+      loadCapabilitySnapshotBrief(),
+      loadActiveThinkingProfileSummary(activeProbKey),
+    ])
+    const extraLines = [capBrief, thinkingSummary].filter(Boolean).join('\n')
+    const tail = extraLines ? `\n${extraLines}` : '；高频老毛病：WA 后盲改连交、动笔前不估复杂度。'
     try {
       const ov = await loadOverviewData(false)
       const totalSubs = ov?.totals?.submissions ?? '?'

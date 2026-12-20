@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "asOfDate": "2026-12-20",
+  "updatedAt": "2026-12-20T17:26:46",
+  "totals": {
+    "totalSubmissions": 2853,
+    "solvedEntries": 812,
+    "deduplicatedAc": 774,
+    "trueUnsolved": 96
+  },
+  "atcoder": {
+    "atcoderRating": 398,
+    "atcoderPeakPerf": 1146,
+    "atcoderPeakContest": "ABC470",
+    "atcoderLatestContest": "ABC488",
+    "atcoderRatedCount": 23
+  },
+  "window7d": {
+    "startDate": "2026-12-14",
+    "endDate": "2026-12-20",
+    "progSubmissions": 19,
+    "progAttempted": 8,
+    "activeAttempted": 8,
+    "progFirstAcCount": 7,
+    "firstTryAcCount": 5,
+    "firstTryAcRate": 71,
+    "runawayProbs": 2,
+    "runawayRate": 25,
+    "ceCount": 1,
+    "tleCount": 0,
+    "reCount": 4
+  },
+  "window30d": {
+    "startDate": "2026-11-21",
+    "endDate": "2026-12-20",
+    "progSubmissions": 143,
+    "progAttempted": 50,
+    "activeAttempted": 50,
+    "progFirstAcCount": 49,
+    "firstTryAcCount": 22,
+    "firstTryAcRate": 45,
+    "runawayProbs": 18,
+    "runawayRate": 36,
+    "ceCount": 3,
+    "tleCount": 8,
+    "reCount": 23
+  },
+  "recent14dAcBreakdown": {
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-20",
+    "counts": {
+      "independent": 9,
+      "light_guided": 0,
+      "heavy_guided": 3
+    },
+    "retestIds": [
+      "5383",
+      "1562",
+      "1777",
+      "2833"
+    ],
+    "items": [
+      {
+        "platform": "好吧(cpptrain)",
+        "pid": "5403",
+        "title": "最长连续 X",
+        "acDate": "2026-12-19",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
+        "platform": "好吧(cpptrain)",
+        "pid": "5402",
+        "title": "第 K 个排列",
+        "acDate": "2026-12-19",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
+        "platform": "好吧(cpptrain)",
+        "pid": "5401",
+        "title": "国际象棋的初始摆法",
+        "acDate": "2026-12-19",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
+        "platform": "好吧(cpptrain)",
+        "pid": "5383",
+        "title": "消除",
+        "acDate": "2026-12-19",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 25,
+        "matchedChatIds": [
+          "2026-12-19-cc00de8f"
+        ],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "heavy_guided",
+        "label": "重度引导/待复测",
+        "needsDelayedRetest": true
+      },
+      {
+        "platform": "信奥李拜天",
+        "pid": "1562",
+        "title": "[ABC375F] Road Blocked",
+        "acDate": "2026-12-19",
+        "attemptsBeforeAc": 3,
+        "matchedUserTurns": 35,
+        "matchedChatIds": [
+          "2026-12-14-d12df337"
+        ],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "heavy_guided",
+        "label": "重度引导/待复测",
+        "needsDelayedRetest": true
+      },
+      {
+        "platform": "信奥李拜天",
+        "pid": "1777",
+        "title": "CF1196F K-th Path",
+        "acDate": "2026-12-17",
+        "attemptsBeforeAc": 10,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": true
+      },
+      {
+        "platform": "信奥李拜天",
+        "pid": "792",
+        "title": "[GESP202406 八级] 最远点对",
+        "acDate": "2026-12-16",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
+        "platform": "好吧(cpptrain)",
+        "pid": "5382",
+        "title": "图案匹配",
+        "acDate": "2026-12-12",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
+        "platform": "信奥李拜天",
+        "pid": "2831",
+        "title": "[ABC156D] Bouquet",
+        "acDate": "2026-12-10",
+        "attemptsBeforeAc": 5,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
+        "platform": "信奥李拜天",
+        "pid": "1801",
+        "title": "[GESP202603 八级] 子图最短路",
+        "acDate": "2026-12-09",
+        "attemptsBeforeAc": 2,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
+        "platform": "信奥李拜天",
+        "pid": "2833",
+        "title": "[ABC145D] Knight",
+        "acDate": "2026-12-07",
+        "attemptsBeforeAc": 4,
+        "matchedUserTurns": 22,
+        "matchedChatIds": [
+          "2026-12-07-2f7d68d5",
+          "2026-12-07-c4274e66"
+        ],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "heavy_guided",
+        "label": "重度引导/待复测",
+        "needsDelayedRetest": true
+      },
+      {
+        "platform": "信奥李拜天",
+        "pid": "2832",
+        "title": "[HNOI2008] 越狱",
+        "acDate": "2026-12-07",
+        "attemptsBeforeAc": 5,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      }
+    ]
+  },
+  "habits14d": {
+    "modelingSessions": 7,
+    "objReviewSessions": 9,
+    "dailyModelingSessions": 1,
+    "comboDrillSessions": 13,
+    "gateRequestedCount": 1,
+    "gatePassedCount": 0,
+    "photoGatePassedCount": 0,
+    "highFrictionGateCount": 1,
+    "paperDrillsDone": 0,
+    "mistakeCardsTotal": 6,
+    "mistakeCards14d": 1
+  },
+  "gesp8Readiness": {
+    "objPapersAttempted": 10,
+    "objPapersTotal": 11,
+    "objRecent3Avg50": 32.7,
+    "objClearedPapersCount": 10,
+    "combinatoricsPassed": 18,
+    "combinatoricsTotal": 24,
+    "combinatoricsLocked": 2,
+    "combinatoricsExamPassed": false,
+    "geoQuadStage1Done": true,
+    "geoQuadRetestDone": false
+  },
+  "fourDimensions": {
+    "coding": {
+      "status": "steady",
+      "summary": "近30天编程提交 143 次，CE 3 次、TLE 8 次、RE 23 次；近7天1A率 71%（5/7）。"
+    },
+    "algorithm": {
+      "status": "improving",
+      "summary": "近14天新过编程题：独立 AC 9 题、轻启发 0 题、重度引导 3 题，待隔3~5天闭卷复测 4 题。"
+    },
+    "math": {
+      "status": "steady",
+      "summary": "八级客观卷已刷 10/11 套、近3套均分 32.7/50；排列组合 18/24 关，看图几何第1关已完成。"
+    },
+    "habit": {
+      "status": "watch",
+      "summary": "近30天失控连交率 36%（18/50）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+    }
+  },
+  "coachBrief": "近7天编程新过 7 题（1A 5 题；近14天零求助独立AC 9 题、引导后AC 3 题），近30天失控连交率 36%（CE 3 次 / TLE 8 次）；八级客观卷近3套均分 32.7/50，排列组合 18/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
+}

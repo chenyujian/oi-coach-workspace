@@ -9,6 +9,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 LOG_DIR="${REPO_ROOT}/.dsh/logs"
 PLIST_PATH="${HOME}/Library/LaunchAgents/com.oicoach.oj-autosync.plist"
 ONDEMAND_PLIST_PATH="${HOME}/Library/LaunchAgents/com.oicoach.oj-ondemand.plist"
+DAILY_PROFILE_PLIST_PATH="${HOME}/Library/LaunchAgents/com.oicoach.daily-profile.plist"
 
 mkdir -p "${LOG_DIR}" "${HOME}/Library/LaunchAgents"
 
@@ -85,13 +86,58 @@ cat > "${ONDEMAND_PLIST_PATH}" <<EOF
 </plist>
 EOF
 
+cat > "${DAILY_PROFILE_PLIST_PATH}" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.oicoach.daily-profile</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>${REPO_ROOT}/scripts/update_daily_profile.py</string>
+    <string>--git-push</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>${REPO_ROOT}</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>23</integer>
+    <key>Minute</key>
+    <integer>20</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>${LOG_DIR}/daily-profile.log</string>
+  <key>StandardErrorPath</key>
+  <string>${LOG_DIR}/daily-profile.err.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PYTHONIOENCODING</key>
+    <string>utf-8</string>
+    <key>PYTHONUTF8</key>
+    <string>1</string>
+  </dict>
+</dict>
+</plist>
+EOF
+
 launchctl bootout "gui/$(id -u)/com.oicoach.oj-autosync" >/dev/null 2>&1 || true
 launchctl bootstrap "gui/$(id -u)" "${PLIST_PATH}"
 
 launchctl bootout "gui/$(id -u)/com.oicoach.oj-ondemand" >/dev/null 2>&1 || true
 launchctl bootstrap "gui/$(id -u)" "${ONDEMAND_PLIST_PATH}"
 
-echo "✅ 已安装并启动 Mac mini 四平台定时抓题服务 + 30 秒按需秒同步哨兵："
+launchctl bootout "gui/$(id -u)/com.oicoach.daily-profile" >/dev/null 2>&1 || true
+launchctl bootstrap "gui/$(id -u)" "${DAILY_PROFILE_PLIST_PATH}"
+
+echo "✅ 已安装并启动 Mac mini 四平台定时抓题服务 + 30 秒按需秒同步哨兵 + 每日能力画像刷新："
 echo "   定时全量: ${PLIST_PATH} (7200s)"
 echo "   按需哨兵: ${ONDEMAND_PLIST_PATH} (30s)"
-echo "   Logs:     ${LOG_DIR}/oj-autosync.log / oj-ondemand.log"
+echo "   每日画像: ${DAILY_PROFILE_PLIST_PATH} (23:20)"
+echo "   Logs:     ${LOG_DIR}/oj-autosync.log / oj-ondemand.log / daily-profile.log"

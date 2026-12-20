@@ -340,7 +340,7 @@ def current_git_branch(git_bin: str, git_env: dict[str, str]) -> str:
 
 
 def inspect_unpublished_commits(git_bin: str, git_env: dict[str, str]) -> tuple[int, bool] | None:
-    """返回 (领先 origin/main 的提交数, 是否全部为 sync(oj): 自动同步提交)；Git 查询失败返回 None。"""
+    """返回 (领先 origin/main 的提交数, 是否全部为 sync(oj): / profile(auto): 自动同步提交)；Git 查询失败返回 None。"""
     logp = subprocess.run(
         [git_bin, "log", "--format=%s", "origin/main..HEAD"],
         cwd=str(REPO_ROOT),
@@ -354,7 +354,7 @@ def inspect_unpublished_commits(git_bin: str, git_env: dict[str, str]) -> tuple[
     subjects = [s.strip() for s in (logp.stdout or "").splitlines() if s.strip()]
     if not subjects:
         return (0, True)
-    all_auto = all(s.startswith("sync(oj):") for s in subjects)
+    all_auto = all(s.startswith(("sync(oj):", "profile(auto):")) for s in subjects)
     return (len(subjects), all_auto)
 
 
@@ -366,6 +366,7 @@ def scoped_git_push_if_changed(allow_commit: bool = True, allow_retry_unpublishe
         "training/problem_cache",
         "profile/activity_timeline.md",
         "profile/solved_timeline.md",
+        "profile/capability_snapshot.json",
     ]
     try:
         # 分支保护：仅在 main 分支执行自动同步提交与推送，绝不污染家长研发分支
@@ -633,6 +634,13 @@ def main() -> int:
                 "增量缓存未过题题面与源码",
                 [py_std, "scripts/cache_problem_context.py", "--incremental", "--platform", cache_platform],
                 timeout=90,
+            )
+        )
+        steps.append(
+            run_step(
+                "刷新后台能力快照",
+                [py_std, "scripts/update_daily_profile.py", "--json-only"],
+                timeout=30,
             )
         )
     elif has_new_submissions is False and pre_dirty_paths is not None:
