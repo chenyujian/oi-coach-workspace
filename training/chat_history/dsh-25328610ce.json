@@ -1,0 +1,27 @@
+{
+  "id": "dsh-25328610ce",
+  "title": "[c++学习] 配置语文学习台的API Key",
+  "mode": "coach",
+  "source": "dsh-native",
+  "workspaceLabel": "c++学习",
+  "subMode": "",
+  "model": "dsh-native",
+  "conversationId": null,
+  "previewQuery": "",
+  "skipProblemContext": false,
+  "createdAt": "2026-12-20T08:58:10.711Z",
+  "updatedAt": "2026-12-20T09:00:26.116Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "OPENAI_API_KEY=<你的 sk-proj-... Key>\r\nCHINESE_OPENAI_MODEL=gpt-6.3-astra\r\nCHINESE_OPENAI_EFFORT=low帮我把语文学习台的key配一下。\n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",
+      "ts": "2026-12-20T08:58:30.227Z"
+    },
+    {
+      "role": "assistant",
+      "text": "我已经把 OpenAI 的配置写入语文学习台的 [.env.local](D:/OI/chinese-coach-workspace/.env.local) 中：\n\n- `OPENAI_API_KEY`：已写入，密钥保存在本机\n- `CHINESE_OPENAI_MODEL=gpt-6.3-astra`\n- `CHINESE_OPENAI_EFFORT=low`\n\n已通过接口实测：密钥验证通过，`gpt-6.3-astra` 模型可用，`reasoning_effort=low` 的请求正常返回。原有 MiniMax 配置没有改动，语文学习台下次请求会自动读取新配置，无需重启。",
+      "model": "dsh-native",
+      "ts": "2026-12-20T09:00:26.116Z"
+    }
+  ]
+}
