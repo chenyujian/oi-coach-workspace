@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.16'
+    const APP_VERSION = '1.6.17'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.17',
+        date: '2026-12-20',
+        items: [
+          '🏆 新增「演草纸奖励账本」：自动统计 📷 拍演草纸验卡过关（+1 枚草稿章）与 ✏️ 纸笔短练（独立讲清 +2 枚 / 提示后讲清 +1 枚），顶栏常驻「🏆 X章 · Y分」随时看余额与流水明细！',
+          '🎮 家长端（Mac 凭口令）支持一键核销兑换游戏时间、手动加奖、撤销/恢复演草纸记录与自定义兑换比例（默认 1 枚 = 10 分钟），Windows 孩子端只读展示、零越权操作按钮。',
+        ],
+      },
       {
         version: 'v1.6.16',
         date: '2026-12-19',
@@ -1452,6 +1460,13 @@ window.__ModuleLoader__.load({
       ojCredForm: { open: false, haobaUser: '', haobaPass: '', oiliUser: '', oiliPass: '', openaiKey: '', openaiBaseUrl: '', saving: '' },
       feedbackModal: null,
       showChangelogModal: false,
+      showRewardsModal: false,
+      rewardsBusy: false,
+      rewardGrantStamps: 1,
+      rewardGrantNote: '',
+      rewardRedeemStamps: 1,
+      rewardRedeemMinutes: '',
+      rewardRedeemNote: '',
       showUpgradeRestartModal: false,
       focusMode: (() => {
         try {
@@ -2357,8 +2372,12 @@ window.__ModuleLoader__.load({
             ? findGeoQuadCardById(ovRes.data?.geoQuad, state.agyChat.geoQuadCardId)
             : null
         const nextOverviewData =
-          dailyPlanEpoch > myDpEpoch && state.data?.dailyPlan && ovRes.data
-            ? { ...ovRes.data, dailyPlan: state.data.dailyPlan }
+          dailyPlanEpoch > myDpEpoch && ovRes.data && (state.data?.dailyPlan || state.data?.rewards)
+            ? {
+                ...ovRes.data,
+                ...(state.data?.dailyPlan ? { dailyPlan: state.data.dailyPlan } : {}),
+                ...(state.data?.rewards ? { rewards: state.data.rewards } : {}),
+              }
             : ovRes.data
         const prevPlanToday = state.data?.dailyPlan?.today || ''
         const nextPlanToday = nextOverviewData?.dailyPlan?.today || ''
@@ -2521,6 +2540,7 @@ window.__ModuleLoader__.load({
           if (rec) {
             const finalMsgs = Array.isArray(rec.messages) ? rec.messages : state.agyChat.messages
             const polledGate = readCodeGateFromRecord(rec)
+            const didPhotoPass = state.agyChat.codeGate?.status !== 'passed' && polledGate?.status === 'passed' && Boolean(polledGate?.passedByPhoto)
             setState({
               ...(inf?.error ? { error: inf.error } : {}),
               ...(polledGate?.key && state.agyChat.codeGate?.key && polledGate.key !== state.agyChat.codeGate.key && polledGate.status === 'locked'
@@ -2534,8 +2554,8 @@ window.__ModuleLoader__.load({
                     codeGateDraft: { a1: '', a2: '', a3: '' },
                     codeGatePhotos: [],
                     codeGatePhotoNote: '',
-                    ...(state.agyChat.codeGate?.status !== 'passed' && polledGate?.passedByPhoto
-                      ? { notice: { text: '🏆 演草纸验卡过关！记得把这张手写草稿给爸爸看，记 1 枚「草稿章」兑换游戏时间！' } }
+                    ...(didPhotoPass
+                      ? { notice: { text: '🏆 演草纸验卡过关！已自动记入 +1 枚「草稿章」（点顶栏 🏆 随时查看可兑游戏时间）！' } }
                       : {}),
                   }
                 : {}),
@@ -2551,6 +2571,7 @@ window.__ModuleLoader__.load({
                 elapsed: 0,
               },
             })
+            if (didPhotoPass) void loadOverview()
             if ((rec.subMode || state.agyChat.subMode) === 'gesp8-obj-review') {
               const lastCompletedAssistant = [...finalMsgs].reverse().find((m) => m && m.role === 'assistant' && !m.streaming)
               if (lastCompletedAssistant) {
@@ -3343,6 +3364,7 @@ window.__ModuleLoader__.load({
             ...(activeObjSubKey ? { submissionKey: activeObjSubKey } : {}),
           },
         ]
+        const didPhotoPass = state.agyChat?.codeGate?.status !== 'passed' && res.codeGate?.status === 'passed' && Boolean(res.codeGate?.passedByPhoto)
         setState({
           agyChat: {
             ...state.agyChat,
@@ -3375,12 +3397,13 @@ window.__ModuleLoader__.load({
                 codeGateDraft: { a1: '', a2: '', a3: '' },
                 codeGatePhotos: [],
                 codeGatePhotoNote: '',
-                ...(state.agyChat?.codeGate?.status !== 'passed' && res.codeGate?.passedByPhoto
-                  ? { notice: { text: '🏆 演草纸验卡过关！记得把这张手写草稿给爸爸看，记 1 枚「草稿章」兑换游戏时间！' } }
+                ...(didPhotoPass
+                  ? { notice: { text: '🏆 演草纸验卡过关！已自动记入 +1 枚「草稿章」（点顶栏 🏆 随时查看可兑游戏时间）！' } }
                   : {}),
               }
             : {}),
         })
+        if (didPhotoPass) void loadOverview()
         if ((subMode || state.agyChat?.subMode) === 'gesp8-obj-review') {
           const syncRes = syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, {
             allowReapply: true,
@@ -8158,7 +8181,15 @@ window.__ModuleLoader__.load({
         const labelMap = { independent: '独立讲清', assisted: '提示后讲清', retry: '还需再试' }
         setState({
           paperDrillBusy: '',
-          ...(res?.dailyPlan && state.data && dpEpoch === dailyPlanEpoch ? { data: { ...state.data, dailyPlan: res.dailyPlan } } : {}),
+          ...(state.data && dpEpoch === dailyPlanEpoch && (res?.dailyPlan || res?.rewards)
+            ? {
+                data: {
+                  ...state.data,
+                  ...(res?.dailyPlan ? { dailyPlan: res.dailyPlan } : {}),
+                  ...(res?.rewards ? { rewards: res.rewards } : {}),
+                },
+              }
+            : {}),
           notice: {
             text:
               status === 'clear'
@@ -8169,6 +8200,40 @@ window.__ModuleLoader__.load({
       } catch (err) {
         activeParentPin = ''
         setState({ paperDrillBusy: '', error: `保存失败：${err?.message || String(err)}` })
+      }
+    }
+
+    async function submitRewardAction(payload, okText) {
+      if (state.rewardsBusy || state.data?.isWindows) return
+      const pin = ensureParentPin('管理演草纸奖励账本，请输入家长口令：')
+      if (!pin) return
+      const dpEpoch = ++dailyPlanEpoch
+      setState({ rewardsBusy: true, error: null, notice: null })
+      try {
+        const res = await fetchJson(`${API}/daily-plan`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-oi-parent-pin': pin },
+          body: JSON.stringify(payload),
+        })
+        const act = payload?.action
+        setState({
+          rewardsBusy: false,
+          ...(act === 'reward_grant' ? { rewardGrantStamps: 1, rewardGrantNote: '' } : {}),
+          ...(act === 'reward_redeem' ? { rewardRedeemStamps: 1, rewardRedeemMinutes: '', rewardRedeemNote: '' } : {}),
+          ...(state.data && dpEpoch === dailyPlanEpoch && (res?.rewards || res?.dailyPlan)
+            ? {
+                data: {
+                  ...state.data,
+                  ...(res?.rewards ? { rewards: res.rewards } : {}),
+                  ...(res?.dailyPlan ? { dailyPlan: res.dailyPlan } : {}),
+                },
+              }
+            : {}),
+          notice: { text: okText },
+        })
+      } catch (err) {
+        activeParentPin = ''
+        setState({ rewardsBusy: false, error: `奖励操作失败：${err?.message || String(err)}` })
       }
     }
 
@@ -8692,6 +8757,40 @@ window.__ModuleLoader__.load({
                 )
               : null,
           ),
+
+          // 演草纸奖励账本轻量入口条
+          data?.rewards
+            ? h(
+                'div',
+                {
+                  className: 'oi-card-flat',
+                  style: {
+                    padding: '10px 14px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                  },
+                },
+                h(
+                  'div',
+                  { style: { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 } },
+                  h('span', { style: { fontWeight: 800, color: C.ok } }, `🏆 草稿章 ${data.rewards.availableStamps} 枚（可换 ${data.rewards.availableMinutes} 分钟）`),
+                  h('span', { style: { color: C.sub, fontSize: 12 } }, `本周新赚 ${data.rewards.weekEarned} 枚 · 累计已兑 ${data.rewards.totalRedeemedMinutes} 分钟`),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn',
+                    style: { fontSize: 12, padding: '4px 12px', fontWeight: 700 },
+                    onClick: () => setState({ showRewardsModal: true }),
+                  },
+                  data.isWindows ? '查看奖励账本 →' : '🏆 奖励账本 / 兑换 →',
+                ),
+              )
+            : null,
 
           // 未来预排计划独立预告条（不遮盖今日自动任务）
           upcomingPreview
@@ -10888,7 +10987,7 @@ window.__ModuleLoader__.load({
                   'div',
                   { style: { fontSize: 12, color: C.ok, fontWeight: 700 } },
                   chat.codeGate?.passedByPhoto
-                    ? '✅ 演草纸验卡过关！记得把这张手写草稿给爸爸看，记 1 枚「草稿章」兑换游戏时间；分段写先打印验收'
+                    ? '✅ 演草纸验卡过关！已自动记入 +1 枚「草稿章」（点顶栏 🏆 查看可兑游戏时间）；分段写先打印验收'
                     : '✅ 已过上机前自检卡：分段写，先把中间表打印出来用小数据验收',
                 )
               : null,
@@ -11927,6 +12026,355 @@ window.__ModuleLoader__.load({
                     ),
                   )
                 : null,
+            ),
+          ),
+        ),
+      )
+    }
+
+    function RewardsModal({ open, rewards, isWindows, st }) {
+      if (!open) return null
+      const r = rewards || {
+        minutesPerStamp: 10,
+        availableStamps: 0,
+        availableMinutes: 0,
+        totalEarned: 0,
+        totalRedeemedStamps: 0,
+        totalRedeemedMinutes: 0,
+        weekEarned: 0,
+        photoPassedCount: 0,
+        drillEarnedStamps: 0,
+        manualEarnedStamps: 0,
+        ledger: [],
+      }
+      const busy = Boolean(st.rewardsBusy)
+      const ledger = Array.isArray(r.ledger) ? r.ledger : []
+      const grantStamps = Math.max(1, Math.min(10, Math.round(Number(st.rewardGrantStamps) || 1)))
+      const redeemStamps = Math.max(1, Math.min(50, Math.round(Number(st.rewardRedeemStamps) || 1)))
+      const SOURCE_ICON = { photo_gate: '📷', paper_drill: '✏️', manual: '🎁', redeem: '🎮' }
+
+      return h(
+        'div',
+        { className: 'oi-modal-bg', onClick: () => setState({ showRewardsModal: false }) },
+        h(
+          'div',
+          {
+            className: 'oi-modal',
+            style: { width: 'min(640px, 95vw)', maxHeight: '86vh', display: 'flex', flexDirection: 'column' },
+            onClick: (e) => e.stopPropagation(),
+          },
+          h(
+            'div',
+            {
+              style: {
+                padding: '14px 20px',
+                borderBottom: `1px solid ${C.border}`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+              },
+            },
+            h('div', { style: { fontWeight: 800, fontSize: 15.5 } }, '🏆 演草纸奖励账本（草稿章兑换游戏时间）'),
+            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => setState({ showRewardsModal: false }) }, '关闭'),
+          ),
+          h(
+            'div',
+            { style: { padding: 18, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, overflowY: 'auto' } },
+            h(
+              'div',
+              { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 } },
+              h(
+                'div',
+                { className: 'oi-card-flat', style: { padding: '12px 14px', borderColor: C.ok } },
+                h('div', { style: { fontSize: 12, color: C.sub } }, '当前可用'),
+                h('div', { style: { fontSize: 22, fontWeight: 800, color: C.ok, marginTop: 2 } }, `${r.availableStamps} 枚`),
+                h('div', { style: { fontSize: 12, color: C.text, marginTop: 2 } }, `可换 ${r.availableMinutes} 分钟游戏`),
+              ),
+              h(
+                'div',
+                { className: 'oi-card-flat', style: { padding: '12px 14px' } },
+                h('div', { style: { fontSize: 12, color: C.sub } }, '本周新赚'),
+                h('div', { style: { fontSize: 22, fontWeight: 800, color: C.accent, marginTop: 2 } }, `${r.weekEarned} 枚`),
+                h('div', { style: { fontSize: 12, color: C.sub, marginTop: 2 } }, `累计共赚 ${r.totalEarned} 枚`),
+              ),
+              h(
+                'div',
+                { className: 'oi-card-flat', style: { padding: '12px 14px' } },
+                h('div', { style: { fontSize: 12, color: C.sub } }, '累计已兑换'),
+                h('div', { style: { fontSize: 22, fontWeight: 800, color: C.text, marginTop: 2 } }, `${r.totalRedeemedMinutes} 分`),
+                h('div', { style: { fontSize: 12, color: C.sub, marginTop: 2 } }, `已核销 ${r.totalRedeemedStamps} 枚`),
+              ),
+            ),
+            h(
+              'div',
+              { style: { fontSize: 12.5, color: C.sub, background: C.layer, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', lineHeight: 1.5 } },
+              `攒章规则：📷 拍演草纸验卡过关 +1 枚 · ✏️ 纸笔短练独立讲清 +2 枚 / 提示后讲清 +1 枚 · 🎁 爸爸加奖 · 当前 1 枚 = ${r.minutesPerStamp} 分钟游戏时间。`,
+            ),
+            !isWindows
+              ? h(
+                  'div',
+                  { className: 'oi-card-flat', style: { padding: '12px 14px', display: 'grid', gap: 10, borderColor: C.accent } },
+                  h('div', { style: { fontWeight: 800, fontSize: 13.5, color: C.accent } }, '🔒 家长管理区（Mac 端凭口令操作，自动同步给孩子）'),
+                  // 快捷兑换游戏时间
+                  h(
+                    'div',
+                    { style: { display: 'grid', gap: 6 } },
+                    h('div', { style: { fontSize: 12.5, fontWeight: 700 } }, '🎮 核销兑换游戏时间'),
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                      ...[1, 2, 3].map((n) =>
+                        h(
+                          'button',
+                          {
+                            key: `redeem-${n}`,
+                            type: 'button',
+                            className: 'oi-btn oi-btn-primary',
+                            style: { fontSize: 12, padding: '4px 10px' },
+                            disabled: busy || r.availableStamps < n,
+                            onClick: () =>
+                              void submitRewardAction(
+                                { action: 'reward_redeem', stamps: n, minutes: n * r.minutesPerStamp, note: `兑换 ${n * r.minutesPerStamp} 分钟游戏时间` },
+                                `🎮 已核销 ${n} 枚草稿章，兑换 ${n * r.minutesPerStamp} 分钟游戏时间`,
+                              ),
+                          },
+                          `兑 ${n} 章 → ${n * r.minutesPerStamp} 分`,
+                        ),
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                      h('input', {
+                        type: 'number',
+                        min: 1,
+                        max: 50,
+                        className: 'oi-input',
+                        style: { width: 66, padding: '4px 8px', fontSize: 12 },
+                        value: String(st.rewardRedeemStamps ?? 1),
+                        disabled: busy,
+                        onChange: (e) => setState({ rewardRedeemStamps: e.target.value }),
+                        title: '兑换章数',
+                      }),
+                      h('input', {
+                        type: 'number',
+                        min: 1,
+                        max: 300,
+                        className: 'oi-input',
+                        style: { width: 92, padding: '4px 8px', fontSize: 12 },
+                        placeholder: `默认 ${redeemStamps * r.minutesPerStamp} 分`,
+                        value: String(st.rewardRedeemMinutes || ''),
+                        disabled: busy,
+                        onChange: (e) => setState({ rewardRedeemMinutes: e.target.value }),
+                        title: '分钟数（留空按汇率计算）',
+                      }),
+                      h('input', {
+                        type: 'text',
+                        className: 'oi-input',
+                        style: { flex: '1 1 140px', padding: '4px 8px', fontSize: 12 },
+                        placeholder: '备注（如：周末打塞尔达）',
+                        value: String(st.rewardRedeemNote || ''),
+                        disabled: busy,
+                        onChange: (e) => setState({ rewardRedeemNote: e.target.value }),
+                      }),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-btn',
+                          style: { fontSize: 12, padding: '4px 10px' },
+                          disabled: busy || r.availableStamps < redeemStamps,
+                          onClick: () =>
+                            void submitRewardAction(
+                              {
+                                action: 'reward_redeem',
+                                stamps: redeemStamps,
+                                ...(String(st.rewardRedeemMinutes || '').trim() ? { minutes: Number(st.rewardRedeemMinutes) } : {}),
+                                note: String(st.rewardRedeemNote || '').trim(),
+                              },
+                              `🎮 已核销 ${redeemStamps} 枚草稿章`,
+                            ),
+                        },
+                        '自定义核销',
+                      ),
+                    ),
+                  ),
+                  // 手动加奖
+                  h(
+                    'div',
+                    { style: { display: 'grid', gap: 6 } },
+                    h('div', { style: { fontSize: 12.5, fontWeight: 700 } }, '🎁 手动加奖'),
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                      ...[1, 2].map((n) =>
+                        h(
+                          'button',
+                          {
+                            key: `grant-${n}`,
+                            type: 'button',
+                            className: 'oi-chip',
+                            style: { fontSize: 12 },
+                            disabled: busy,
+                            onClick: () =>
+                              void submitRewardAction(
+                                { action: 'reward_grant', stamps: n, note: String(st.rewardGrantNote || '').trim() || `认真动笔动纸加奖 +${n}` },
+                                `🎁 已加奖 +${n} 枚草稿章`,
+                              ),
+                          },
+                          `+${n} 章`,
+                        ),
+                      ),
+                      h('input', {
+                        type: 'text',
+                        className: 'oi-input',
+                        style: { flex: '1 1 160px', padding: '4px 8px', fontSize: 12 },
+                        placeholder: '加奖原因（选填，如：主动画图想出思路）',
+                        value: String(st.rewardGrantNote || ''),
+                        disabled: busy,
+                        onChange: (e) => setState({ rewardGrantNote: e.target.value }),
+                      }),
+                      h('input', {
+                        type: 'number',
+                        min: 1,
+                        max: 10,
+                        className: 'oi-input',
+                        style: { width: 58, padding: '4px 8px', fontSize: 12 },
+                        value: String(st.rewardGrantStamps ?? 1),
+                        disabled: busy,
+                        onChange: (e) => setState({ rewardGrantStamps: e.target.value }),
+                        title: '自定义加奖章数',
+                      }),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-btn',
+                          style: { fontSize: 12, padding: '4px 10px' },
+                          disabled: busy,
+                          onClick: () =>
+                            void submitRewardAction(
+                              { action: 'reward_grant', stamps: grantStamps, note: String(st.rewardGrantNote || '').trim() },
+                              `🎁 已加奖 +${grantStamps} 枚草稿章`,
+                            ),
+                        },
+                        '确认加奖',
+                      ),
+                    ),
+                  ),
+                  // 汇率设置
+                  h(
+                    'div',
+                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 } },
+                    h('span', { style: { fontWeight: 700 } }, '⏱️ 每枚兑换分钟：'),
+                    ...[5, 10, 15, 20].map((m) =>
+                      h(
+                        'button',
+                        {
+                          key: `rate-${m}`,
+                          type: 'button',
+                          className: r.minutesPerStamp === m ? 'oi-chip oi-chip-active' : 'oi-chip',
+                          style: { fontSize: 12 },
+                          disabled: busy,
+                          onClick: () =>
+                            void submitRewardAction(
+                              { action: 'reward_set_rate', minutesPerStamp: m },
+                              `⏱️ 已更新兑换比例：1 枚 = ${m} 分钟游戏时间`,
+                            ),
+                        },
+                        `${m} 分`,
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+            // 流水明细
+            h(
+              'div',
+              { style: { display: 'grid', gap: 8 } },
+              h('div', { style: { fontWeight: 800, fontSize: 13.5 } }, `📜 最近流水明细（共 ${ledger.length} 条）`),
+              ledger.length === 0
+                ? h('div', { style: { fontSize: 13, color: C.sub, padding: '14px 0', textAlign: 'center' } }, '还没有草稿章记录。下次用「📷 拍演草纸直交」过关，就会自动记入这里！')
+                : h(
+                    'div',
+                    { style: { display: 'grid', gap: 6 } },
+                    ...ledger.map((item) => {
+                      const isRedeem = item.source === 'redeem'
+                      const isRevoked = Boolean(item.revoked)
+                      const deltaText = isRedeem ? `-${item.redeemedStamps} 章（${item.minutes} 分）` : `+${item.stamps} 章`
+                      return h(
+                        'div',
+                        {
+                          key: item.id,
+                          style: {
+                            padding: '8px 12px',
+                            borderRadius: 8,
+                            background: C.layer,
+                            border: `1px solid ${C.border}`,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 10,
+                            opacity: isRevoked ? 0.55 : 1,
+                          },
+                        },
+                        h(
+                          'div',
+                          { style: { display: 'grid', gap: 2, minWidth: 0, flex: 1 } },
+                          h(
+                            'div',
+                            {
+                              style: {
+                                fontSize: 12.5,
+                                color: C.text,
+                                textDecoration: isRevoked ? 'line-through' : 'none',
+                                overflowWrap: 'anywhere',
+                              },
+                            },
+                            `${SOURCE_ICON[item.source] || '🏅'} ${item.label}`,
+                          ),
+                          h(
+                            'div',
+                            { style: { fontSize: 11.5, color: C.sub } },
+                            `${item.date || ''}${isRevoked ? ` · 已撤销${item.revokeReason ? `（${item.revokeReason}）` : ''}` : ''}`,
+                          ),
+                        ),
+                        h(
+                          'div',
+                          { style: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 } },
+                          h(
+                            'span',
+                            {
+                              style: {
+                                fontWeight: 800,
+                                fontSize: 12.5,
+                                color: isRevoked ? C.sub : isRedeem ? C.warn : C.ok,
+                              },
+                            },
+                            deltaText,
+                          ),
+                          !isWindows && item.source === 'photo_gate'
+                            ? h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  className: 'oi-btn',
+                                  style: { fontSize: 11, padding: '2px 8px' },
+                                  disabled: busy,
+                                  onClick: () =>
+                                    void submitRewardAction(
+                                      { action: 'reward_revoke', entryId: item.id, revoked: !isRevoked },
+                                      isRevoked ? '↩ 已恢复该枚草稿章' : '已撤销该枚草稿章',
+                                    ),
+                                },
+                                isRevoked ? '恢复' : '撤销',
+                              )
+                            : null,
+                        ),
+                      )
+                    }),
+                  ),
             ),
           ),
         ),
@@ -15052,6 +15500,28 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+            data?.rewards
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-pill',
+                    title: '查看草稿章奖励账本与可兑换游戏时间',
+                    style: {
+                      height: 28,
+                      padding: '0 10px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: data.rewards.availableStamps > 0 ? C.ok : C.sub,
+                      borderColor: data.rewards.availableStamps > 0 ? C.ok : C.border,
+                      cursor: 'pointer',
+                      background: 'transparent',
+                    },
+                    onClick: () => setState({ showRewardsModal: true }),
+                  },
+                  `🏆 ${data.rewards.availableStamps}章 · ${data.rewards.availableMinutes}分`,
+                )
+              : null,
             hasUpgrade
               ? h(
                   'button',
@@ -15266,6 +15736,7 @@ window.__ModuleLoader__.load({
           ojCreds: st.ojCreds,
           ojCredForm: st.ojCredForm,
         }),
+        h(RewardsModal, { open: st.showRewardsModal, rewards: data?.rewards, isWindows: data ? Boolean(data.isWindows) : true, st }),
         h(ChangelogModal, { open: st.showChangelogModal }),
         h(UpgradeRestartModal, { open: st.showUpgradeRestartModal, sync: st.syncStatus }),
         h(FeedbackModal, {

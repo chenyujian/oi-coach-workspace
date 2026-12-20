@@ -2413,6 +2413,201 @@ export function sanitizePaperDrills(raw) {
   return out
 }
 
+const REWARD_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const REWARD_PHOTO_ID_RE = /^photo:[a-z0-9._:-]{3,120}$/i
+
+function makePhotoRewardId(chatId, probKey) {
+  const safeChat = String(chatId || '').trim().replace(/[^a-z0-9._-]/gi, '_').slice(0, 56) || 'chat'
+  const safeKey = String(probKey || '').trim().replace(/[^a-z0-9._-]/gi, '_').slice(0, 56) || 'prob'
+  return `photo:${safeChat}:${safeKey}`
+}
+
+export function sanitizeRewardsConfig(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+  const rawRate = Number(src.minutesPerStamp)
+  const minutesPerStamp = Number.isFinite(rawRate) ? Math.max(5, Math.min(60, Math.round(rawRate))) : 10
+
+  const manualGrants = []
+  if (Array.isArray(src.manualGrants)) {
+    for (const item of src.manualGrants.slice(0, 200)) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+      const id = String(item.id || '').trim()
+      if (!id || REWARD_PROTO_KEYS.has(id) || !/^[a-z0-9._:-]{2,64}$/i.test(id)) continue
+      const stamps = Math.round(Number(item.stamps))
+      if (!Number.isFinite(stamps) || stamps < 1 || stamps > 10) continue
+      const date = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : ''
+      manualGrants.push({
+        id,
+        stamps,
+        note: typeof item.note === 'string' ? item.note.trim().slice(0, 120) : '',
+        date,
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt.slice(0, 40) : '',
+      })
+    }
+  }
+
+  const redemptions = []
+  if (Array.isArray(src.redemptions)) {
+    for (const item of src.redemptions.slice(0, 200)) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+      const id = String(item.id || '').trim()
+      if (!id || REWARD_PROTO_KEYS.has(id) || !/^[a-z0-9._:-]{2,64}$/i.test(id)) continue
+      const stamps = Math.round(Number(item.stamps))
+      if (!Number.isFinite(stamps) || stamps < 1 || stamps > 50) continue
+      const rawMin = Number(item.minutes)
+      const minutes = Number.isFinite(rawMin) ? Math.max(1, Math.min(300, Math.round(rawMin))) : Math.min(300, stamps * minutesPerStamp)
+      const date = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : ''
+      redemptions.push({
+        id,
+        stamps,
+        minutes,
+        note: typeof item.note === 'string' ? item.note.trim().slice(0, 120) : '',
+        date,
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt.slice(0, 40) : '',
+      })
+    }
+  }
+
+  const revokedIds = Object.create(null)
+  const rawRevoked = src.revokedIds && typeof src.revokedIds === 'object' && !Array.isArray(src.revokedIds) ? src.revokedIds : {}
+  let revokedCount = 0
+  for (const key of Object.keys(rawRevoked)) {
+    if (revokedCount >= 200) break
+    if (REWARD_PROTO_KEYS.has(key) || !REWARD_PHOTO_ID_RE.test(key)) continue
+    const val = rawRevoked[key]
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue
+    revokedIds[key] = {
+      revokedAt: typeof val.revokedAt === 'string' ? val.revokedAt.slice(0, 40) : '',
+      reason: typeof val.reason === 'string' ? val.reason.trim().slice(0, 80) : '',
+    }
+    revokedCount += 1
+  }
+
+  return {
+    minutesPerStamp,
+    manualGrants,
+    redemptions,
+    revokedIds: Object.assign({}, revokedIds),
+  }
+}
+
+export function buildScratchRewardsLedger({ photoGateRecords = [], dailyPlanDoc = null, todayStr = localDateStamp() } = {}) {
+  const cfg = sanitizeRewardsConfig(dailyPlanDoc?.rewards)
+  const cleanDrills = sanitizePaperDrills(dailyPlanDoc?.paperDrills)
+  const weekCutoff = addLocalDays(todayStr, -6)
+  const seenPhotoIds = new Set()
+  const ledger = []
+
+  let photoPassedCount = 0
+  let drillEarnedStamps = 0
+  let manualEarnedStamps = 0
+  let totalRedeemedStamps = 0
+  let totalRedeemedMinutes = 0
+  let weekEarned = 0
+
+  for (const rec of Array.isArray(photoGateRecords) ? photoGateRecords : []) {
+    if (!rec || typeof rec !== 'object') continue
+    const entryId = rec.id && REWARD_PHOTO_ID_RE.test(String(rec.id))
+      ? String(rec.id)
+      : makePhotoRewardId(rec.chatId, rec.probKey)
+    if (seenPhotoIds.has(entryId)) continue
+    seenPhotoIds.add(entryId)
+    const revInfo = Object.hasOwn(cfg.revokedIds, entryId) ? cfg.revokedIds[entryId] : null
+    const revoked = Boolean(revInfo)
+    const at = String(rec.passedAt || '')
+    const date = toLocalYmd(rec.date || at)
+    if (!revoked) {
+      photoPassedCount += 1
+      if (date && date >= weekCutoff) weekEarned += 1
+    }
+    ledger.push({
+      id: entryId,
+      source: 'photo_gate',
+      stamps: 1,
+      label: `拍演草纸验卡过关 · ${String(rec.title || rec.probKey || '教练室题目').slice(0, 64)}`,
+      date,
+      at: at || date,
+      revoked,
+      ...(revInfo?.reason ? { revokeReason: revInfo.reason } : {}),
+    })
+  }
+
+  for (let i = 1; i <= PAPER_DRILL_TITLES.length; i++) {
+    const id = String(i)
+    const drill = cleanDrills[id]
+    if (!drill || (drill.status !== 'independent' && drill.status !== 'assisted')) continue
+    const stamps = drill.status === 'independent' ? 2 : 1
+    const statusLabel = drill.status === 'independent' ? '独立讲清' : '提示后讲清'
+    const date = drill.date || toLocalYmd(drill.updatedAt)
+    const at = String(drill.updatedAt || date)
+    drillEarnedStamps += stamps
+    if (date && date >= weekCutoff) weekEarned += stamps
+    ledger.push({
+      id: `drill:${id}`,
+      source: 'paper_drill',
+      stamps,
+      label: `纸笔短练 #${id}《${PAPER_DRILL_TITLES[i - 1]}》（${statusLabel}）${drill.note ? ` · ${drill.note}` : ''}`,
+      date,
+      at,
+      revoked: false,
+    })
+  }
+
+  for (const g of cfg.manualGrants) {
+    const date = g.date || toLocalYmd(g.createdAt)
+    const at = String(g.createdAt || date)
+    manualEarnedStamps += g.stamps
+    if (date && date >= weekCutoff) weekEarned += g.stamps
+    ledger.push({
+      id: g.id,
+      source: 'manual',
+      stamps: g.stamps,
+      label: g.note || '爸爸表扬动笔动纸',
+      date,
+      at,
+      revoked: false,
+    })
+  }
+
+  for (const r of cfg.redemptions) {
+    const date = r.date || toLocalYmd(r.createdAt)
+    const at = String(r.createdAt || date)
+    totalRedeemedStamps += r.stamps
+    totalRedeemedMinutes += r.minutes
+    ledger.push({
+      id: r.id,
+      source: 'redeem',
+      stamps: -r.stamps,
+      redeemedStamps: r.stamps,
+      minutes: r.minutes,
+      label: r.note || '兑换游戏时间',
+      date,
+      at,
+      revoked: false,
+    })
+  }
+
+  const totalEarned = photoPassedCount + drillEarnedStamps + manualEarnedStamps
+  const availableStamps = Math.max(0, totalEarned - totalRedeemedStamps)
+  const availableMinutes = availableStamps * cfg.minutesPerStamp
+
+  ledger.sort((a, b) => String(b.at || b.date || '').localeCompare(String(a.at || a.date || '')))
+
+  return {
+    minutesPerStamp: cfg.minutesPerStamp,
+    availableStamps,
+    availableMinutes,
+    totalEarned,
+    totalRedeemedStamps,
+    totalRedeemedMinutes,
+    weekEarned,
+    photoPassedCount,
+    drillEarnedStamps,
+    manualEarnedStamps,
+    ledger: ledger.slice(0, 100),
+  }
+}
+
 export function sanitizeCarriedText(text) {
   if (!text) return ''
   return String(text)
@@ -5619,6 +5814,7 @@ export function apply(ctx, config) {
       quizProgress: quizProg || null,
       isChildPlatform,
     })
+    data.rewards = await buildRewardsData(workspace)
     data.isWindows = isChildPlatform
     if (isChildPlatform && Array.isArray(data.gesp8?.objectivePapers)) {
       data.gesp8.objectivePapers = data.gesp8.objectivePapers.map((p) => {
@@ -8213,6 +8409,48 @@ export function apply(ctx, config) {
     const planPath = path.join(wsDir, 'profile', 'daily_plan.json')
     const rawDoc = (await readJsonFile(planPath)) || { version: 1, plans: [], confirmations: {} }
     return evaluateDailyPlanData(rawDoc, evalCtx)
+  }
+
+  async function scanPhotoGateRewards(wsDir) {
+    const dir = childChatDir(wsDir)
+    const out = []
+    try {
+      const entries = await fs.readdir(dir, { withFileTypes: true })
+      const files = entries.filter((e) => e.isFile() && e.name.endsWith('.json')).map((e) => e.name)
+      for (const fname of files) {
+        const rec = await readJsonFile(path.join(dir, fname))
+        if (!rec || typeof rec !== 'object' || rec.mode === 'parent') continue
+        const chatId = String(rec.id || path.basename(fname, '.json')).trim()
+        const cg = rec.codeGate
+        if (!cg || typeof cg !== 'object' || Array.isArray(cg)) continue
+        for (const [probKey, entry] of Object.entries(cg)) {
+          if (REWARD_PROTO_KEYS.has(probKey)) continue
+          if (!entry || typeof entry !== 'object' || entry.status !== 'passed' || entry.passedByPhoto !== true) continue
+          const passedAt = String(entry.passedAt || rec.updatedAt || rec.createdAt || '')
+          out.push({
+            id: makePhotoRewardId(chatId, probKey),
+            chatId,
+            probKey,
+            title: String(rec.title || rec.id || probKey).slice(0, 80),
+            passedAt,
+            date: toLocalYmd(passedAt),
+          })
+        }
+      }
+    } catch {
+      // chat_history directory may not exist yet
+    }
+    return out
+  }
+
+  async function buildRewardsData(wsDir, rawDailyPlanDoc = null) {
+    const doc = rawDailyPlanDoc || (await readJsonFile(path.join(wsDir, 'profile', 'daily_plan.json'))) || { version: 1, plans: [], confirmations: {} }
+    const photoGateRecords = await scanPhotoGateRewards(wsDir)
+    return buildScratchRewardsLedger({
+      photoGateRecords,
+      dailyPlanDoc: doc,
+      todayStr: localDateStamp(),
+    })
   }
 
   async function unlockCombinatoricsQuestionOnDisk(qid) {
@@ -11355,7 +11593,80 @@ export function apply(ctx, config) {
           scheduleAutoSync('daily-plan', 3000)
         })
         const overview = await loadOverviewData(false)
-        return sendJson(res, { ok: true, drillId, status, dailyPlan: overview.dailyPlan }, 200)
+        return sendJson(res, { ok: true, drillId, status, dailyPlan: overview.dailyPlan, rewards: overview.rewards }, 200)
+      }
+      if (action === 'reward_grant' || action === 'reward_redeem' || action === 'reward_revoke' || action === 'reward_set_rate') {
+        const txRes = await runWithQuizProgressLock(async () => {
+          const doc = (await readJsonFile(planPath)) || { version: 1, updatedAt: '', confirmations: {}, paperDrills: {}, rewards: {}, plans: [] }
+          const cleanRewards = sanitizeRewardsConfig(doc.rewards)
+          const nowIso = new Date().toISOString()
+          const todayStr = localDateStamp()
+          if (action === 'reward_grant') {
+            const stamps = Math.round(Number(body?.stamps))
+            if (!Number.isFinite(stamps) || stamps < 1 || stamps > 10) {
+              return { status: 400, error: 'stamps 须为 1~10 的整数' }
+            }
+            const note = typeof body?.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 120) : '认真手写演草纸加奖'
+            cleanRewards.manualGrants = [
+              { id: `grant-${Date.now()}-${randomUUID().slice(0, 6)}`, stamps, note, date: todayStr, createdAt: nowIso },
+              ...cleanRewards.manualGrants,
+            ].slice(0, 200)
+          } else if (action === 'reward_redeem') {
+            const stamps = Math.round(Number(body?.stamps))
+            if (!Number.isFinite(stamps) || stamps < 1 || stamps > 50) {
+              return { status: 400, error: 'stamps 须为 1~50 的整数' }
+            }
+            const liveRewards = await buildRewardsData(workspace, doc)
+            if (stamps > liveRewards.availableStamps) {
+              return { status: 400, error: `可用草稿章不足（当前仅剩 ${liveRewards.availableStamps} 枚）` }
+            }
+            const hasExplicitMin = body?.minutes !== undefined && body?.minutes !== null && String(body.minutes).trim() !== ''
+            const minutes = hasExplicitMin ? Math.round(Number(body.minutes)) : stamps * cleanRewards.minutesPerStamp
+            if (!Number.isFinite(minutes) || minutes < 1 || minutes > 300) {
+              return { status: 400, error: 'minutes 须为 1~300 的整数' }
+            }
+            const note = typeof body?.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 120) : '兑换游戏时间'
+            cleanRewards.redemptions = [
+              { id: `redeem-${Date.now()}-${randomUUID().slice(0, 6)}`, stamps, minutes, note, date: todayStr, createdAt: nowIso },
+              ...cleanRewards.redemptions,
+            ].slice(0, 200)
+          } else if (action === 'reward_revoke') {
+            const entryId = String(body?.entryId || '').trim()
+            if (!entryId || REWARD_PROTO_KEYS.has(entryId) || !REWARD_PHOTO_ID_RE.test(entryId)) {
+              return { status: 400, error: 'entryId 格式无效（仅支持撤销/恢复 photo: 演草纸记录）' }
+            }
+            const revoked = Boolean(body?.revoked)
+            const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 80) : ''
+            const nextRevoked = Object.assign(Object.create(null), cleanRewards.revokedIds)
+            if (revoked) {
+              nextRevoked[entryId] = { revokedAt: nowIso, reason }
+            } else {
+              delete nextRevoked[entryId]
+            }
+            cleanRewards.revokedIds = Object.assign({}, nextRevoked)
+          } else if (action === 'reward_set_rate') {
+            const minutesPerStamp = Math.round(Number(body?.minutesPerStamp))
+            if (!Number.isFinite(minutesPerStamp) || minutesPerStamp < 5 || minutesPerStamp > 60) {
+              return { status: 400, error: 'minutesPerStamp 须为 5~60 的整数' }
+            }
+            cleanRewards.minutesPerStamp = minutesPerStamp
+          }
+          const nextDoc = {
+            ...doc,
+            version: doc.version || 1,
+            updatedAt: nowIso,
+            rewards: cleanRewards,
+            plans: Array.isArray(doc.plans) ? doc.plans : [],
+          }
+          await writeFileAtomic(planPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
+          scheduleAutoSync('daily-plan', 3000)
+          return { status: 200 }
+        })
+        if (txRes.status !== 200) {
+          return sendJson(res, { ok: false, error: txRes.error }, txRes.status)
+        }
+        const overview = await loadOverviewData(false)
+        return sendJson(res, { ok: true, rewards: overview.rewards, dailyPlan: overview.dailyPlan }, 200)
       }
       if (action !== 'confirm_item') {
         return sendJson(res, { ok: false, error: '不支持的 action' }, 400)

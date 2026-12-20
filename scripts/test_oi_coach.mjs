@@ -3885,9 +3885,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.16, stale wording cleanup & v1.6.16 fixes assertions
+      // 5. Version 1.6.17, stale wording cleanup & v1.6.17 fixes assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.16', 'package.json version must be 1.6.16')
+      assert.equal(pkgJson.version, '1.6.17', 'package.json version must be 1.6.17')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3895,7 +3895,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.16') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.16 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.17') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.17 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3913,7 +3913,7 @@ if (process.platform !== 'win32') {
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.16'",
+        "APP_VERSION = '1.6.17'",
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5465,15 +5465,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.16
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.16'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.16 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.17
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.17'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.17 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.16'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.16 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.17'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.17 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -10002,6 +10002,300 @@ await test('v1.6.16 handwritten scratch-paper photo verification for pre-coding 
   }
 
   return 'photoMode unit + 400 missing-photo + PNG rubric & passedByPhoto persistence + UI toggle/toast/no-skip verified'
+})
+
+await test('v1.6.17 scratch-paper stamp rewards ledger & parent game-time redemption', async () => {
+  const { buildScratchRewardsLedger, sanitizeRewardsConfig } = pluginMod
+  assert.equal(typeof buildScratchRewardsLedger, 'function')
+  assert.equal(typeof sanitizeRewardsConfig, 'function')
+
+  // 1. Unit checks: photo (+1 + dedup + revoke), drills (2/1/0), manual grant, redeem, weekEarned, proto safety
+  const badCfg = sanitizeRewardsConfig({
+    minutesPerStamp: 999,
+    revokedIds: { __proto__: { reason: 'evil' }, 'photo:c1:p1': { reason: '模糊重拍' }, 'bad-key': { reason: 'skip' } },
+  })
+  assert.equal(badCfg.minutesPerStamp, 60, 'Rate must clamp to 60')
+  assert.ok(!Object.hasOwn(badCfg.revokedIds, '__proto__'))
+  assert.ok(Object.hasOwn(badCfg.revokedIds, 'photo:c1:p1'))
+  assert.ok(!Object.hasOwn(badCfg.revokedIds, 'bad-key'))
+
+  const ledgerRes = buildScratchRewardsLedger({
+    todayStr: '2026-12-20',
+    photoGateRecords: [
+      { id: 'photo:c1:p1', chatId: 'c1', probKey: 'p1', title: '题1', passedAt: '2026-12-20T09:00:00Z', date: '2026-12-20' },
+      { id: 'photo:c1:p1', chatId: 'c1', probKey: 'p1', title: '题1重复', passedAt: '2026-12-20T09:00:00Z', date: '2026-12-20' },
+      { id: 'photo:c2:p2', chatId: 'c2', probKey: 'p2', title: '题2', passedAt: '2026-12-10T09:00:00Z', date: '2026-12-10' },
+      { id: 'photo:c3:p3', chatId: 'c3', probKey: 'p3', title: '题3被撤销', passedAt: '2026-12-20T08:00:00Z', date: '2026-12-20' },
+    ],
+    dailyPlanDoc: {
+      paperDrills: {
+        1: { status: 'independent', date: '2026-12-19', updatedAt: '2026-12-19T10:00:00Z' },
+        2: { status: 'assisted', date: '2026-12-18', updatedAt: '2026-12-18T10:00:00Z' },
+        3: { status: 'retry', date: '2026-12-20', updatedAt: '2026-12-20T10:00:00Z' },
+      },
+      rewards: {
+        minutesPerStamp: 10,
+        manualGrants: [{ id: 'g1', stamps: 2, note: '画图赞', date: '2026-12-20', createdAt: '2026-12-20T11:00:00Z' }],
+        redemptions: [{ id: 'r1', stamps: 3, minutes: 30, note: '周末玩', date: '2026-12-20', createdAt: '2026-12-20T12:00:00Z' }],
+        revokedIds: { 'photo:c3:p3': { revokedAt: '2026-12-20T10:30:00Z', reason: '非手写' } },
+      },
+    },
+  })
+  assert.equal(ledgerRes.photoPassedCount, 2, 'Deduplicated & non-revoked photo count must be 2')
+  assert.equal(ledgerRes.drillEarnedStamps, 3, 'Drill independent(+2) + assisted(+1) + retry(0) = 3')
+  assert.equal(ledgerRes.manualEarnedStamps, 2)
+  assert.equal(ledgerRes.totalEarned, 7)
+  assert.equal(ledgerRes.totalRedeemedStamps, 3)
+  assert.equal(ledgerRes.totalRedeemedMinutes, 30)
+  assert.equal(ledgerRes.availableStamps, 4)
+  assert.equal(ledgerRes.availableMinutes, 40)
+  assert.equal(ledgerRes.weekEarned, 6, '12-20 photo(+1) + 12-19 drill(+2) + 12-18 drill(+1) + 12-20 grant(+2) = 6 (12-10 outside 7d window)')
+
+  // 2. Server E2E on isolated temp workspace (Mac & Windows)
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-v1617-'))
+  const macDispose = []
+  const winDispose = []
+  try {
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    await fs.writeFile(path.join(tmpDir, '.env.local'), 'OI_PARENT_PIN=246810\n', 'utf8')
+    await fs.writeFile(
+      path.join(tmpDir, 'profile', 'daily_plan.json'),
+      JSON.stringify({ version: 1, updatedAt: '', confirmations: {}, paperDrills: {}, plans: [] }, null, 2),
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'chat_history', '2026-12-20-rw1.json'),
+      JSON.stringify({
+        id: '2026-12-20-rw1',
+        title: '演草纸奖励测试题',
+        mode: 'coach',
+        activeProbKey: 'abc266_d',
+        codeGate: { abc266_d: { status: 'passed', passedByPhoto: true, passedAt: '2026-12-20T09:00:00.000Z' } },
+        messages: [],
+      }),
+      'utf8',
+    )
+
+    const macRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const ret = cb()
+                if (typeof ret === 'function') macDispose.push(ret)
+              },
+              webServer: { register: ({ path: route, handler }) => macRoutes.set(route, handler) },
+            })
+          }
+        },
+        logger: { info() {}, warn() {}, error() {} },
+      },
+      { workspace: tmpDir, dshHome: tmpDir, simulateWindows: false, enablePrewarm: false },
+    )
+
+    const winRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const ret = cb()
+                if (typeof ret === 'function') winDispose.push(ret)
+              },
+              webServer: { register: ({ path: route, handler }) => winRoutes.set(route, handler) },
+            })
+          }
+        },
+        logger: { info() {}, warn() {}, error() {} },
+      },
+      { workspace: tmpDir, dshHome: tmpDir, simulateWindows: true, enablePrewarm: false },
+    )
+
+    const macDp = macRoutes.get('/dsh-oi-coach/api/daily-plan')
+    const winDp = winRoutes.get('/dsh-oi-coach/api/daily-plan')
+    const macOv = macRoutes.get('/dsh-oi-coach/api/overview')
+
+    // Windows rejected 403 even with valid PIN across all 4 reward actions
+    for (const payload of [
+      { action: 'reward_grant', stamps: 1 },
+      { action: 'reward_redeem', stamps: 1 },
+      { action: 'reward_revoke', entryId: 'photo:2026-12-20-rw1:abc266_d', revoked: true },
+      { action: 'reward_set_rate', minutesPerStamp: 15 },
+    ]) {
+      const { res, out } = makeRes()
+      await winDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', payload, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 403, `Windows must reject ${payload.action} with 403`)
+    }
+
+    // Mac missing/wrong PIN -> 403
+    {
+      const { res, out } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_grant', stamps: 1 }), res)
+      assert.equal(out.status, 403, 'Mac without PIN must return 403')
+      const { res: r2, out: o2 } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_grant', stamps: 1 }, { 'x-oi-parent-pin': '000000' }), r2)
+      assert.equal(o2.status, 403, 'Mac with wrong PIN must return 403')
+    }
+
+    // Mac reward_grant (+2), reward_set_rate (15)
+    {
+      const { res, out, json } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_grant', stamps: 2, note: '手画状态表' }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 200)
+      assert.equal(json().rewards.availableStamps, 3, '1 photo + 2 manual grant = 3')
+    }
+    {
+      const { res, out, json } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_set_rate', minutesPerStamp: 15 }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 200)
+      assert.equal(json().rewards.minutesPerStamp, 15)
+      assert.equal(json().rewards.availableMinutes, 45)
+    }
+
+    // Over-balance redeem -> 400
+    {
+      const { res, out } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_redeem', stamps: 4 }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 400, 'Over-balance redeem must return 400')
+    }
+
+    // Valid redeem (2 stamps -> 30 min) -> 200
+    {
+      const { res, out, json } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_redeem', stamps: 2, note: '周末玩半小时' }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 200)
+      assert.equal(json().rewards.availableStamps, 1)
+      assert.equal(json().rewards.availableMinutes, 15)
+      assert.equal(json().rewards.totalRedeemedMinutes, 30)
+    }
+
+    // Revoke & restore photo entry
+    {
+      const { res, out, json } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_revoke', entryId: 'photo:2026-12-20-rw1:abc266_d', revoked: true, reason: '模糊重拍' }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 200)
+      assert.equal(json().rewards.photoPassedCount, 0)
+      assert.equal(json().rewards.availableStamps, 0)
+    }
+    {
+      const { res, out, json } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_revoke', entryId: 'photo:2026-12-20-rw1:abc266_d', revoked: false }, { 'x-oi-parent-pin': '246810' }), res)
+      assert.equal(out.status, 200)
+      assert.equal(json().rewards.photoPassedCount, 1)
+      assert.equal(json().rewards.availableStamps, 1)
+    }
+
+    // Overview returns data.rewards
+    {
+      const { res, out, json } = makeRes()
+      await macOv(makeReq('GET', '/dsh-oi-coach/api/overview'), res)
+      assert.equal(out.status, 200)
+      assert.equal(json().data.rewards.availableStamps, 1)
+      assert.equal(json().data.rewards.availableMinutes, 15)
+    }
+  } finally {
+    for (const fn of macDispose) fn()
+    for (const fn of winDispose) fn()
+    await fs.rm(tmpDir, { recursive: true, force: true })
+  }
+
+  // 3. React UI check: topbar pill + modal (Mac shows parent controls, Windows hides them)
+  const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  const prevWindow = globalThis.window
+  const prevFetch = globalThis.fetch
+  const runUiCheck = async (isWindowsFlag) => {
+    let capDef = null
+    const effectCleanups = []
+    try {
+      globalThis.window = {
+        __ModuleLoader__: { load: (def) => { capDef = def } },
+        location: { origin: 'http://127.0.0.1:4310', pathname: '/oi', search: '' },
+      }
+      new Function(clientCode)()
+      globalThis.fetch = async (url) => {
+        const u = String(url)
+        if (u.includes('/overview')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              data: {
+                isWindows: isWindowsFlag,
+                totals: {},
+                platforms: [],
+                daily: {},
+                courseNotes: [],
+                rewards: {
+                  minutesPerStamp: 10,
+                  availableStamps: 3,
+                  availableMinutes: 30,
+                  totalEarned: 4,
+                  totalRedeemedStamps: 1,
+                  totalRedeemedMinutes: 10,
+                  weekEarned: 4,
+                  photoPassedCount: 2,
+                  drillEarnedStamps: 2,
+                  manualEarnedStamps: 0,
+                  ledger: [
+                    { id: 'photo:c1:p1', source: 'photo_gate', stamps: 1, label: '拍演草纸验卡过关 · 测试题', date: '2026-12-20', at: '2026-12-20T09:00:00Z', revoked: false },
+                  ],
+                },
+              },
+            }),
+          }
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true, chats: [], items: [] }) }
+      }
+      const mockReact = {
+        createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+        useSyncExternalStore: (_sub, getSnap) => getSnap(),
+        useEffect: (fn) => {
+          const cl = fn()
+          if (typeof cl === 'function') effectCleanups.push(cl)
+        },
+        useRef: (init) => ({ current: init }),
+        useState: (init) => [init, () => {}],
+      }
+      const cMod = capDef.factory((id) => (id === 'react' ? mockReact : {}))
+      const cSlots = {}
+      cMod.apply({
+        slots: { inject: (_n, fn) => fn(), register: (m, Cmp) => { cSlots[m.name] = Cmp } },
+        inject: () => {},
+      })
+      let cTree = cSlots.main()
+      await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+      cTree = cSlots.main()
+      const pillBtn = findButtons(cTree).find((b) => flattenText(b).includes('🏆 3章 · 30分'))
+      assert.ok(pillBtn, `Topbar reward pill missing (isWindows=${isWindowsFlag})`)
+      pillBtn.props.onClick()
+      cTree = cSlots.main()
+      const modalText = flattenText(cTree)
+      assert.ok(modalText.includes('演草纸奖励账本') && modalText.includes('拍演草纸验卡过关'), 'RewardsModal did not open or missing ledger row')
+      if (isWindowsFlag) {
+        assert.ok(!modalText.includes('家长管理区') && !modalText.includes('核销兑换游戏时间'), 'Windows child mode must hide parent reward controls')
+      } else {
+        assert.ok(modalText.includes('家长管理区') && modalText.includes('核销兑换游戏时间') && modalText.includes('手动加奖'), 'Mac parent mode must show reward controls')
+      }
+    } finally {
+      for (const cl of effectCleanups) {
+        try { cl() } catch { /* ignore */ }
+      }
+    }
+  }
+  try {
+    await runUiCheck(true)
+    await runUiCheck(false)
+  } finally {
+    globalThis.fetch = prevFetch
+    globalThis.window = prevWindow
+  }
+
+  return 'ledger unit + Mac/Win 403/400/200 E2E + grant/rate/redeem/revoke + overview + topbar pill & modal UI verified'
 })
 
 // Summary
