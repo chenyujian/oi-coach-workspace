@@ -10,10 +10,12 @@
   ],
   "is_objective": false,
   "statement": "\n## 题目描述\n\n小杨有一个长度为 $n$ 的正整数序列 $A$。\n\n小杨有 $q$ 次询问。第 $i$ 次（$1 \\le i \\le q$）询问时，小杨会给出 $l_i, r_i, x_i$，请你求出 $x_i$ 在 $A_{l_i}, A_{l_i + 1}, \\dots A_{r_i}$ 中出现的次数。\n\n## 输入格式\n\n第一行包含一个正整数 $T$，表示数据组数。\n\n对于每组数据：第一行包含一个正整数 $n$，表示序列 $A$ 的长度。  \n第二行包含 $n$ 个正整数 $A_1, A_2, \\dots, A_n$，表示序列 $A$。  \n第三行包含一个正整数 $q$，表示询问次数。接下来 $q$ 行，每行三个正整数 $l_i, r_i, x_i$，表示一组询问。\n\n## 输出格式\n\n对于每组数据，输出 $q$ 行。第 $i$ 行（$1 \\le i \\le q$）输出一个非负整数，表示第 $i$ 次询问的答案。\n\n## 输入输出样例 #1\n\n### 输入 #1\n\n```\n2\n5\n7 4 6 1 1\n2\n1 2 3\n1 5 1\n5\n1 2 3 4 5\n2\n5 5 3\n1 4 3\n```\n\n### 输出 #1\n\n```\n0\n2\n0\n1\n```\n\n## 说明/提示\n\n|子任务|分值|$n$|$q$|$\\max A_i$|\n|-|-|-|-|-|\n|$1$|$30$|$\\le 100$|$\\le 100$|$\\le 10$|\n|$2$|$30$|$\\le 10^5$|$\\le 10^5$|$\\le 10^5$|\n|$3$|$40$|$\\le 10^5$|$\\le 10^5$|$\\le 10^9$|\n\n对于全部数据，保证有 $1 \\leq T \\le 5$，$1 \\le n, q \\le 10^5$，$1 \\le A_i \\le 10^9$。\n\n## 本站正式约定\n\n每个询问满足1≤l≤r≤n、1≤x≤10^9，其他已有T、n、q及数组范围保持。\n",
-  "attempts": 0,
+  "attempts": 2,
   "best_score": 0,
-  "trajectory": "",
-  "latest_verdict": "",
-  "latest_score": null,
-  "latest_code": ""
+  "trajectory": "WA→WA",
+  "latest_verdict": "WA",
+  "latest_score": 0,
+  "latest_record_id": "6b27bd02cf964ec376742c96",
+  "latest_judge_at": "2026-12-20T11:33:25.056Z",
+  "latest_code": "#include<bits/stdc++.h>\r\n#define int long long\r\nusing namespace std;\r\nstruct node{\r\n\tint x,y;\r\n};\r\nnode a[111111];\r\nint b[111111],c[111111];\r\nbool cmp(node x,node y){\r\n\tif(x.x!=y.x){\r\n\t\treturn x.x<y.x;\r\n\t}\r\n\treturn x.y<y.y;\r\n}\r\nvoid pig(){\r\n\tint n,q;\r\n\tcin>>n;\r\n\tfor(int i=1;i<=n;i++){\r\n\t\tcin>>a[i].x;\r\n\t\ta[i].y=i;\r\n\t}\r\n\tcin>>q;\r\n\tsort(a+1,a+1+n,cmp);\r\n\tfor(int i=1;i<=n;i++){\r\n\t\tb[i]=a[i].x;\r\n\t\tc[i]=a[i].y;\r\n\t}\r\n//\tfor(int i=1;i<=n;i++){\r\n//\t\tcout<<c[i]<<\" \";\r\n//\t}\r\n//\tcout<<endl;\r\n//\tcout<<endl;\r\n\twhile(q--){\r\n\t\tint l,r,v;\r\n\t\tcin>>l>>r>>v;\r\n\t\tint x=lower_bound(b+1,b+n+1,v)-b,y=upper_bound(b+1,b+n+1,v)-b;\r\n\t\t\r\n//\t\tcout<<endl;\r\n\t\tif(b[x]!=v){\r\n\t\t\tcout<<0<<endl;\r\n\t\t\tcontinue;\r\n\t\t}\r\n\t\ty--;\r\n//\t\tcout<<x<<\" \"<<y<<endl;\r\n\t\tint x1=lower_bound(c+x,c+y,l)-c,y1=lower_bound(c+x,c+y,r)-c;\r\n\t\tif(x1<l){\r\n\t\t\tcout<<0<<endl;\r\n\t\t\tcontinue;\r\n\t\t}\r\n\t\tif(y1>r){\r\n\t\t\ty1--;\r\n\t\t}\r\n//\t\tcout<<x1<<\" \"<<y1<<endl;\r\n//\t\tcout<<endl;\r\n\t\tcout<<y1-x1+1<<endl;\r\n//\t\tcout<<endl;\r\n\t}\r\n}\r\nsigned main(){\r\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\r\n\tint t;\r\n\tcin>>t;\r\n\twhile(t--){\r\n\t\tpig();\r\n\t}\r\n\treturn 0;\r\n}\r\n"
 }

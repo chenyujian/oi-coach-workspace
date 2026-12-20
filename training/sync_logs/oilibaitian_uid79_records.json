@@ -15574,5 +15574,50 @@
     "rejudged": false,
     "contest": "6b225c9e20b06cac1541447a",
     "files": {}
+  },
+  {
+    "_id": "6b27b088cf964ec37674278a",
+    "status": 2,
+    "uid": 79,
+    "lang": "_",
+    "pid": 2632,
+    "domainId": "system",
+    "score": 34,
+    "time": 0,
+    "memory": 0,
+    "judger": 1,
+    "judgeAt": "2026-12-20T10:40:08.975Z",
+    "rejudged": false,
+    "files": {}
+  },
+  {
+    "_id": "6b27bc62cf964ec376742c54",
+    "status": 2,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 786,
+    "domainId": "system",
+    "score": 0,
+    "time": 331.248999,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-20T11:30:47.615Z",
+    "rejudged": false,
+    "files": {}
+  },
+  {
+    "_id": "6b27bd02cf964ec376742c96",
+    "status": 2,
+    "uid": 79,
+    "lang": "cc.cc14o2",
+    "pid": 786,
+    "domainId": "system",
+    "score": 0,
+    "time": 327.785,
+    "memory": 21924,
+    "judger": 1,
+    "judgeAt": "2026-12-20T11:33:25.056Z",
+    "rejudged": false,
+    "files": {}
   }
 ]
