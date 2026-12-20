@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T02:58:26.301Z",
+  "updatedAt": "2026-12-20T10:42:03.745Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -558,7 +558,20 @@
       }
     }
   },
-  "mockSessions": {},
+  "mockSessions": {
+    "mock-202606": {
+      "selectedSubstitutes": {
+        "t1": "1345",
+        "t2": "801"
+      }
+    },
+    "mock-202603": {
+      "selectedSubstitutes": {
+        "t1": "786",
+        "t2": "2700"
+      }
+    }
+  },
   "retestRecords": {},
   "habitChecks": {},
   "dailyModeling": {
