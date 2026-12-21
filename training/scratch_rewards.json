@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-21T12:25:44.563Z",
+  "items": [
+    {
+      "id": "scratch:2026-12-21:15839b2f",
+      "date": "2026-12-21",
+      "createdAt": "2026-12-21T12:25:44.563Z",
+      "problemLabel": "信息查找",
+      "problemKey": "信息查找",
+      "category": "dp",
+      "imageSha256": "17d50e2e29c932d5216a81eeda2d3f74940beef38dff7b8558dd6a773d692750",
+      "photoFile": "scratch-2026-12-21-15839b2f.jpg",
+      "strengths": "写清了题名和多个符号的含义，还用三个编号画出了关系和手算表格，底部也有推演顺序。",
+      "model": "gpt-6.3-astra"
+    }
+  ]
+}
