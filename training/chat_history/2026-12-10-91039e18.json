@@ -24,9 +24,9 @@
   "coachBrake": {
     "turnsLeft": 0
   },
-  "pending": true,
+  "pending": false,
   "createdAt": "2026-12-10T12:50:42.950Z",
-  "updatedAt": "2026-12-21T11:54:36.123Z",
+  "updatedAt": "2026-12-21T11:54:56.707Z",
   "messages": [
     {
       "role": "user",
@@ -368,6 +368,13 @@
       "role": "user",
       "text": "So？",
       "ts": "2026-12-21T11:54:36.123Z"
+    },
+    {
+      "role": "assistant",
+      "text": "麒麒，你的草稿纸四项都写了，我认可这份草稿！✅\n\n但系统目前仍显示验卡未通过，草稿章还没到账。我没有直接发章的权限，你不用重新写。",
+      "model": "gpt-6.3-astra",
+      "duration": 20.2,
+      "ts": "2026-12-21T11:54:56.707Z"
     }
   ]
 }
