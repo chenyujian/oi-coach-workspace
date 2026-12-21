@@ -3,15 +3,15 @@
   "title": "八级客观复盘 · 2026.06",
   "mode": "coach",
   "subMode": "gesp8-obj-review",
-  "model": "gemini-helium-medium",
+  "model": "gpt-6.3-astra",
   "conversationId": "657106e6-3762-42a1-98d3-185d8ab4933a",
   "previewQuery": "2632",
   "activeProbKey": "2632",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-21T10:46:29.709Z",
-  "updatedAt": "2026-12-21T10:46:59.160Z",
+  "updatedAt": "2026-12-21T10:51:27.738Z",
   "messages": [
     {
       "role": "user",
@@ -24,6 +24,68 @@
       "model": "gemini-helium-medium",
       "duration": 21.7,
       "ts": "2026-12-21T10:46:59.160Z"
+    },
+    {
+      "role": "user",
+      "text": "A124-A74-A54。",
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T10:48:48.234Z"
+    },
+    {
+      "role": "assistant",
+      "text": "抓到病根了！你的「总选法 − 全算法 − 全数学」框架**完全对**，错就错在用了 **A（排列）** 而不是 **C（组合）**。\n\n看个极小对比：从 3 本书 `{1, 2, 3}` 里选 2 本——\n- `A(3, 2) = 6` 会把 `{1, 2}` 和 `{2, 1}` 当成两种（**讲顺序**，比如排成一排）；\n- 题目只说“**选出**”，没说排队，手里拿到的 `{1, 2}` 和 `{2, 1}` 是**同一堆书**（**不讲顺序**），要用 `C(n, k) = A(n, k) / k!` 把重复顺序除掉。\n\n按这个正确规则，把小例子（`3` 本算法 + `3` 本数学，选 `3` 本，两类至少各 1 本）改用 `C` 算一遍：式子怎么写、结果是几种？（不用报原题答案，算完这步我们就进第 2 关变式验真。）",
+      "model": "gemini-helium-medium",
+      "duration": 10.8,
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T10:49:00.460Z"
+    },
+    {
+      "role": "user",
+      "text": "C124-C74-C54。",
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T10:49:25.017Z"
+    },
+    {
+      "role": "assistant",
+      "text": "对，就是 `C(12, 4) − C(7, 4) − C(5, 4)`！把 `A` 换成 `C` 就完全抓准核心了（原题先别急着报答案）。\n\n**第 2 关：🧪 同考点变式验真**\n\n从 `4` 本不同的语文书和 `3` 本不同的英语书中选出 `3` 本，要求两类书都至少选 `1` 本，共有多少种不同选法？\n\n- A. 30\n- B. 31\n- C. 34\n- D. 35\n\n请回复：**选项字母 + 1 句你的算式或理由**。",
+      "model": "gemini-helium-medium",
+      "duration": 7.3,
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T10:49:34.203Z"
+    },
+    {
+      "role": "user",
+      "text": "A",
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T10:50:26.677Z"
+    },
+    {
+      "role": "assistant",
+      "text": "选 A 是对的，不过只报了字母——请补 1 句怎么算出来的（写出减法算式或分类算式就行），确认不是蒙的我就给你解锁原题入口。",
+      "model": "gemini-helium-medium",
+      "duration": 5.4,
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T10:50:33.419Z"
+    },
+    {
+      "role": "user",
+      "text": "C73-C43-C33。",
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T10:51:00.789Z"
+    },
+    {
+      "role": "assistant",
+      "text": "算式完全正确（`C(7, 3) − C(4, 3) − C(3, 3) = 35 − 4 − 1 = 30`）！\n变式已过关，左侧原题答题入口已解锁，请一次选出原题正确选项。\n\n[[OBJ_VARIANT_PASS:1]]",
+      "model": "gemini-helium-medium",
+      "duration": 5.4,
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T10:51:07.425Z"
+    },
+    {
+      "role": "user",
+      "text": "🎯 提交第 1 题原题最终答案：C",
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T10:51:27.738Z"
     }
   ]
 }
