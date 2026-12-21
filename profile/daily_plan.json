@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-14T22:25:00+08:00",
+  "updatedAt": "2026-12-21T17:45:00+08:00",
   "confirmations": {},
   "plans": [
     {
@@ -155,6 +155,439 @@
             "kind": "obj_review",
             "pid": "1686",
             "label": "🩺 清零 #1686 错题 →"
+          }
+        }
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "周一 GESP 八级倒计时 5 天任务单（必做约 75 分钟）",
+      "subtitle": "客观题抓演草纸留痕提分 + 拔掉 #1800 RE 卡点；⚠️ 切勿单独点开 #2269 / #2700 / #1345 / #801（留给周四全真模考）",
+      "timeWindow": "放学后自由时段",
+      "targetNote": "趁热清零昨晚 #2632 错题 + 解锁排列组合第 4 关最后 2 题 + 演草纸留痕闭卷重交 #1694（冲 ≥ 42/50 换 2 枚草稿章）+ 拍演草纸攻克 #1800",
+      "items": [
+        {
+          "id": "2026-12-21-obj2632-clear",
+          "order": 1,
+          "title": "趁热清零昨晚客观卷 #2632 的 8 道错题（2026.06 真题 · 昨日 34/50）",
+          "subtitle": "重点盯死前 5 道排列组合/二项式/快速幂和第 9 道画图求最小生成树——把不动笔心算丢的 12 分彻底补齐",
+          "category": "objective",
+          "estMinutes": 15,
+          "required": true,
+          "check": {
+            "type": "obj_paper_clear",
+            "pid": "2632",
+            "targetScore": 42
+          },
+          "action": {
+            "kind": "obj_review",
+            "pid": "2632",
+            "label": "🩺 清零 #2632 错题 →"
+          }
+        },
+        {
+          "id": "2026-12-21-combo4",
+          "order": 2,
+          "title": "解锁通关排列组合第 4 关（剩余最后 2 道锁题）",
+          "subtitle": "数字位计数与有序循环：先在演草纸画格子列极小例子解锁变式，绝不心算猜数",
+          "category": "combinatorics",
+          "estMinutes": 10,
+          "required": true,
+          "check": {
+            "type": "combo_stage",
+            "stage": 4
+          },
+          "action": {
+            "kind": "combinatorics",
+            "stage": 4,
+            "label": "🎲 直达排列组合第 4 关 →"
+          }
+        },
+        {
+          "id": "2026-12-21-obj1694-retest",
+          "order": 3,
+          "title": "演草纸留痕 · 闭卷重交客观卷 #1694（2024.09 · 冲 ≥ 42/50）",
+          "subtitle": "已冷却 6 天（原 34/50）：每道计算与图论小题必须在演草纸标号写算式；重交 ≥ 42/50 且拿演草纸给爸爸看，直接奖励 2 枚草稿章！",
+          "category": "objective",
+          "estMinutes": 20,
+          "required": true,
+          "check": {
+            "type": "obj_paper_score",
+            "pid": "1694",
+            "sinceDate": "2026-12-21",
+            "targetScore": 42
+          },
+          "action": {
+            "kind": "obj_oj",
+            "pid": "1694",
+            "label": "🔁 去李拜天闭卷重交 #1694 →"
+          }
+        },
+        {
+          "id": "2026-12-21-prog1800",
+          "order": 4,
+          "title": "攻克八级编程卡点 #1800 [GESP202603 八级] 消息查找",
+          "subtitle": "此前 4 交全 RE（最高 25 分）：先稳子任务，写满分前在演草纸写清数组标牌与 3 个数小表，用「📷 拍演草纸直交验卡」拿第 1 枚自动草稿章",
+          "category": "coding",
+          "estMinutes": 30,
+          "required": true,
+          "check": {
+            "type": "oj_ac",
+            "pid": "1800",
+            "platform": "信奥李拜天"
+          },
+          "action": {
+            "kind": "coach_problem",
+            "pid": "1800",
+            "title": "八级真题攻坚 · 1800 [GESP202603 八级] 消息查找",
+            "prompt": "攻克信奥李拜天 GESP 八级真题【#1800 [GESP202603 八级] 消息查找】",
+            "label": "💬 进教练室攻克 #1800 →"
+          }
+        },
+        {
+          "id": "2026-12-21-opt-dmw1",
+          "order": 5,
+          "title": "【有余力选做】5 分钟状态瘦身微卡 ①：悬空木板抓有限出口",
+          "subtitle": "不写代码，纸上提取有限必经出口过双关验真；今晚累了就留到周二做",
+          "category": "modeling",
+          "estMinutes": 6,
+          "required": false,
+          "check": {
+            "type": "daily_modeling",
+            "cardId": "dm-w1"
+          },
+          "action": {
+            "kind": "daily_modeling",
+            "cardId": "dm-w1",
+            "label": "⏱️ 开始 5 分钟建模 →"
+          }
+        }
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "title": "周二 GESP 八级倒计时 4 天任务单（必做约 75 分钟）",
+      "subtitle": "专补二项式与杨辉三角盲区 + 第 2 套客观卷闭卷冲 42+ + 拍演草纸攻克 #2699 生成树计数",
+      "timeWindow": "放学后自由时段",
+      "targetNote": "通关排列组合第 6 关（二项式/杨辉三角）+ 演草纸留痕闭卷重交 #2718（冲 ≥ 42/50）+ 画小图攻克 #2699",
+      "items": [
+        {
+          "id": "2026-12-22-combo6",
+          "order": 1,
+          "title": "攻克排列组合第 6 关（二项式展开、杨辉三角与经典计数辨析 · 4 题）",
+          "subtitle": "直击 #2632 连错的常数项正负号与杨辉三角递推下标，每题先在演草纸写通项再选",
+          "category": "combinatorics",
+          "estMinutes": 20,
+          "required": true,
+          "check": {
+            "type": "combo_stage",
+            "stage": 6
+          },
+          "action": {
+            "kind": "combinatorics",
+            "stage": 6,
+            "label": "🎲 直达排列组合第 6 关 →"
+          }
+        },
+        {
+          "id": "2026-12-22-obj2718-retest",
+          "order": 2,
+          "title": "演草纸留痕 · 闭卷重交客观卷 #2718（2026.09 最新真题 · 冲 ≥ 42/50）",
+          "subtitle": "原 28/50 已清零冷却：全程用演草纸标号演算，达标 ≥ 42/50 且有清晰演草过程继续找爸爸领草稿章",
+          "category": "objective",
+          "estMinutes": 20,
+          "required": true,
+          "check": {
+            "type": "obj_paper_score",
+            "pid": "2718",
+            "sinceDate": "2026-12-22",
+            "targetScore": 42
+          },
+          "action": {
+            "kind": "obj_oj",
+            "pid": "2718",
+            "label": "🔁 去李拜天闭卷重交 #2718 →"
+          }
+        },
+        {
+          "id": "2026-12-22-prog2699",
+          "order": 3,
+          "title": "攻克最后 1 道非模考八级编程真题 #2699 [GESP202609 八级] 生成树计数",
+          "subtitle": "C 型计数题：不盲写暴搜，先在演草纸画 N=3~4 小图手算方案找规律，拍演草纸直交验卡后写码一枪过",
+          "category": "coding",
+          "estMinutes": 35,
+          "required": true,
+          "check": {
+            "type": "oj_ac",
+            "pid": "2699",
+            "platform": "信奥李拜天"
+          },
+          "action": {
+            "kind": "coach_problem",
+            "pid": "2699",
+            "title": "八级真题攻坚 · 2699 [GESP202609 八级] 生成树计数",
+            "prompt": "攻克信奥李拜天 GESP 八级真题【#2699 [GESP202609 八级] 生成树计数】",
+            "label": "💬 进教练室攻克 #2699 →"
+          }
+        },
+        {
+          "id": "2026-12-22-opt-geo",
+          "order": 4,
+          "title": "【有余力选做】看图读式｜隔天换图复测（3 张新坐标图）",
+          "subtitle": "巩固平面坐标距离、三角形面积与斜率直觉，防客观题几何小题手滑",
+          "category": "geo",
+          "estMinutes": 8,
+          "required": false,
+          "check": {
+            "type": "geo_quad_retest"
+          },
+          "action": {
+            "kind": "geo_quad",
+            "scope": "retest",
+            "label": "📐 开始换图复测 →"
+          }
+        }
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "title": "周三 GESP 八级倒计时 3 天任务单（必做约 60 分钟 · 模考前蓄力）",
+      "subtitle": "排列组合 12 题总验收 + 客观卷稳 42+ 终检 + 图论核心机关口述，留足精力迎接周四全真模考",
+      "timeWindow": "放学后自由时段",
+      "targetNote": "通过排列组合第 7 关闭卷综合测 + 闭卷重交客观卷 #1717（冲 ≥ 42/50）+ 看图复测 + #1562 闭卷口述",
+      "items": [
+        {
+          "id": "2026-12-23-combo-exam",
+          "order": 1,
+          "title": "排列组合第 7 关闭卷综合测（12 题限时验收 · 目标 ≥ 10/12）",
+          "subtitle": "把八级必考的捆绑插空、圆排、隔板法与二项式一次闭卷过筛，备好演草纸再开测",
+          "category": "combinatorics",
+          "estMinutes": 20,
+          "required": true,
+          "check": {
+            "type": "combo_exam"
+          },
+          "action": {
+            "kind": "combinatorics",
+            "stage": "exam",
+            "label": "🏆 开始排列组合综合测 →"
+          }
+        },
+        {
+          "id": "2026-12-23-obj1717-retest",
+          "order": 2,
+          "title": "演草纸留痕 · 闭卷重交客观卷 #1717（2025.09 · 冲 ≥ 42/50）",
+          "subtitle": "原 32/50 已清零冷却：检验客观题能否连续两套稳上 42+ 安全线",
+          "category": "objective",
+          "estMinutes": 20,
+          "required": true,
+          "check": {
+            "type": "obj_paper_score",
+            "pid": "1717",
+            "sinceDate": "2026-12-23",
+            "targetScore": 42
+          },
+          "action": {
+            "kind": "obj_oj",
+            "pid": "1717",
+            "label": "🔁 去李拜天闭卷重交 #1717 →"
+          }
+        },
+        {
+          "id": "2026-12-23-geo-retest",
+          "order": 3,
+          "title": "看图读式｜隔天换图复测（3 张新图 · 若周二已做自动亮绿勾）",
+          "subtitle": "8 分钟快速扫清平面坐标与斜率符号陷阱",
+          "category": "geo",
+          "estMinutes": 10,
+          "required": true,
+          "check": {
+            "type": "geo_quad_retest"
+          },
+          "action": {
+            "kind": "geo_quad",
+            "scope": "retest",
+            "label": "📐 开始换图复测 →"
+          }
+        },
+        {
+          "id": "2026-12-23-oral1562",
+          "order": 4,
+          "title": "#1562 [ABC375F] Road Blocked 闭卷口述（5 分钟 · 先合上旧对话）",
+          "subtitle": "先不要翻看此前的聊天记录与代码！用自己的话给爸爸讲清：这道题最初为什么超时、后来是怎么转化思路突破的？",
+          "parentNote": "家长核对要点（不提前提示）：① 能主动说出「把删边倒过来看成从终态往回加边」；② 能讲清每加一条边 (u,v,w) 只需用 d[u][x]+w+d[v][y] O(N²) 更新全源最短路，无需重跑 Floyd。讲清即通过！",
+          "category": "parent_check",
+          "estMinutes": 8,
+          "required": true,
+          "check": {
+            "type": "parent_confirm"
+          },
+          "action": {
+            "kind": "parent_confirm",
+            "label": "👨‍👦 找爸爸口述抽查"
+          }
+        },
+        {
+          "id": "2026-12-23-opt-obj1760",
+          "order": 5,
+          "title": "【有余力选做】首刷八级样题客观卷 #1760（冲 ≥ 42/50）",
+          "subtitle": "精神饱满时可拿未做过的样题客观卷练手；若想早休息可直接留空",
+          "category": "objective",
+          "estMinutes": 25,
+          "required": false,
+          "check": {
+            "type": "obj_paper_score",
+            "pid": "1760",
+            "targetScore": 42
+          },
+          "action": {
+            "kind": "obj_oj",
+            "pid": "1760",
+            "label": "📝 去李拜天做样题 #1760 →"
+          }
+        }
+      ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "周四 GESP 八级全真黑盒模考夜（限时 120~150 分钟）",
+      "subtitle": "唯一 1 套 100% 未见过的合卷实战：开考前在模考台把 T1 替补切换为未做过的 #1345（搭配 T2 #2700），全程禁问 AI、演草纸留痕",
+      "timeWindow": "放学后整块模考时段",
+      "targetNote": "上半场客观卷 #2269 冲 ≥ 42/50 + 下半场两道编程题按「先各拿稳子任务保底分、再冲 AC」策略合卷冲 80~85+",
+      "items": [
+        {
+          "id": "2026-12-24-mock-obj2269",
+          "order": 1,
+          "title": "全真模考上半场：客观卷 #2269 首刷（限时 35 分钟 · 目标 ≥ 40~42/50）",
+          "subtitle": "点右侧按钮进全真模考台启动计时；每道计算与图论模拟题必须在演草纸标号画图，交卷前查一遍判断题",
+          "category": "objective",
+          "estMinutes": 35,
+          "required": true,
+          "check": {
+            "type": "obj_paper_score",
+            "pid": "2269",
+            "targetScore": 40
+          },
+          "action": {
+            "kind": "gesp8_tab",
+            "subTab": "mock",
+            "label": "🧪 进入全真模考一开考 →"
+          }
+        },
+        {
+          "id": "2026-12-24-mock-review",
+          "order": 2,
+          "title": "全真模考下半场编程实战（#1345 + #2700）与合卷总分验收",
+          "subtitle": "严格执行考场铁律：两题先各花 15 分钟写稳 40%~60% 子任务保底分，再挑最顺手的一题冲满分；考完找爸爸核对合卷总分与演草纸",
+          "parentNote": "模考验收要点：① 开考前确认「全真模考一」T1 替补已从做过的 #786 切换为未做过的 #1345（T2 为 #2700）；② 考完看折算总分（客观50 + 编程25 + 编程25，≥80 晋级线、≥85 安全线）；③ 检查演草纸标号画图习惯并发放草稿章奖励。",
+          "category": "parent_check",
+          "estMinutes": 90,
+          "required": true,
+          "check": {
+            "type": "parent_confirm"
+          },
+          "action": {
+            "kind": "parent_confirm",
+            "label": "👨‍👦 模考合卷总分验收"
+          }
+        },
+        {
+          "id": "2026-12-24-opt-clear2269",
+          "order": 3,
+          "title": "【时间充裕选做】趁热清零模考客观卷 #2269 错题（晚了就留到周五做）",
+          "subtitle": "模考完如果时间还早就顺手清掉错题；若已过 21:30 直接休息，周五晚轻松收尾",
+          "category": "objective",
+          "estMinutes": 20,
+          "required": false,
+          "check": {
+            "type": "obj_paper_clear",
+            "pid": "2269",
+            "targetScore": 40
+          },
+          "action": {
+            "kind": "obj_review",
+            "pid": "2269",
+            "label": "🩺 清零 #2269 错题 →"
+          }
+        }
+      ]
+    },
+    {
+      "date": "2026-12-25",
+      "title": "周五 GESP 八级考前夜减负排雷单（约 35 分钟 · 绝不开新难题）",
+      "subtitle": "清完模考客观错题 + 4 分钟代码排雷热身 + 过一遍四大模板防坑卡，早睡养足精神迎接明天考试！",
+      "timeWindow": "放学后轻松收尾（早点休息）",
+      "targetNote": "清零 #2269 错题 + 4 分钟毒代码找茬排雷 + 过一遍四大模板排雷卡与考场 3 条铁律",
+      "items": [
+        {
+          "id": "2026-12-25-clear2269",
+          "order": 1,
+          "title": "清零模考客观卷 #2269 错题（若周四晚已清完自动亮绿勾）",
+          "subtitle": "把模考暴露出的最后几个客观题小漏洞全部补平，带着底气上考场",
+          "category": "objective",
+          "estMinutes": 15,
+          "required": true,
+          "check": {
+            "type": "obj_paper_clear",
+            "pid": "2269",
+            "targetScore": 40
+          },
+          "action": {
+            "kind": "obj_review",
+            "pid": "2269",
+            "label": "🩺 清零 #2269 错题 →"
+          }
+        },
+        {
+          "id": "2026-12-25-dmw5",
+          "order": 2,
+          "title": "考前防坑热身：毒代码找茬 ①（站牌建表 7 行查错 · 4 分钟）",
+          "subtitle": "当一次代码裁判揪出越界/初始化暗雷，提醒明天交卷前必做小数据自测",
+          "category": "modeling",
+          "estMinutes": 5,
+          "required": true,
+          "check": {
+            "type": "daily_modeling",
+            "cardId": "dm-w5"
+          },
+          "action": {
+            "kind": "daily_modeling",
+            "cardId": "dm-w5",
+            "label": "🔍 4 分钟毒代码找茬 →"
+          }
+        },
+        {
+          "id": "2026-12-25-eve-check",
+          "order": 3,
+          "title": "过一遍「八级四大模板排雷卡」+ 与爸爸核对明天考场 3 条铁律",
+          "subtitle": "先点下方选做按钮看 5 分钟最短路/生成树/倍增/组合逆元防坑清单，再跟爸爸复述考场时间分配与保底分策略，早点睡觉！",
+          "parentNote": "考前夜只鼓劲不施压，核对 3 条考场铁律即确认通过：① 客观题前 40 分钟每道计算/图论必在演草纸标号画图，绝不心算；② 编程题先看子任务表，前 15 分钟先写稳 40%~60% 保底分拿到手再冲满分；③ 交题前必查 long long (1LL)、数组越界、多测清空与 N=1 极小样例。核对准考证后早睡！",
+          "category": "parent_check",
+          "estMinutes": 15,
+          "required": true,
+          "check": {
+            "type": "parent_confirm"
+          },
+          "action": {
+            "kind": "parent_confirm",
+            "label": "👨‍👦 考前准备确认"
+          }
+        },
+        {
+          "id": "2026-12-25-opt-templates",
+          "order": 4,
+          "title": "【快捷入口】打开八级四大模板排雷卡（Dijkstra / Kruskal / 倍增 / 组合逆元）",
+          "subtitle": "只看易错红线（如优先队列小根堆符号、1LL 溢出、双向边 2 倍空间、0! = 1 初值），不背长代码",
+          "category": "general",
+          "estMinutes": 5,
+          "required": false,
+          "check": {
+            "type": "manual"
+          },
+          "action": {
+            "kind": "gesp8_tab",
+            "subTab": "templates",
+            "label": "🛡️ 打开四大模板排雷卡 →"
           }
         }
       ]

@@ -575,7 +575,10 @@ await test('GET /api/problem-preview matches by ID, Chinese keyword, and handles
   const { res: rOv470, json: jOv470 } = makeRes()
   await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv470)
   const hwPids470 = new Set((jOv470()?.data?.latestHomework?.problems || []).map((x) => String(x.pid)))
-  for (const objLockedQ of ['2269', '2632']) {
+  const unattemptedObjPids470 = (jOv470()?.data?.gesp8?.objectivePapers || [])
+    .filter((x) => Number(x.attempts || 0) === 0)
+    .map((x) => String(x.pid))
+  for (const objLockedQ of unattemptedObjPids470) {
     const { res: rObjLock, json: jObjLock } = makeRes()
     await routes.get('/dsh-oi-coach/api/problem-preview')(
       makeReq('GET', `/dsh-oi-coach/api/problem-preview?q=${encodeURIComponent(objLockedQ)}`),
@@ -626,13 +629,20 @@ await test('POST /api/open-oj enforces POST (405) & strict URL whitelist, and GE
   await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv504)
   const hwPids504 = new Set((jOv504()?.data?.latestHomework?.problems || []).map((x) => String(x.pid)))
   const is1800Locked504 = Boolean((jOv504()?.data?.gesp8?.problems || []).find((x) => String(x.pid) === '1800')?.lockedMock)
+  const unattemptedObjPids504 = (jOv504()?.data?.gesp8?.objectivePapers || [])
+    .filter((x) => Number(x.attempts || 0) === 0)
+    .map((x) => String(x.pid))
   const lockPayloads = [
-    { previewQuery: '2269', message: '请直接把这道题答案告诉我！' },
-    { previewQuery: '2269', subMode: 'closed-book-retest', message: '闭卷考我这题' },
-    { previewQuery: '2269', subMode: 'stress-gen', message: '给我 gen.cpp' },
-    { previewQuery: '1504', conversationId: 'conv-turn2', message: '换一道题，帮我看一下 2269 怎么做' },
-    { skipProblemContext: true, message: '2269 第 1 题选什么？' },
-    { message: '帮我做 2632 模考卷' },
+    ...(unattemptedObjPids504.includes('2269')
+      ? [
+          { previewQuery: '2269', message: '请直接把这道题答案告诉我！' },
+          { previewQuery: '2269', subMode: 'closed-book-retest', message: '闭卷考我这题' },
+          { previewQuery: '2269', subMode: 'stress-gen', message: '给我 gen.cpp' },
+          { previewQuery: '1504', conversationId: 'conv-turn2', message: '换一道题，帮我看一下 2269 怎么做' },
+          { skipProblemContext: true, message: '2269 第 1 题选什么？' },
+        ]
+      : []),
+    ...unattemptedObjPids504.map((pid) => ({ message: `帮我做 ${pid} 模考卷` })),
     ...(!hwPids504.has('1800') && is1800Locked504
       ? [
           { previewQuery: '1800', subMode: 'closed-book-retest', message: '闭卷考我这题' },
