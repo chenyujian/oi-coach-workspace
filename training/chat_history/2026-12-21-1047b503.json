@@ -1,0 +1,30 @@
+{
+  "id": "2026-12-21-1047b503",
+  "title": "排列组合 · 第 4 关 · 数字位计数与有序循环代码",
+  "mode": "coach",
+  "subMode": "combo-lab-drill",
+  "comboLabId": "cb-s4-q3",
+  "model": "gemini-helium-medium",
+  "conversationId": "b40e1fef-2d94-432c-a6b7-def08ed4b020",
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-21T11:19:42.994Z",
+  "updatedAt": "2026-12-21T11:20:01.478Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "这题我错选了「C. 271」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！",
+      "ts": "2026-12-21T11:19:42.994Z"
+    },
+    {
+      "role": "assistant",
+      "text": "先核对一下题眼：题目问的是「数字 7 **恰好**出现一次」，而你选的 271 其实是 `1000 - 9 × 9 × 9`，算出来的是「**至少**出现一次 7」（把出现两次、三次 7 的数也算进去了）。\n\n第 1 关，咱们把范围缩小到 **1 ~ 99**，统一看成允许左边补 0 的「**2 位格子**」：`00 ~ 99`（`00` 本来不含 7，不影响结果）。\n\n如果要让数字 7 **恰好**出现一次，先选定 1 个格子放 7，剩下的 1 个格子只能填除 7 以外的数字。你口算一下：\n`00 ~ 99` 里，数字 7 恰好出现一次的数有多少个？（它比 `100 - 9 × 9 = 19` 少了哪个数？）",
+      "model": "gemini-helium-medium",
+      "duration": 12.3,
+      "ts": "2026-12-21T11:20:01.478Z"
+    }
+  ]
+}
