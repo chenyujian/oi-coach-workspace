@@ -1,0 +1,30 @@
+{
+  "id": "2026-12-21-8f9b4682",
+  "title": "5 分钟建模 · Day 13 悬空木板抓有限出口（状态瘦身 ①）",
+  "mode": "coach",
+  "subMode": "daily-modeling",
+  "dailyModelingId": "dm-w1",
+  "model": "gemini-helium-medium",
+  "conversationId": "2e046a11-ec47-4fe7-b8b8-9e34d4ae2c70",
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-21T10:59:20.153Z",
+  "updatedAt": "2026-12-21T10:59:33.312Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "开始 5 分钟无代码建模打卡【Day 13 · 悬空木板抓有限出口（状态瘦身 ①）】：请直接把这道纸笔题摊开，我用演草纸算完报出算式和理由（不写代码）！",
+      "ts": "2026-12-21T10:59:20.153Z"
+    },
+    {
+      "role": "assistant",
+      "text": "来吧，先拿出演草纸，把高度 10、6、2、0 画成四层横线，标出起点和两块木板的左右端。\n\n直接按 ①②③ 回复我你的想法：\n① 用 1 句话说说，为什么不用按横坐标开 10⁹ 的大数组？\n② 每块木板真正有用的出口有几个？500 块木板最多保留多少个状态？\n③ 沿左端和右端分别把“水平 + 垂直”的分步算式写出来，告诉我走哪边更近、最短总路程是多少。",
+      "model": "gemini-helium-medium",
+      "duration": 7.3,
+      "ts": "2026-12-21T10:59:33.312Z"
+    }
+  ]
+}
