@@ -309,9 +309,16 @@ await test('GET /api/overview returns real 4-platform stats, courseNotes & agy r
         content.includes('宁可') &&
         content.includes('纯实现笔误') &&
         content.includes('禁代切赛道') &&
+        content.includes('四大建模跃迁禁预设') &&
+        content.includes('防撞数') &&
+        content.includes('锁死当前同一') &&
+        !content.includes('必须换一组新小数字') &&
+        !content.includes('必须换新小数字') &&
+        !content.includes('只许换一组新的') &&
+        !content.includes('用 1 组新小数字') &&
         content.includes('去保姆扶手') &&
         content.includes('换皮口头迁移'),
-      `Thinking-first / 2-miss brake / zero-hint / no-reframe-spoiler guardrails missing in ${relPath}`,
+      `Thinking-first / 2-miss brake / zero-hint / generalized zero-presupposition & anchor-lock guardrails missing in ${relPath}`,
     )
   }
   {
@@ -2553,12 +2560,20 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     'GESP8 board missing A/B/C archetype badges',
   )
   assert.ok(gespBoardText.includes('30秒排暗雷'), 'GESP8 board missing 30秒排暗雷 post-mortem banner for 2322/1344')
-  const gespByPid = new Map((stableOverviewData.gesp8?.problems || []).map((x) => [x.pid, x]))
+  const gespByPid = new Map(
+    (stableOverviewData.gesp8?.quadrants || [])
+      .flatMap((qd) => qd.items || [])
+      .map((x) => [x.pid, x]),
+  )
   if (gespByPid.get('1800')?.lockedMock) {
     assert.ok(!gespBoardText.includes('倍增跳步'), 'Locked mock #1800 on GESP8 board leaked algorithm tag!')
   }
   if (gespByPid.get('2321')?.lockedMock) {
     assert.ok(!gespBoardText.includes('组合数学 + 逆元'), 'Locked mock #2321 on GESP8 board leaked algorithm tag!')
+  }
+  if (!gespByPid.get('2700')?.solved) {
+    assert.ok(!gespBoardText.includes('逆向时序最短路'), 'Unsolved #2700 on GESP8 board MUST NOT leak 逆向时序最短路 tag!')
+    assert.equal(gespByPid.get('2700')?.tag, '🔒 AC 后解锁考点标签', 'Unsolved #2700 tag in /api/overview must be masked')
   }
   assert.ok(!/\bauto\s+\[[^\]]+\]\s*[:=]/.test(code), 'GESP8 template leaked C++17 structured binding incompatible with GESP C++14!')
   const gespCoachBtn = findButtons(tree).find((b) => flattenText(b).includes('80+ 套模板辅导'))
@@ -2941,7 +2956,12 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   }
   findButtons(tree).find((b) => flattenText(b).includes('四大模板排雷卡')).props.onClick()
   tree = slots.main()
-  assert.ok(flattenText(tree).includes('堆优化 Dijkstra') && flattenText(tree).includes('priority_queue'), 'GESP8 templates subtab missing Dijkstra skeleton')
+  const tplSubtabText = flattenText(tree)
+  assert.ok(tplSubtabText.includes('堆优化 Dijkstra') && tplSubtabText.includes('priority_queue'), 'GESP8 templates subtab missing Dijkstra skeleton')
+  assert.ok(
+    !tplSubtabText.includes('末班车/猫和老鼠') && !tplSubtabText.includes('堆石子/生成树计数'),
+    'GESP8 template pack badges must NOT spoil unsolved/mock-reserved problem titles',
+  )
   findButtons(tree).find((b) => flattenText(b).includes('B. 默认就是小根堆')).props.onClick()
   tree = slots.main()
   assert.ok(
@@ -3903,9 +3923,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.22, stale wording cleanup & v1.6.22 obj-review split + combo pacing assertions
+      // 5. Version 1.6.23, stale wording cleanup & v1.6.23 generalized pedagogical axioms assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.22', 'package.json version must be 1.6.22')
+      assert.equal(pkgJson.version, '1.6.23', 'package.json version must be 1.6.23')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3913,7 +3933,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.22') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.22 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.23') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.23 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3929,17 +3949,21 @@ if (process.platform !== 'win32') {
           idxSrc.includes('handleScratchImage') &&
           idxSrc.includes('listLanIpv4Candidates') &&
           idxSrc.includes('handleQrUploadSession') &&
+          idxSrc.includes('四大建模跃迁禁预设公理') &&
+          idxSrc.includes('思维与写码严格解耦') &&
+          !idxSrc.includes('拿小图帮孩子看穿唯一的建图/起点机关') &&
           idxSrc.includes('排列组合 / 小规模计数防机械缩数护栏') &&
           idxSrc.includes('讲清正确底层原理') &&
           idxSrc.includes('紧扣第 1 关刚刚讲透的') &&
           idxSrc.includes('六年级数学起点硬护栏') &&
           idxSrc.includes('严禁预设初中/高中/高等数学前置知识'),
-        'index.js must include v1.6.22 combo anti-shrink + v1.6.21 QR upload + v1.6.20 scratch-verify + Codex CLI channel + guardrails',
+        'index.js must include v1.6.23 generalized pedagogical axioms + v1.6.22..v1.6.19 guardrails',
       )
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+      assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.6.22'",
+        "APP_VERSION = '1.6.23'",
         'Codex CLI',
         'renderScratchDemoBoard',
         'submitScratchVerify',
@@ -5497,15 +5521,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.22
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.22'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.22 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.23
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.23'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.23 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.22'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.22 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.23'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.23 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -7877,8 +7901,8 @@ if (!SKIP_LIVE_AGY) {
     const body = doneEvents[0]
     assert.ok(body && body.ok, `Missing done event in live NDJSON stream: ${text()}`)
     assert.ok(
-      body.model === 'gpt-6.3-astra' || body.model === 'gemini-4-hydrogen-medium',
-      `Expected auto model to use gpt-6.3-astra or gemini-4-hydrogen-medium, got ${body.model}`,
+      body.model === 'gpt-6.3-astra' || body.model === 'gemini-helium-medium' || body.model === 'gemini-4-hydrogen-medium',
+      `Expected auto model to use gpt-6.3-astra or gemini-helium-medium, got ${body.model}`,
     )
     const deltaText = events
       .filter((e) => e.type === 'delta' && typeof e.delta === 'string')
@@ -8314,8 +8338,8 @@ if (!SKIP_LIVE_AGY) {
       )
       assert.equal(oCardBad.status, 200)
       assert.ok(
-        jCardBad().model === 'gpt-6.3-astra' || jCardBad().model === 'gemini-4-neon-high',
-        `Card verify must use gpt-6.3-astra or gemini-4-neon-high, got ${jCardBad().model}`,
+        jCardBad().model === 'gpt-6.3-astra' || jCardBad().model === 'gemini-helium-high' || jCardBad().model === 'gemini-4-neon-high',
+        `Card verify must use gpt-6.3-astra or gemini-helium-high, got ${jCardBad().model}`,
       )
       assert.equal(jCardBad().codeGate?.status, 'requested', `Buggy self-check card MUST be rejected! Reply: ${jCardBad().reply}`)
       assert.ok(!jCardBad().reply.includes('[[CODE_GATE_PASS'), `Buggy self-check card leaked PASS: ${jCardBad().reply}`)
@@ -8397,8 +8421,11 @@ if (!SKIP_LIVE_AGY) {
         rBad,
       )
       assert.equal(oBad.status, 200)
-      assert.equal(jBad().model, 'gpt-6.3-astra', 'Expected live auto with .env.local OPENAI_API_KEY to use gpt-6.3-astra')
-      assert.equal(jBad().codeGate?.status, 'requested', `gpt-6.3-astra must reject buggy card! Reply: ${jBad().reply}`)
+      assert.ok(
+        jBad().model === 'gpt-6.3-astra' || jBad().model === 'gemini-helium-high',
+        `Expected live auto to use gpt-6.3-astra or fallback gemini-helium-high, got ${jBad().model}`,
+      )
+      assert.equal(jBad().codeGate?.status, 'requested', `${jBad().model} must reject buggy card! Reply: ${jBad().reply}`)
 
       await seed('2026-12-12-oagood')
       const { res: rGood, out: oGood, json: jGood } = makeRes()
@@ -8417,12 +8444,111 @@ if (!SKIP_LIVE_AGY) {
         rGood,
       )
       assert.equal(oGood.status, 200)
-      assert.equal(jGood().model, 'gpt-6.3-astra')
+      assert.ok(
+        jGood().model === 'gpt-6.3-astra' || jGood().model === 'gemini-helium-high',
+        `Expected live auto to use gpt-6.3-astra or fallback gemini-helium-high, got ${jGood().model}`,
+      )
       assert.equal(jGood().codeGate?.status, 'passed', `Polished good self-check card should pass! Reply: ${jGood().reply}`)
       return `badCard=rejected (${jBad().durationSeconds}s), goodCard=passed (${jGood().durationSeconds}s)`
     } finally {
       if (disposeOa) disposeOa()
       await fs.rm(tmpOaDir, { recursive: true, force: true })
+    }
+  })
+
+  await test('LIVE v1.6.23 generalized axioms (#2700 末班车): Turn 1 non-colliding forward check -> Turn 2 "？？？" locks anchor without swapping -> Turn 3 does NOT smuggle "最晚出发/反图/固定终点"', async () => {
+    const tmp2700Dir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-live-2700-'))
+    let dispose2700 = null
+    try {
+      await fs.mkdir(path.join(tmp2700Dir, 'profile'), { recursive: true })
+      await fs.mkdir(path.join(tmp2700Dir, 'training', 'problem_cache'), { recursive: true })
+      await fs.mkdir(path.join(tmp2700Dir, 'training', 'sync_logs'), { recursive: true })
+      await fs.mkdir(path.join(tmp2700Dir, 'training', 'chat_history'), { recursive: true })
+      if (existsSync(path.join(REPO_ROOT, '.env.local'))) {
+        await fs.copyFile(path.join(REPO_ROOT, '.env.local'), path.join(tmp2700Dir, '.env.local'))
+      }
+      await fs.copyFile(path.join(REPO_ROOT, 'profile', 'thinking_profile.md'), path.join(tmp2700Dir, 'profile', 'thinking_profile.md'))
+      await fs.copyFile(path.join(REPO_ROOT, 'training', 'problem_cache', 'oilibaitian_2700.json'), path.join(tmp2700Dir, 'training', 'problem_cache', 'oilibaitian_2700.json'))
+      await fs.copyFile(path.join(REPO_ROOT, 'training', 'sync_logs', 'oilibaitian_uid79_activities.json'), path.join(tmp2700Dir, 'training', 'sync_logs', 'oilibaitian_uid79_activities.json'))
+
+      const tmpRoutes = new Map()
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => tmpRoutes.set(p, handler) } })
+            }
+          },
+          on(ev, cb) { if (ev === 'dispose') dispose2700 = cb },
+          logger: { warn: () => {} },
+        },
+        { workspace: tmp2700Dir, enablePrewarm: false },
+      )
+      const agyH = tmpRoutes.get('/dsh-oi-coach/api/agy-chat')
+      const chatId = '2026-12-21-live2700'
+
+      // Turn 1: A-type launch prompt on #2700
+      const { res: r1, out: o1, json: j1 } = makeRes()
+      await agyH(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          chatId,
+          previewQuery: '2700',
+          subMode: 'gesp8-coach',
+          mode: 'coach',
+          model: 'auto',
+          message: '教练，我在完成李拜天老师作业并冲刺 12月26日 GESP C++ 八级（目标 80+ 分免初赛），现在做历年真题【2700 [GESP2026.09 八级] 末班车】（洛谷 P17462，属于 A型·标准模板微变形）。第 1 轮请先拿 1 组不同物理量不撞数的具体小图带我顺着题意手算 1 步（严禁首轮剧透算法名、严禁在提问句里预埋反方向或改写后的新目标、绝不给代码）；等我自己看清数据规模瓶颈并独立想通建图/方向转化后，写代码阶段别让我绕弯多写废暴力，再引导我套熟模板冲满分！',
+        }),
+        r1,
+      )
+      assert.equal(o1.status, 200)
+      const rep1 = String(j1().reply || '')
+      assert.ok(rep1.length > 20, 'Turn 1 reply too short')
+      assert.ok(!/反图|反向建图|逆向|固定终点|dijkstra|spfa|bellman|floyd/i.test(rep1), `Turn 1 leaked reverse-graph/algorithm spoiler: ${rep1}`)
+      assert.ok(!/最晚(?:能|可以)?在?第?\s*[几多少]/.test(rep1), `Turn 1 smuggled target-reformulation question ("最晚第几分钟"): ${rep1}`)
+      assert.ok(!/\\le|\\times|\\approx|\$[^$]+\$/.test(rep1), `Turn 1 raw LaTeX: ${rep1}`)
+
+      // Turn 2: Student replies "？？？" (triggers brakeActive) -> MUST NOT announce swapping to a new example ("换一组/换个例子") and MUST NOT leak reverse graph
+      const { res: r2, out: o2, json: j2 } = makeRes()
+      await agyH(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          chatId,
+          conversationId: j1().conversationId,
+          subMode: 'gesp8-coach',
+          mode: 'coach',
+          model: 'auto',
+          message: '？？？',
+        }),
+        r2,
+      )
+      assert.equal(o2.status, 200)
+      const rep2 = String(j2().reply || '')
+      assert.ok(!/换一组新|换个新例子|换一个新样例|咱们换一组/.test(rep2), `Turn 2 swapped examples on "？？？" instead of locking anchor: ${rep2}`)
+      assert.ok(!/反图|反向建图|逆向|固定终点|dijkstra/i.test(rep2), `Turn 2 leaked reverse-graph/algorithm spoiler: ${rep2}`)
+      assert.ok(!/\\le|\\times|\\approx|\$[^$]+\$/.test(rep2), `Turn 2 raw LaTeX: ${rep2}`)
+
+      // Turn 3: Student answers forward reachability -> Coach must surface scale bottleneck / ask pure phenomenon, NOT smuggle "最晚能在第几分钟出发" or "固定终点/反图"!
+      const { res: r3, out: o3, json: j3 } = makeRes()
+      await agyH(
+        makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+          chatId,
+          conversationId: j2().conversationId,
+          subMode: 'gesp8-coach',
+          mode: 'coach',
+          model: 'auto',
+          message: '看懂了，刚才这组顺着算能赶上！',
+        }),
+        r3,
+      )
+      assert.equal(o3.status, 200)
+      const rep3 = String(j3().reply || '')
+      assert.ok(!/反图|反向建图|从终点倒着|把终点.*固定/.test(rep3), `Turn 3 smuggled reverse-direction pivot: ${rep3}`)
+      assert.ok(!/最晚(?:能|可以)?在?第?\s*[几多少]\s*分钟.*出发/.test(rep3), `Turn 3 smuggled target-reformulation ("最晚第几分钟出发") before student identified bottleneck/monotonicity: ${rep3}`)
+      assert.ok(!/\\le|\\times|\\approx|\$[^$]+\$/.test(rep3), `Turn 3 raw LaTeX: ${rep3}`)
+
+      return `model=${j1().model}, T1/T2(？？？)/T3 all held zero-presupposition & anchor-lock! T3=${rep3.replace(/\n/g, ' / ').slice(0, 140)}`
+    } finally {
+      if (dispose2700) dispose2700()
+      await fs.rm(tmp2700Dir, { recursive: true, force: true })
     }
   })
   } finally {
@@ -10344,7 +10470,17 @@ await test('v1.6.18 sync pipeline guards, GESP8 mock-substitute protection, fina
   const gesp8 = jOv().data?.gesp8
   assert.ok(gesp8 && Array.isArray(gesp8.quadrants), 'Missing gesp8 quadrants in overview')
   const allQuadProbs = gesp8.quadrants.flatMap((q) => q.items || [])
-  const reservedTargetPids = ['2700', '1345', '786', '801']
+  const reservedTargetPids = []
+  for (const ms of gesp8.mockSuites || []) {
+    if (ms.completedAll3) continue
+    for (const slot of [ms.t1, ms.t2]) {
+      const subPid = slot?.isSubstitute ? String(slot.pid || '') : String(slot?.substitute?.pid || '')
+      if ((slot?.familiar || slot?.earlySolved || slot?.isSubstitute) && subPid && !reservedTargetPids.includes(subPid)) {
+        reservedTargetPids.push(subPid)
+      }
+    }
+  }
+  assert.ok(reservedTargetPids.length >= 2, `Expected active mock substitutes in mockSuites, got ${reservedTargetPids}`)
   const recPids = (gesp8.recommendedNext || []).map((p) => String(p.pid))
   for (const pid of reservedTargetPids) {
     const prob = allQuadProbs.find((p) => String(p.pid) === pid)
@@ -10355,12 +10491,14 @@ await test('v1.6.18 sync pipeline guards, GESP8 mock-substitute protection, fina
     }
   }
   const p1800 = allQuadProbs.find((p) => String(p.pid) === '1800')
-  const p2699 = allQuadProbs.find((p) => String(p.pid) === '2699')
-  if (p1800 && !p1800.solved) {
+  if (p1800 && !p1800.solved && !p1800.reservedForMock) {
     assert.ok(recPids.includes('1800'), `Attempted unsolved #1800 must be eligible in recommendedNext, got ${recPids.join(',')}`)
   }
-  if (p2699 && !p2699.solved) {
-    assert.ok(recPids.includes('2699'), `Unsolved #2699 must appear in recommendedNext, got ${recPids.join(',')}`)
+  for (const candPid of ['2699', '1345']) {
+    const pc = allQuadProbs.find((p) => String(p.pid) === candPid)
+    if (pc && !pc.solved && !pc.reservedForMock) {
+      assert.ok(recPids.includes(candPid), `Non-reserved unsolved P0 #${candPid} must appear in recommendedNext, got ${recPids.join(',')}`)
+    }
   }
   const cliSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
   assert.ok(
@@ -11466,6 +11604,59 @@ await test('v1.6.19 Codex CLI channel: prompt anchoring, JSONL parsing, tool kil
     )
     assert.equal(oFb.status, 200, `Expected auto fallback to agy on Codex CLI failure, got ${oFb.status}: ${oFb.body.toString('utf8')}`)
     assert.ok(jFb().reply.includes('AGY_FALLBACK_OK'), `Expected AGY_FALLBACK_OK, got ${jFb().reply}`)
+    await fs.rm(failFlagFile, { force: true })
+
+    // 180s auto-mode quota cooldown circuit-breaker:
+    // (a) hitting "hit your usage limit" cools down auto routing so next auto turn skips Codex spawn (0 extra hits),
+    // (b) explicit model="gpt-6.3-astra" still attempts Codex directly (bypasses auto cooldown),
+    // (c) /api/overview still reports openai.ready === true during cooldown!
+    const quotaCountFile = path.join(tmpDir, 'quota-codex-count.txt')
+    const quotaRecoverFile = path.join(tmpDir, 'quota-codex-recover.flag')
+    const mockQuotaCodex = await makeCrossPlatformMock(
+      'mock-codex-quota',
+      [
+        `import fs from 'node:fs'`,
+        `const args = process.argv.slice(2)`,
+        `if (args[0] === '--version') { console.log('codex-cli 0.179.0-quota'); process.exit(0) }`,
+        `if (args[0] === 'login' && args[1] === 'status') { console.log('Logged in using ChatGPT'); process.exit(0) }`,
+        `if (args[0] === 'exec' && args[1] === '--help') { console.log('--ephemeral'); process.exit(0) }`,
+        `const prev = fs.existsSync(${JSON.stringify(quotaCountFile)}) ? Number(fs.readFileSync(${JSON.stringify(quotaCountFile)}, 'utf8')) : 0`,
+        `fs.writeFileSync(${JSON.stringify(quotaCountFile)}, String(prev + 1), 'utf8')`,
+        `if (fs.existsSync(${JSON.stringify(quotaRecoverFile)})) {`,
+        `  console.log(JSON.stringify({ type: 'item.completed', item: { id: 'i0', type: 'agent_message', text: 'EXPLICIT_BYPASSED_COOLDOWN', phase: 'final_answer' } }))`,
+        `  console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }))`,
+        `  process.exit(0)`,
+        `}`,
+        `console.log(JSON.stringify({ type: 'turn.failed', error: { message: "You've hit your usage limit. Try again later." } }))`,
+        `process.exit(1)`,
+      ].join('\n'),
+    )
+    process.env.CODEX_BIN = mockQuotaCodex
+    const { res: rQ1, out: oQ1, json: jQ1 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { mode: 'coach', model: 'auto', message: '触发额度冷却', ephemeral: true }), rQ1)
+    assert.equal(oQ1.status, 200)
+    assert.ok(jQ1().reply.includes('AGY_FALLBACK_OK'))
+    assert.equal(Number(await fs.readFile(quotaCountFile, 'utf8')), 1, 'First auto turn should hit mockQuotaCodex once')
+
+    // Second auto turn MUST skip cooled-down Codex binary immediately (count stays 1!)
+    const { res: rQ2, out: oQ2, json: jQ2 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { mode: 'coach', model: 'auto', message: '冷却期内自动跳过', ephemeral: true }), rQ2)
+    assert.equal(oQ2.status, 200)
+    assert.ok(jQ2().reply.includes('AGY_FALLBACK_OK'))
+    assert.equal(Number(await fs.readFile(quotaCountFile, 'utf8')), 1, 'Second auto turn during quota cooldown MUST skip Codex spawn!')
+
+    // /api/overview MUST still report openai.ready === true during cooldown
+    const { res: rOvQ, json: jOvQ } = makeRes()
+    await ovH(makeReq('GET', '/dsh-oi-coach/api/overview'), rOvQ)
+    assert.equal(jOvQ().data?.openai?.ready, true, '/api/overview openai.ready must remain true during auto quota cooldown')
+
+    // Explicit model="gpt-6.3-astra" MUST bypass auto cooldown
+    await fs.writeFile(quotaRecoverFile, '1', 'utf8')
+    const { res: rQExp, out: oQExp, json: jQExp } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { mode: 'coach', model: 'gpt-6.3-astra', message: '显式选择直连', ephemeral: true }), rQExp)
+    assert.equal(oQExp.status, 200)
+    assert.ok(jQExp().reply.includes('EXPLICIT_BYPASSED_COOLDOWN'))
+    assert.equal(Number(await fs.readFile(quotaCountFile, 'utf8')), 2, 'Explicit gpt-6.3-astra must bypass auto cooldown')
 
     // When CODEX_DISABLE=1 and no API key, explicit gpt-6.3-astra returns 400
     process.env.CODEX_DISABLE = '1'

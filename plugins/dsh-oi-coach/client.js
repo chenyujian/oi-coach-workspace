@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.22'
+    const APP_VERSION = '1.6.23'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.23',
+        date: '2026-12-21',
+        items: [
+          '🧠 教学护栏通用公理化升级：①「四大建模跃迁禁预设公理」——目标改写（如 Yes/No 转临界极值）、锚点/方向反转（如固定终点倒推/反图）、状态降维与单调淘汰一律严禁由教练问句预设偷渡，改按「顺算破冰 → 亮规模撞墙 → 只问客观现象 → 自己喊出转化」推进；②「思维与写码解耦」——A 型题不再由教练代看穿建图机关，未 AC 编程题自动隐藏考点标签防剧透；③「单锚点防撞数与锁锚排惑」——立小例子时不同物理量用不同数字，没算通或发 ？？？ 时锁死同一组例子拆卡点，绝不再来回换样例把人绕晕！',
+        ],
+      },
       {
         version: 'v1.6.22',
         date: '2026-12-21',
@@ -8017,7 +8024,7 @@ window.__ModuleLoader__.load({
             : `按【🪜 B型·子任务原位升级】攻克【${label}】`
       const unsolvedPrompt =
         arch === 'A'
-          ? `教练，我在完成李拜天老师作业并冲刺 12月26日 GESP C++ 八级（目标 80+ 分免初赛），现在做历年真题【${label}】（洛谷 ${luoguVal}，属于 A型·标准模板微变形）。第 1 轮请先拿 N = 3~4 小图带我看穿建图或起点机关（严禁首轮剧透算法名或给代码）；看穿机关后别让我绕弯多写废暴力，直接引导我套熟模板一枪冲满分！`
+          ? `教练，我在完成李拜天老师作业并冲刺 12月26日 GESP C++ 八级（目标 80+ 分免初赛），现在做历年真题【${label}】（洛谷 ${luoguVal}，属于 A型·标准模板微变形）。第 1 轮请先拿 1 组不同物理量不撞数的具体小图带我顺着题意手算 1 步（严禁首轮剧透算法名、严禁在提问句里预埋反方向或改写后的新目标、绝不给代码）；等我自己看清数据规模瓶颈并独立想通建图/方向转化后，写代码阶段别让我绕弯多写废暴力，再引导我套熟模板冲满分！`
           : arch === 'C'
             ? `教练，我在完成李拜天老师作业并冲刺 12月26日 GESP C++ 八级（目标 80+ 分免初赛），现在做历年真题【${label}】（洛谷 ${luoguVal}，属于 C型·小图找规律计数）。请别让我先写全删重来的暴搜代码！第 1 轮先给 N = 3~4 极小图带我在演草纸数清合法方案（严禁首轮直接给结论或代码），再用 [ ? ] 挖空带我填出计数规律！`
             : `教练，我在完成李拜天老师作业并冲刺 12月26日 GESP C++ 八级（目标 80+ 分免初赛），现在做历年真题【${label}】（洛谷 ${luoguVal}，属于 B型·子任务阶梯原位升级）。第 1 轮先拿 N = 3~4 具体小数字带我手算破冰（严禁首轮剧透算法名或给代码）；摸清题意后先带我花几分钟写稳 40%~60% 子任务简短代码保底拿稳 15 分，再指着慢循环原位换零件升级 100% 满分！`
@@ -10993,7 +11000,7 @@ window.__ModuleLoader__.load({
                               { style: { fontSize: 12, color: C.sub } },
                               p.isObjective
                                 ? `${p.tag} · ${p.attempts > 0 ? `已交 ${p.attempts} 次（点此慢放清零错题）` : '🔗 点此去李拜天交首遍卷 →'}`
-                                : `${p.tag} · ${p.attempts > 0 ? `已试 ${p.attempts} 次（最高 ${p.bestScore ?? 0} 分）` : '点此手算破冰'}`,
+                                : `${p.solved ? p.tag : '🔒 AC 后解锁考点标签'} · ${p.attempts > 0 ? `已试 ${p.attempts} 次（最高 ${p.bestScore ?? 0} 分）` : '点此手算破冰'}`,
                             ),
                           ),
                         ),
@@ -11027,7 +11034,7 @@ window.__ModuleLoader__.load({
                               },
                               h('span', { className: 'oi-pill', style: { fontSize: 11, color: C.accent, borderColor: C.accent, justifySelf: 'start' } }, p.archBadge),
                               h('div', { style: { fontWeight: 700, fontSize: 13.5 } }, `[${p.session}] ${p.title} #${p.pid}`),
-                              h('div', { style: { fontSize: 12, color: C.sub } }, `考点：${p.tag}`),
+                              h('div', { style: { fontSize: 12, color: C.sub } }, p.solved ? `考点：${p.tag}` : '🔒 AC 后解锁考点标签'),
                             ),
                           ),
                         ),
@@ -14189,7 +14196,7 @@ window.__ModuleLoader__.load({
       {
         id: 'dijkstra',
         title: '模板 ① · 堆优化 Dijkstra 最短路（C++14 安全版）',
-        badge: 'P0 头号高频（末班车/猫和老鼠/上学）',
+        badge: 'P0 头号高频（已过样题：小杨的旅游）',
         skeleton: 'typedef pair<long long, int> PLI;\npriority_queue<PLI, vector<PLI>, greater<PLI>> pq;\nfill(dist, dist + n + 1, (long long)1e18);\ndist[s] = 0; pq.push(make_pair(0LL, s));\nwhile (!pq.empty()) {\n  long long d = pq.top().first; int u = pq.top().second; pq.pop();\n  if (d > dist[u]) continue; // 必写防重入队退化！\n  for (auto &e : adj[u]) {\n    int v = e.first; long long w = e.second;\n    if (dist[u] + w < dist[v]) pq.push(make_pair(dist[v] = dist[u] + w, v));\n  }\n}',
         questions: [
           {
@@ -14218,7 +14225,7 @@ window.__ModuleLoader__.load({
       {
         id: 'kruskal',
         title: '模板 ② · Kruskal 最小生成树 + 并查集',
-        badge: 'P0 二号高频（线网建设/最小生成树）',
+        badge: 'P0 二号高频（图上连通与选边基石）',
         skeleton: 'int find(int x) { return fa[x] == x ? x : fa[x] = find(fa[x]); }\nsort(edges.begin(), edges.end()); // 按边权从小到大\nlong long ans = 0; int cnt = 0;\nfor (auto &e : edges) {\n  int u = find(e.u), v = find(e.v);\n  if (u != v) { fa[u] = v; ans += e.w; if (++cnt == n - 1) break; }\n}',
         questions: [
           {
@@ -14276,7 +14283,7 @@ window.__ModuleLoader__.load({
       {
         id: 'comb',
         title: '模板 ④ · 快速幂 + 费马小定理逆元求 C(n, m)',
-        badge: '压轴计数必背（堆石子/生成树计数）',
+        badge: '压轴计数必背（已过真题：奖品分配/手套配对）',
         skeleton: 'long long qpow(long long a, long long b) {\n  long long res = 1; a %= MOD;\n  for (; b > 0; b >>= 1) {\n    if (b & 1) res = res * a % MOD;\n    a = a * a % MOD;\n  }\n  return res;\n}\nlong long C(int n, int m) {\n  if (m < 0 || m > n) return 0;\n  return fac[n] * invFac[m] % MOD * invFac[n - m] % MOD;\n}',
         questions: [
           {
@@ -14363,6 +14370,7 @@ window.__ModuleLoader__.load({
         const am = CLIENT_ARCHETYPE_META[item.archetype] || CLIENT_ARCHETYPE_META.B
         const enriched = {
           ...item,
+          tag: solved ? item.tag : '🔒 AC 后解锁考点标签',
           archBadge: am.badge,
           archOrder: am.order,
           assignedByTeacher: false,
@@ -14802,7 +14810,7 @@ window.__ModuleLoader__.load({
                               null,
                               isLockedMock
                                 ? '🔒 全真模考封存（首交后自动解锁考点标签与深度复盘）'
-                                : `考点：${p.tag}${p.bestScore !== null && !p.solved ? ` · 历史最高 ${p.bestScore} 分（折算 ${p.scaled25}/25 分）` : ''}${isReservedSub ? ' · 💡 已预留给全真模考合卷，建议先在模考舱限时开考' : ''}`,
+                                : `${p.solved ? `考点：${p.tag}` : '🔒 AC 后解锁考点标签'}${p.bestScore !== null && !p.solved ? ` · 历史最高 ${p.bestScore} 分（折算 ${p.scaled25}/25 分）` : ''}${isReservedSub ? ' · 💡 已预留给全真模考合卷，建议先在模考舱限时开考' : ''}`,
                             ),
                           ),
                           h(
