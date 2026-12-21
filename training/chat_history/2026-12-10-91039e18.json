@@ -3,19 +3,19 @@
   "title": "WA 排错 · https://www.oiliba",
   "mode": "coach",
   "subMode": "",
-  "model": "gemini-helium-medium",
-  "conversationId": "2d3c1619-c25d-4ad6-943a-3e0a69493998",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
   "previewQuery": "1800",
   "activeProbKey": "1800",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
   "codeGate": {
     "1800": {
-      "status": "locked",
-      "requestedAt": null,
+      "status": "requested",
+      "requestedAt": "2026-12-21T11:49:23.871Z",
       "passedAt": null,
-      "cardAttempts": 0,
-      "photoCardAttempts": 0,
+      "cardAttempts": 1,
+      "photoCardAttempts": 1,
       "passedByPhoto": false,
       "forcedCount": 0,
       "codeBeforePass": false
@@ -26,7 +26,7 @@
   },
   "pending": false,
   "createdAt": "2026-12-10T12:50:42.950Z",
-  "updatedAt": "2026-12-21T10:58:09.688Z",
+  "updatedAt": "2026-12-21T11:49:23.871Z",
   "messages": [
     {
       "role": "user",
@@ -313,6 +313,25 @@
       "model": "gemini-helium-medium",
       "duration": 9.5,
       "ts": "2026-12-21T10:58:09.688Z"
+    },
+    {
+      "role": "user",
+      "text": "📷📝 上机前自检卡（演草纸拍照验卡）",
+      "attachments": [
+        {
+          "id": "img-1797853735307-df6b8df6.jpg",
+          "mime": "image/jpeg",
+          "label": "e30ec8d0690265b857a569bb9d4d18dd.jpg"
+        }
+      ],
+      "ts": "2026-12-21T11:48:56.131Z"
+    },
+    {
+      "role": "assistant",
+      "text": "✅ ① 真实性：看到了你的手写草稿和距离表。\n❌ ② 数组标牌：G 表的行、列分别代表什么，格子里的单位是什么，还没写清。\n❌ ③ 核心手算：看到了 3×3 的表，但缺少至少两个格子的计算过程。\n❌ ④ 分段计划：看到了流程箭头，还缺用什么小数据、打印什么来验收。\n\n把这三处补清楚，再拍一张清晰的照片交给我验卡！",
+      "model": "gpt-6.3-astra",
+      "duration": 26.7,
+      "ts": "2026-12-21T11:49:23.871Z"
     }
   ]
 }
