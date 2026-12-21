@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.19",
+  "version": "1.6.20",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.19：GPT-6.3 Astra 新增本机 Codex CLI（codex exec）只读沙箱通道（Mac/Windows 通用免 API 余额、自动跨平台解包无黑窗），叠加 GESP 八级考前模考替补保护、冲刺周冷静预算、演草纸奖励账本与常时间口令校验。",
+  "description": "麒麒 OI 学习台 v1.6.20：奖励账本新增「📷 拍今日草稿换章」（1 枚 = 2 分钟，每日封顶 10 枚 / 20 分钟；AI 4 项高标准验真 + 未通过现场画规范草稿示范板 + 4 类 SVG 草稿范本 + 照片指纹防重刷），并内置本机 Codex CLI GPT-6.3 Astra 通道与 GESP 八级冲刺护栏。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

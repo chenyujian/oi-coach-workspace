@@ -5,8 +5,17 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.19'
+    const APP_VERSION = '1.6.20'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.20',
+        date: '2026-12-21',
+        items: [
+          '📷 采纳麒麒建议：在「🏆 演草纸奖励账本」里直接新增「拍今日草稿换章」！做 5 分钟建模、排列组合、客观题或任意刷题时都能直接拍手写草稿交 AI 高标准验真（4 项硬门槛：标牌 + 画图/小样例推演 + 链条清晰 + 对应题目，照片指纹防重刷），过关自动 +1 枚草稿章并挂图留档供爸爸随时抽查！',
+          '✏️ 写不好就现场画给你看：未通过验真时，教练会当场画出「规范草稿示范板」（用无关迷你例子示范左上角标牌、中间画图/手算表、右下角边界核验，绝不剧透原题），账本内还常驻 4 类题型 SVG 规范草稿范本！',
+          '⏱️ 兑换体系升级：默认调整为「1 枚草稿章 = 2 分钟游戏时间，每日自动记章封顶 10 枚（20 分钟）」，规则说明改写为大白话（明确解释「纸笔短练」为线下给爸爸口述讲题），爸爸在 Mac 端可一键调节单章分钟数与每日上限。',
+        ],
+      },
       {
         version: 'v1.6.19',
         date: '2026-12-21',
@@ -1484,6 +1493,15 @@ window.__ModuleLoader__.load({
       rewardRedeemStamps: 1,
       rewardRedeemMinutes: '',
       rewardRedeemNote: '',
+      scratchVerifyLabel: '',
+      scratchVerifyCategory: 'sim',
+      scratchVerifyImage: null,
+      scratchVerifyBusy: false,
+      scratchVerifyError: '',
+      scratchVerifyResult: null,
+      scratchDemoOpen: false,
+      scratchDemoTab: 'dp',
+      scratchPreviewUrl: '',
       showUpgradeRestartModal: false,
       focusMode: (() => {
         try {
@@ -8281,6 +8299,115 @@ window.__ModuleLoader__.load({
       }
     }
 
+    async function compressScratchImageFile(file) {
+      if (!file) return null
+      const rawDataUrl = await new Promise((resolve, reject) => {
+        const fr = new FileReader()
+        fr.onload = () => resolve(String(fr.result || ''))
+        fr.onerror = () => reject(new Error('读取草稿图片失败'))
+        fr.readAsDataURL(file)
+      })
+      try {
+        if (typeof document !== 'undefined' && typeof Image !== 'undefined' && rawDataUrl.length > 350 * 1024) {
+          const compressed = await new Promise((resolve) => {
+            const img = new Image()
+            img.onload = () => {
+              try {
+                const maxDim = 1280
+                const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1))
+                const w = Math.max(1, Math.round((img.width || 1) * scale))
+                const hPx = Math.max(1, Math.round((img.height || 1) * scale))
+                const canvas = document.createElement('canvas')
+                canvas.width = w
+                canvas.height = hPx
+                const ctx = canvas.getContext('2d')
+                ctx.fillStyle = '#ffffff'
+                ctx.fillRect(0, 0, w, hPx)
+                ctx.drawImage(img, 0, 0, w, hPx)
+                resolve(canvas.toDataURL('image/jpeg', 0.78))
+              } catch {
+                resolve(rawDataUrl)
+              }
+            }
+            img.onerror = () => resolve(rawDataUrl)
+            img.src = rawDataUrl
+          })
+          return { dataUrl: compressed, label: String(file.name || '演草纸照片').slice(0, 48) }
+        }
+      } catch {
+        // fallback to rawDataUrl
+      }
+      return { dataUrl: rawDataUrl, label: String(file.name || '演草纸照片').slice(0, 48) }
+    }
+
+    async function handleScratchPhotoFiles(fileList) {
+      const files = Array.from(fileList || []).filter((f) => f && /^image\/(png|jpeg|webp)$/i.test(f.type || ''))
+      if (files.length === 0) {
+        setState({ scratchVerifyError: '请上传或粘贴 PNG / JPG / WEBP 格式的手写草稿照片' })
+        return
+      }
+      if (files[0].size > 10 * 1024 * 1024) {
+        setState({ scratchVerifyError: '草稿照片原图超过 10MB，请压缩或裁剪后再上传' })
+        return
+      }
+      try {
+        const img = await compressScratchImageFile(files[0])
+        if (!img?.dataUrl || img.dataUrl.length > 3.5 * 1024 * 1024) {
+          setState({ scratchVerifyError: '压缩后的草稿照片仍过大（超过 2.5MB），请缩小分辨率后重试' })
+          return
+        }
+        setState({ scratchVerifyImage: img, scratchVerifyError: '', scratchVerifyResult: null })
+      } catch (err) {
+        setState({ scratchVerifyError: err?.message || '读取草稿照片失败' })
+      }
+    }
+
+    async function submitScratchVerify() {
+      if (state.scratchVerifyBusy) return
+      const label = String(state.scratchVerifyLabel || '').trim()
+      if (label.length < 2) {
+        setState({ scratchVerifyError: '请先点选今天的一道任务，或填清题号 / 题名（至少 2 个字）' })
+        return
+      }
+      if (!state.scratchVerifyImage?.dataUrl) {
+        setState({ scratchVerifyError: '请先拍照上传或 Ctrl+V 粘贴一张手写演草纸照片' })
+        return
+      }
+      const dpEpoch = ++dailyPlanEpoch
+      setState({ scratchVerifyBusy: true, scratchVerifyError: '', scratchVerifyResult: null })
+      try {
+        const res = await fetchJson(`${API}/scratch-verify`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            problemLabel: label,
+            problemCategory: state.scratchVerifyCategory || 'sim',
+            image: state.scratchVerifyImage,
+          }),
+        })
+        setState({
+          scratchVerifyBusy: false,
+          scratchVerifyResult: res,
+          ...(res?.passed ? { scratchVerifyImage: null, scratchVerifyLabel: '' } : {}),
+          ...(state.data && dpEpoch === dailyPlanEpoch && res?.rewards
+            ? { data: { ...state.data, rewards: res.rewards } }
+            : {}),
+          ...(res?.passed && res?.awarded
+            ? {
+                notice: {
+                  text: `🏆 演草纸高标准验真过关！已自动 +1 枚草稿章（+${res.rewards?.minutesPerStamp || 2} 分钟，今日 ${res.rewards?.todayAutoEarned || 0}/${res.rewards?.dailyCapStamps || 10} 枚）`,
+                },
+              }
+            : {}),
+        })
+      } catch (err) {
+        setState({
+          scratchVerifyBusy: false,
+          scratchVerifyError: err?.message || String(err),
+        })
+      }
+    }
+
     async function launchDailyPlanAction(item, data) {
       const act = item?.action || {}
       const kind = String(act.kind || 'none')
@@ -12090,10 +12217,201 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function RewardsModal({ open, rewards, isWindows, st }) {
+    const SCRATCH_DEMO_PRESETS = {
+      dp: {
+        tab: 'DP / 表格',
+        title: 'DP / 递推题规范草稿示范（无关迷你例子：N=3 小表）',
+        zones: {
+          topLeft: '题号 + 状态标牌：f[i]=前 i 格最优值（写清下标含义与单位）',
+          center: '画 3~4 列手算表：标出 i=0,1,2,3 每格数值，用箭头画出从哪格转移来',
+          bottomRight: '写转移式 + 边界初值（f[0]=0 还是 -INF）+ N=1 特例复核',
+        },
+      },
+      graph: {
+        tab: '图论 / 树',
+        title: '图论 / 树题规范草稿示范（无关迷你例子：4 点小图）',
+        zones: {
+          topLeft: '题号 + 已知：n=4 点，标清有向/无向、边权含义与 d[u] 定义',
+          center: '画 4 个圆圈 1~4 + 箭头与边权，旁边手算 1 轮出队更新表',
+          bottomRight: '核对双向边 2 倍空间 + 起点 d[1]=0 + 不可达 INF 初值',
+        },
+      },
+      combo: {
+        tab: '排列组合',
+        title: '排列组合 / 计数题规范草稿示范（无关迷你例子：3 个空位）',
+        zones: {
+          topLeft: '题号 + 约束清单：有序还是无序？可否重复？总数 n 与选数 k',
+          center: '画 3 个槽位框 [ ][ ][ ] 或分支树，每步写“几种选法”及相乘/相加理由',
+          bottomRight: '代 N=2,3 逐个枚举对拍 + 检查是否需要除以 k! 或减反面',
+        },
+      },
+      sim: {
+        tab: '数轴 / 建模',
+        title: '数轴 / 建模 / 模拟题规范草稿示范（无关迷你例子：N=3）',
+        zones: {
+          topLeft: '题号 + 符号标牌：每行 1 个数组/变量 + 中文含义与单位',
+          center: '画数轴标出关键点坐标，或列 3 行 t=1,2,3 状态变化轨迹',
+          bottomRight: '写出 1 句核心规律 + 检查 N=1 / 全等 / 1LL 防溢出',
+        },
+      },
+    }
+
+    function renderScratchDemoBoard(demoType, customTitle, customZones) {
+      const kind = SCRATCH_DEMO_PRESETS[demoType] ? demoType : 'sim'
+      const preset = SCRATCH_DEMO_PRESETS[kind]
+      const title = customTitle || preset.title
+      const z = {
+        topLeft: customZones?.topLeft || preset.zones.topLeft,
+        center: customZones?.center || preset.zones.center,
+        bottomRight: customZones?.bottomRight || preset.zones.bottomRight,
+      }
+      let sketchNodes = null
+      if (kind === 'graph') {
+        sketchNodes = [
+          h('circle', { key: 'n1', cx: 66, cy: 52, r: 15, fill: '#fff', stroke: '#2563eb', strokeWidth: 2 }),
+          h('text', { key: 't1', x: 66, y: 57, textAnchor: 'middle', fontSize: 12, fontWeight: 700, fill: '#1e3a8a' }, '1'),
+          h('circle', { key: 'n2', cx: 162, cy: 36, r: 15, fill: '#fff', stroke: '#2563eb', strokeWidth: 2 }),
+          h('text', { key: 't2', x: 162, y: 41, textAnchor: 'middle', fontSize: 12, fontWeight: 700, fill: '#1e3a8a' }, '2'),
+          h('circle', { key: 'n3', cx: 162, cy: 96, r: 15, fill: '#fff', stroke: '#2563eb', strokeWidth: 2 }),
+          h('text', { key: 't3', x: 162, y: 101, textAnchor: 'middle', fontSize: 12, fontWeight: 700, fill: '#1e3a8a' }, '3'),
+          h('circle', { key: 'n4', cx: 266, cy: 66, r: 15, fill: '#ecfdf5', stroke: '#059669', strokeWidth: 2 }),
+          h('text', { key: 't4', x: 266, y: 71, textAnchor: 'middle', fontSize: 12, fontWeight: 700, fill: '#065f46' }, '4'),
+          h('line', { key: 'e12', x1: 81, y1: 49, x2: 146, y2: 39, stroke: '#475569', strokeWidth: 1.8 }),
+          h('text', { key: 'w12', x: 112, y: 36, fontSize: 10, fill: '#b45309', fontWeight: 700 }, 'w=3'),
+          h('line', { key: 'e13', x1: 80, y1: 58, x2: 146, y2: 90, stroke: '#475569', strokeWidth: 1.8 }),
+          h('text', { key: 'w13', x: 102, y: 86, fontSize: 10, fill: '#b45309', fontWeight: 700 }, 'w=5'),
+          h('line', { key: 'e24', x1: 177, y1: 40, x2: 251, y2: 62, stroke: '#059669', strokeWidth: 2 }),
+          h('text', { key: 'w24', x: 214, y: 43, fontSize: 10, fill: '#059669', fontWeight: 700 }, 'w=2'),
+          h('line', { key: 'e34', x1: 177, y1: 92, x2: 251, y2: 71, stroke: '#475569', strokeWidth: 1.8 }),
+          h('text', { key: 'w34', x: 214, y: 96, fontSize: 10, fill: '#b45309', fontWeight: 700 }, 'w=1'),
+          h('text', { key: 'tb', x: 304, y: 42, fontSize: 10.5, fill: '#334155', fontWeight: 700 }, '手算 dist 更新：'),
+          h('text', { key: 'tb1', x: 304, y: 60, fontSize: 10, fill: '#475569' }, 'd[1]=0 → d[2]=3'),
+          h('text', { key: 'tb2', x: 304, y: 78, fontSize: 10, fill: '#475569' }, 'd[3]=5 → d[4]=min(3+2,5+1)=5'),
+          h('text', { key: 'tb3', x: 304, y: 96, fontSize: 10, fill: '#059669', fontWeight: 700 }, '✓ 检查：双向边 2M / INF'),
+        ]
+      } else if (kind === 'dp') {
+        sketchNodes = [
+          h('rect', { key: 'box', x: 24, y: 26, width: 240, height: 78, rx: 6, fill: '#fff', stroke: '#94a3b8', strokeWidth: 1.2 }),
+          h('line', { key: 'h1', x1: 24, y1: 52, x2: 264, y2: 52, stroke: '#cbd5e1', strokeWidth: 1 }),
+          h('line', { key: 'h2', x1: 24, y1: 78, x2: 264, y2: 78, stroke: '#cbd5e1', strokeWidth: 1 }),
+          h('line', { key: 'v1', x1: 84, y1: 26, x2: 84, y2: 104, stroke: '#cbd5e1', strokeWidth: 1 }),
+          h('line', { key: 'v2', x1: 144, y1: 26, x2: 144, y2: 104, stroke: '#cbd5e1', strokeWidth: 1 }),
+          h('line', { key: 'v3', x1: 204, y1: 26, x2: 204, y2: 104, stroke: '#cbd5e1', strokeWidth: 1 }),
+          h('text', { key: 'r0', x: 34, y: 43, fontSize: 10.5, fontWeight: 700, fill: '#1e293b' }, '下标 i'),
+          h('text', { key: 'r01', x: 106, y: 43, fontSize: 10.5, fill: '#334155' }, '0'),
+          h('text', { key: 'r02', x: 166, y: 43, fontSize: 10.5, fill: '#334155' }, '1'),
+          h('text', { key: 'r03', x: 226, y: 43, fontSize: 10.5, fill: '#334155' }, '2'),
+          h('text', { key: 'r1', x: 34, y: 69, fontSize: 10.5, fontWeight: 700, fill: '#2563eb' }, '样例 a[i]'),
+          h('text', { key: 'r11', x: 106, y: 69, fontSize: 10.5, fill: '#475569' }, '-'),
+          h('text', { key: 'r12', x: 166, y: 69, fontSize: 10.5, fill: '#475569' }, '3'),
+          h('text', { key: 'r13', x: 226, y: 69, fontSize: 10.5, fill: '#475569' }, '5'),
+          h('text', { key: 'r2', x: 34, y: 95, fontSize: 10.5, fontWeight: 700, fill: '#059669' }, '状态 f[i]'),
+          h('text', { key: 'r21', x: 106, y: 95, fontSize: 10.5, fill: '#059669', fontWeight: 700 }, '0'),
+          h('text', { key: 'r22', x: 166, y: 95, fontSize: 10.5, fill: '#059669', fontWeight: 700 }, '3'),
+          h('text', { key: 'r23', x: 226, y: 95, fontSize: 10.5, fill: '#059669', fontWeight: 700 }, '8'),
+          h('path', { key: 'ar', d: 'M 176 92 Q 198 112 222 96', fill: 'none', stroke: '#d97706', strokeWidth: 1.6 }),
+          h('text', { key: 'arT', x: 282, y: 44, fontSize: 10.5, fill: '#334155', fontWeight: 700 }, '标出箭头转移：'),
+          h('text', { key: 'arT1', x: 282, y: 64, fontSize: 10, fill: '#475569' }, 'f[2] 由 f[1] + a[2] 推来'),
+          h('text', { key: 'arT2', x: 282, y: 84, fontSize: 10, fill: '#059669', fontWeight: 700 }, '✓ 标清 f[0] 初值与 N=1'),
+        ]
+      } else if (kind === 'combo') {
+        sketchNodes = [
+          h('rect', { key: 's1', x: 32, y: 34, width: 64, height: 34, rx: 6, fill: '#fff', stroke: '#2563eb', strokeWidth: 1.8 }),
+          h('text', { key: 'st1', x: 64, y: 55, textAnchor: 'middle', fontSize: 11, fontWeight: 700, fill: '#1e3a8a' }, '第 1 位'),
+          h('text', { key: 'sm1', x: 64, y: 84, textAnchor: 'middle', fontSize: 10.5, fill: '#b45309', fontWeight: 700 }, '3 种选法'),
+          h('text', { key: 'x1', x: 112, y: 56, textAnchor: 'middle', fontSize: 14, fontWeight: 800, fill: '#475569' }, '×'),
+          h('rect', { key: 's2', x: 128, y: 34, width: 64, height: 34, rx: 6, fill: '#fff', stroke: '#2563eb', strokeWidth: 1.8 }),
+          h('text', { key: 'st2', x: 160, y: 55, textAnchor: 'middle', fontSize: 11, fontWeight: 700, fill: '#1e3a8a' }, '第 2 位'),
+          h('text', { key: 'sm2', x: 160, y: 84, textAnchor: 'middle', fontSize: 10.5, fill: '#b45309', fontWeight: 700 }, '2 种选法'),
+          h('text', { key: 'x2', x: 208, y: 56, textAnchor: 'middle', fontSize: 14, fontWeight: 800, fill: '#475569' }, '×'),
+          h('rect', { key: 's3', x: 224, y: 34, width: 64, height: 34, rx: 6, fill: '#ecfdf5', stroke: '#059669', strokeWidth: 1.8 }),
+          h('text', { key: 'st3', x: 256, y: 55, textAnchor: 'middle', fontSize: 11, fontWeight: 700, fill: '#065f46' }, '第 3 位'),
+          h('text', { key: 'sm3', x: 256, y: 84, textAnchor: 'middle', fontSize: 10.5, fill: '#059669', fontWeight: 700 }, '1 种选法'),
+          h('text', { key: 'c1', x: 306, y: 46, fontSize: 10.5, fontWeight: 700, fill: '#334155' }, '小例子枚举对拍：'),
+          h('text', { key: 'c2', x: 306, y: 65, fontSize: 10, fill: '#475569' }, 'ABC, ACB, BAC, BCA, CAB, CBA'),
+          h('text', { key: 'c3', x: 306, y: 84, fontSize: 10, fill: '#059669', fontWeight: 700 }, '✓ 3×2×1 = 6 种（核对有序/去重）'),
+        ]
+      } else {
+        sketchNodes = [
+          h('line', { key: 'ax', x1: 30, y1: 68, x2: 274, y2: 68, stroke: '#334155', strokeWidth: 2 }),
+          ...[
+            [52, '0'],
+            [116, '2'],
+            [180, '5'],
+            [248, '9'],
+          ].flatMap(([x, lbl], i) => [
+            h('circle', { key: `p${i}`, cx: x, cy: 68, r: 5, fill: '#2563eb' }),
+            h('text', { key: `pl${i}`, x, y: 88, textAnchor: 'middle', fontSize: 10.5, fontWeight: 700, fill: '#1e293b' }, `x=${lbl}`),
+          ]),
+          h('path', { key: 'j1', d: 'M 54 62 Q 84 32 114 62', fill: 'none', stroke: '#d97706', strokeWidth: 1.6 }),
+          h('text', { key: 'jl1', x: 84, y: 40, textAnchor: 'middle', fontSize: 10, fill: '#b45309', fontWeight: 700 }, '+2'),
+          h('path', { key: 'j2', d: 'M 118 62 Q 148 32 178 62', fill: 'none', stroke: '#d97706', strokeWidth: 1.6 }),
+          h('text', { key: 'jl2', x: 148, y: 40, textAnchor: 'middle', fontSize: 10, fill: '#b45309', fontWeight: 700 }, '+3'),
+          h('path', { key: 'j3', d: 'M 182 62 Q 214 32 246 62', fill: 'none', stroke: '#059669', strokeWidth: 1.8 }),
+          h('text', { key: 'jl3', x: 214, y: 40, textAnchor: 'middle', fontSize: 10, fill: '#059669', fontWeight: 700 }, '+4'),
+          h('text', { key: 's1', x: 294, y: 44, fontSize: 10.5, fontWeight: 700, fill: '#334155' }, '每步标注差值：'),
+          h('text', { key: 's2', x: 294, y: 64, fontSize: 10, fill: '#475569' }, '第 k 步增量 = x[k] - x[k-1]'),
+          h('text', { key: 's3', x: 294, y: 84, fontSize: 10, fill: '#059669', fontWeight: 700 }, '✓ 核对 N=1 / 1LL 溢出'),
+        ]
+      }
+      return h(
+        'div',
+        {
+          style: {
+            borderRadius: 10,
+            border: '1px dashed #d97706',
+            background: '#fffbeb',
+            padding: '10px 12px',
+            display: 'grid',
+            gap: 8,
+          },
+        },
+        h('div', { style: { fontSize: 12.5, fontWeight: 800, color: '#92400e' } }, `✏️ ${title}`),
+        h(
+          'svg',
+          {
+            viewBox: '0 0 470 116',
+            style: { width: '100%', height: 'auto', borderRadius: 8, background: '#fffef7', border: '1px solid #fde68a', display: 'block' },
+          },
+          h('line', { x1: 0, y1: 29, x2: 470, y2: 29, stroke: '#fef3c7', strokeWidth: 1 }),
+          h('line', { x1: 0, y1: 58, x2: 470, y2: 58, stroke: '#fef3c7', strokeWidth: 1 }),
+          h('line', { x1: 0, y1: 87, x2: 470, y2: 87, stroke: '#fef3c7', strokeWidth: 1 }),
+          ...sketchNodes,
+        ),
+        h(
+          'div',
+          { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, fontSize: 11.5 } },
+          h(
+            'div',
+            { style: { padding: '6px 8px', borderRadius: 7, background: '#fff', border: '1px solid #fde68a', color: '#451a03' } },
+            h('div', { style: { fontWeight: 800, color: '#b45309', marginBottom: 2 } }, '① 左上角 · 标牌'),
+            z.topLeft,
+          ),
+          h(
+            'div',
+            { style: { padding: '6px 8px', borderRadius: 7, background: '#fff', border: '1px solid #fde68a', color: '#451a03' } },
+            h('div', { style: { fontWeight: 800, color: '#b45309', marginBottom: 2 } }, '② 中间 · 画图/手算表'),
+            z.center,
+          ),
+          h(
+            'div',
+            { style: { padding: '6px 8px', borderRadius: 7, background: '#fff', border: '1px solid #fde68a', color: '#451a03' } },
+            h('div', { style: { fontWeight: 800, color: '#b45309', marginBottom: 2 } }, '③ 右下角 · 规律+边界'),
+            z.bottomRight,
+          ),
+        ),
+      )
+    }
+
+    function RewardsModal({ open, rewards, dailyPlan, isWindows, st }) {
       if (!open) return null
       const r = rewards || {
-        minutesPerStamp: 10,
+        minutesPerStamp: 2,
+        dailyCapStamps: 10,
+        dailyCapMinutes: 20,
+        todayAutoEarned: 0,
+        todayAutoMinutes: 0,
+        todayAutoRemaining: 10,
         availableStamps: 0,
         availableMinutes: 0,
         totalEarned: 0,
@@ -12101,24 +12419,35 @@ window.__ModuleLoader__.load({
         totalRedeemedMinutes: 0,
         weekEarned: 0,
         photoPassedCount: 0,
+        scratchPassedCount: 0,
         drillEarnedStamps: 0,
         manualEarnedStamps: 0,
         ledger: [],
       }
+      const dailyCapStamps = Number(r.dailyCapStamps || 10)
+      const dailyCapMinutes = Number(r.dailyCapMinutes || dailyCapStamps * r.minutesPerStamp)
+      const todayAutoEarned = Number(r.todayAutoEarned || 0)
+      const todayAutoMinutes = Number(r.todayAutoMinutes || todayAutoEarned * r.minutesPerStamp)
       const busy = Boolean(st.rewardsBusy)
+      const verifyBusy = Boolean(st.scratchVerifyBusy)
       const ledger = Array.isArray(r.ledger) ? r.ledger : []
       const grantStamps = Math.max(1, Math.min(10, Math.round(Number(st.rewardGrantStamps) || 1)))
       const redeemStamps = Math.max(1, Math.min(50, Math.round(Number(st.rewardRedeemStamps) || 1)))
-      const SOURCE_ICON = { photo_gate: '📷', paper_drill: '✏️', manual: '🎁', redeem: '🎮' }
+      const SOURCE_ICON = { photo_gate: '📷', scratch_paper: '📝', paper_drill: '✏️', manual: '🎁', redeem: '🎮' }
+      const quickPlanTitles = (Array.isArray(dailyPlan?.todayPlan?.items) ? dailyPlan.todayPlan.items : [])
+        .map((it) => String(it?.title || '').trim())
+        .filter(Boolean)
+        .slice(0, 6)
+      const verifyRes = st.scratchVerifyResult
 
       return h(
         'div',
-        { className: 'oi-modal-bg', onClick: () => setState({ showRewardsModal: false }) },
+        { className: 'oi-modal-bg', onClick: () => setState({ showRewardsModal: false, scratchPreviewUrl: '' }) },
         h(
           'div',
           {
             className: 'oi-modal',
-            style: { width: 'min(640px, 95vw)', maxHeight: '86vh', display: 'flex', flexDirection: 'column' },
+            style: { width: 'min(740px, 95vw)', maxHeight: '88vh', display: 'flex', flexDirection: 'column' },
             onClick: (e) => e.stopPropagation(),
           },
           h(
@@ -12134,41 +12463,296 @@ window.__ModuleLoader__.load({
               },
             },
             h('div', { style: { fontWeight: 800, fontSize: 15.5 } }, '🏆 演草纸奖励账本（草稿章兑换游戏时间）'),
-            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => setState({ showRewardsModal: false }) }, '关闭'),
+            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => setState({ showRewardsModal: false, scratchPreviewUrl: '' }) }, '关闭'),
           ),
           h(
             'div',
             { style: { padding: 18, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, overflowY: 'auto' } },
             h(
               'div',
-              { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 } },
+              { style: { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10 } },
               h(
                 'div',
-                { className: 'oi-card-flat', style: { padding: '12px 14px', borderColor: C.ok } },
-                h('div', { style: { fontSize: 12, color: C.sub } }, '当前可用'),
-                h('div', { style: { fontSize: 22, fontWeight: 800, color: C.ok, marginTop: 2 } }, `${r.availableStamps} 枚`),
-                h('div', { style: { fontSize: 12, color: C.text, marginTop: 2 } }, `可换 ${r.availableMinutes} 分钟游戏`),
+                { className: 'oi-card-flat', style: { padding: '10px 12px', borderColor: C.ok } },
+                h('div', { style: { fontSize: 11.5, color: C.sub } }, '当前可用'),
+                h('div', { style: { fontSize: 20, fontWeight: 800, color: C.ok, marginTop: 2 } }, `${r.availableStamps} 枚`),
+                h('div', { style: { fontSize: 11.5, color: C.text, marginTop: 2 } }, `可换 ${r.availableMinutes} 分钟`),
               ),
               h(
                 'div',
-                { className: 'oi-card-flat', style: { padding: '12px 14px' } },
-                h('div', { style: { fontSize: 12, color: C.sub } }, '本周新赚'),
-                h('div', { style: { fontSize: 22, fontWeight: 800, color: C.accent, marginTop: 2 } }, `${r.weekEarned} 枚`),
-                h('div', { style: { fontSize: 12, color: C.sub, marginTop: 2 } }, `累计共赚 ${r.totalEarned} 枚`),
+                { className: 'oi-card-flat', style: { padding: '10px 12px', borderColor: todayAutoEarned >= dailyCapStamps ? C.warn : C.border } },
+                h('div', { style: { fontSize: 11.5, color: C.sub } }, '今日草稿进度'),
+                h('div', { style: { fontSize: 20, fontWeight: 800, color: todayAutoEarned >= dailyCapStamps ? C.warn : C.accent, marginTop: 2 } }, `${todayAutoEarned}/${dailyCapStamps} 枚`),
+                h('div', { style: { fontSize: 11.5, color: C.sub, marginTop: 2 } }, `${todayAutoMinutes}/${dailyCapMinutes} 分钟封顶`),
               ),
               h(
                 'div',
-                { className: 'oi-card-flat', style: { padding: '12px 14px' } },
-                h('div', { style: { fontSize: 12, color: C.sub } }, '累计已兑换'),
-                h('div', { style: { fontSize: 22, fontWeight: 800, color: C.text, marginTop: 2 } }, `${r.totalRedeemedMinutes} 分`),
-                h('div', { style: { fontSize: 12, color: C.sub, marginTop: 2 } }, `已核销 ${r.totalRedeemedStamps} 枚`),
+                { className: 'oi-card-flat', style: { padding: '10px 12px' } },
+                h('div', { style: { fontSize: 11.5, color: C.sub } }, '本周新赚'),
+                h('div', { style: { fontSize: 20, fontWeight: 800, color: C.accent, marginTop: 2 } }, `${r.weekEarned} 枚`),
+                h('div', { style: { fontSize: 11.5, color: C.sub, marginTop: 2 } }, `累计共赚 ${r.totalEarned} 枚`),
+              ),
+              h(
+                'div',
+                { className: 'oi-card-flat', style: { padding: '10px 12px' } },
+                h('div', { style: { fontSize: 11.5, color: C.sub } }, '累计已兑换'),
+                h('div', { style: { fontSize: 20, fontWeight: 800, color: C.text, marginTop: 2 } }, `${r.totalRedeemedMinutes} 分`),
+                h('div', { style: { fontSize: 11.5, color: C.sub, marginTop: 2 } }, `已核销 ${r.totalRedeemedStamps} 枚`),
               ),
             ),
             h(
               'div',
-              { style: { fontSize: 12.5, color: C.sub, background: C.layer, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', lineHeight: 1.5 } },
-              `攒章规则：📷 拍演草纸验卡过关 +1 枚 · ✏️ 纸笔短练独立讲清 +2 枚 / 提示后讲清 +1 枚 · 🎁 爸爸加奖 · 当前 1 枚 = ${r.minutesPerStamp} 分钟游戏时间。`,
+              { style: { fontSize: 12, color: C.sub, background: C.layer, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', lineHeight: 1.6 } },
+              `攒章规则（1 枚 = ${r.minutesPerStamp} 分钟游戏，每日拍草稿封顶 ${dailyCapStamps} 枚 = ${dailyCapMinutes} 分钟）：`,
+              h('br'),
+              '• 📝 在下方「拍今日草稿换章」或 📷 编程自检卡拍演草纸，通过 AI 4 项高标准验真 → +1 枚（同题每日限 1 枚，原图防重复）；',
+              h('br'),
+              '• ✏️ 纸笔短练 = 线下拿草稿纸口述讲题给爸爸听，爸爸在 Mac 端确认：独立讲清 +2 枚 / 提示后讲清 +1 枚 · 🎁 爸爸也可额外加奖。',
             ),
+            // 拍今日草稿换章卡片（孩子端 & 家长端均可用）
+            h(
+              'div',
+              {
+                className: 'oi-card-flat',
+                style: { padding: '12px 14px', display: 'grid', gap: 10, borderColor: C.ok, background: 'rgba(16,185,129,0.03)' },
+                onPaste: (e) => {
+                  const files = e.clipboardData?.files
+                  if (files && files.length > 0) {
+                    e.preventDefault()
+                    void handleScratchPhotoFiles(files)
+                  }
+                },
+              },
+              h(
+                'div',
+                { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                h('div', { style: { fontWeight: 800, fontSize: 13.5, color: C.ok } }, `📷 拍今日草稿换章（AI 高标准验真 · 过关 +1 枚 = ${r.minutesPerStamp} 分钟）`),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-chip',
+                    style: { fontSize: 11.5 },
+                    onClick: () => setState({ scratchDemoOpen: !st.scratchDemoOpen }),
+                  },
+                  st.scratchDemoOpen ? '收起示范 ▲' : '👀 看看满分草稿长啥样 ▼',
+                ),
+              ),
+              st.scratchDemoOpen
+                ? h(
+                    'div',
+                    { style: { display: 'grid', gap: 8 } },
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                      ...Object.entries(SCRATCH_DEMO_PRESETS).map(([k, info]) =>
+                        h(
+                          'button',
+                          {
+                            key: `demo-tab-${k}`,
+                            type: 'button',
+                            className: (st.scratchDemoTab || 'dp') === k ? 'oi-chip oi-chip-active' : 'oi-chip',
+                            style: { fontSize: 11.5 },
+                            onClick: () => setState({ scratchDemoTab: k }),
+                          },
+                          info.tab,
+                        ),
+                      ),
+                    ),
+                    renderScratchDemoBoard(st.scratchDemoTab || 'dp'),
+                  )
+                : null,
+              quickPlanTitles.length > 0
+                ? h(
+                    'div',
+                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                    h('span', { style: { fontSize: 11.5, color: C.sub } }, '点选今日任务：'),
+                    ...quickPlanTitles.map((t, idx) =>
+                      h(
+                        'button',
+                        {
+                          key: `qp-${idx}`,
+                          type: 'button',
+                          className: st.scratchVerifyLabel === t ? 'oi-chip oi-chip-active' : 'oi-chip',
+                          style: { fontSize: 11, maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+                          disabled: verifyBusy,
+                          onClick: () => setState({ scratchVerifyLabel: t, scratchVerifyError: '' }),
+                          title: t,
+                        },
+                        t,
+                      ),
+                    ),
+                  )
+                : null,
+              h(
+                'div',
+                { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                h('input', {
+                  type: 'text',
+                  className: 'oi-input',
+                  style: { flex: '1 1 220px', padding: '6px 10px', fontSize: 12.5 },
+                  placeholder: '填写对应题号或题名（如：5分钟建模 Day 13 / #1694 第 8 题 / #1800）',
+                  value: String(st.scratchVerifyLabel || ''),
+                  disabled: verifyBusy,
+                  onChange: (e) => setState({ scratchVerifyLabel: e.target.value, scratchVerifyError: '' }),
+                }),
+                h(
+                  'div',
+                  { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+                  ...[
+                    ['sim', '建模/数轴'],
+                    ['dp', 'DP/表格'],
+                    ['graph', '图论/树'],
+                    ['combo', '排列组合'],
+                  ].map(([k, lbl]) =>
+                    h(
+                      'button',
+                      {
+                        key: `cat-${k}`,
+                        type: 'button',
+                        className: (st.scratchVerifyCategory || 'sim') === k ? 'oi-chip oi-chip-active' : 'oi-chip',
+                        style: { fontSize: 11.5 },
+                        disabled: verifyBusy,
+                        onClick: () => setState({ scratchVerifyCategory: k }),
+                      },
+                      lbl,
+                    ),
+                  ),
+                ),
+              ),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                h(
+                  'label',
+                  {
+                    className: 'oi-btn',
+                    style: { fontSize: 12, padding: '6px 12px', cursor: verifyBusy ? 'not-allowed' : 'pointer' },
+                  },
+                  st.scratchVerifyImage ? '🔄 换一张草稿照' : '📷 选择草稿照片（也支持 Ctrl+V 粘贴）',
+                  h('input', {
+                    type: 'file',
+                    accept: 'image/png,image/jpeg,image/webp',
+                    style: { display: 'none' },
+                    disabled: verifyBusy,
+                    onChange: (e) => {
+                      void handleScratchPhotoFiles(e.target.files)
+                      e.target.value = ''
+                    },
+                  }),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'oi-btn oi-btn-primary',
+                    style: { fontSize: 12.5, padding: '6px 14px', fontWeight: 700 },
+                    disabled: verifyBusy || !st.scratchVerifyImage || String(st.scratchVerifyLabel || '').trim().length < 2,
+                    onClick: () => void submitScratchVerify(),
+                  },
+                  verifyBusy ? '⏳ AI 教练正在逐项严审草稿...' : '✨ 提交 AI 高标准验草稿',
+                ),
+                st.scratchVerifyImage
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-btn oi-btn-ghost',
+                        style: { fontSize: 11.5, padding: '4px 8px' },
+                        disabled: verifyBusy,
+                        onClick: () => setState({ scratchVerifyImage: null, scratchVerifyResult: null }),
+                      },
+                      '清空照片',
+                    )
+                  : null,
+              ),
+              st.scratchVerifyImage?.dataUrl
+                ? h(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', gap: 10 } },
+                    h('img', {
+                      src: st.scratchVerifyImage.dataUrl,
+                      alt: '待验草稿预览',
+                      style: { maxHeight: 110, maxWidth: 200, borderRadius: 8, border: `1px solid ${C.border}`, objectFit: 'contain' },
+                    }),
+                    h('span', { style: { fontSize: 11.5, color: C.sub } }, `已选：${st.scratchVerifyImage.label || '手写草稿照'}（4 项硬门槛：标牌 · 画图/小样例推演 · 清晰链条 · 题目对应）`),
+                  )
+                : null,
+              st.scratchVerifyError
+                ? h('div', { style: { fontSize: 12, color: '#dc2626', fontWeight: 600 } }, `⚠️ ${st.scratchVerifyError}`)
+                : null,
+              verifyRes
+                ? h(
+                    'div',
+                    {
+                      style: {
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        border: `1px solid ${verifyRes.passed ? C.ok : C.warn}`,
+                        background: verifyRes.passed ? 'rgba(16,185,129,0.08)' : 'rgba(245,158,11,0.07)',
+                        display: 'grid',
+                        gap: 8,
+                      },
+                    },
+                    h(
+                      'div',
+                      { style: { fontWeight: 800, fontSize: 13, color: verifyRes.passed ? C.ok : '#b45309' } },
+                      verifyRes.passed
+                        ? verifyRes.awarded
+                          ? `🎉 4 项高标准全过！已自动记入 +1 枚草稿章（+${r.minutesPerStamp} 分钟游戏时间）`
+                          : `🎉 4 项高标准全过！（今日已满 ${dailyCapStamps} 枚 / ${dailyCapMinutes} 分钟封顶，本次点评不额外加章）`
+                        : '📝 还差一点达标，这次先不发章！照着下面的规范示范补齐再拍一张：',
+                    ),
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 } },
+                      ...[
+                        ['hasLabel', '标清题号与标牌'],
+                        ['hasStructure', '画图或小样例推演'],
+                        ['hasClearChain', '字迹清晰链条完整'],
+                        ['matchesProblem', '与所填题目匹配'],
+                      ].map(([k, txt]) => {
+                        const okFlag = Boolean(verifyRes.checks?.[k])
+                        return h(
+                          'span',
+                          {
+                            key: `chk-${k}`,
+                            style: {
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              background: okFlag ? 'rgba(16,185,129,0.14)' : 'rgba(239,68,68,0.12)',
+                              color: okFlag ? '#047857' : '#b91c1c',
+                              fontWeight: 700,
+                            },
+                          },
+                          `${okFlag ? '✅' : '❌'} ${txt}`,
+                        )
+                      }),
+                    ),
+                    verifyRes.strengths ? h('div', { style: { fontSize: 12, color: C.text } }, `👍 亮点：${verifyRes.strengths}`) : null,
+                    !verifyRes.passed && verifyRes.missing ? h('div', { style: { fontSize: 12, color: '#b91c1c' } }, `🔍 缺项：${verifyRes.missing}`) : null,
+                    !verifyRes.passed && verifyRes.nextTip ? h('div', { style: { fontSize: 12, color: '#92400e', fontWeight: 600 } }, `💡 重画建议：${verifyRes.nextTip}`) : null,
+                    !verifyRes.passed ? renderScratchDemoBoard(verifyRes.demoType, verifyRes.demoTitle, verifyRes.demoZones) : null,
+                  )
+                : null,
+            ),
+            /^\/dsh-oi-coach\/api\/scratch-image\?id=scratch-[a-z0-9._-]+$/i.test(String(st.scratchPreviewUrl || ''))
+              ? h(
+                  'div',
+                  { className: 'oi-card-flat', style: { padding: '10px 12px', display: 'grid', gap: 8, borderColor: C.accent } },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                    h('strong', { style: { fontSize: 12.5 } }, '🖼️ 草稿照片抽查预览'),
+                    h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', style: { fontSize: 11.5, padding: '2px 8px' }, onClick: () => setState({ scratchPreviewUrl: '' }) }, '收起图片'),
+                  ),
+                  h('img', {
+                    src: st.scratchPreviewUrl,
+                    alt: '历史草稿抽查图',
+                    style: { maxHeight: 320, maxWidth: '100%', objectFit: 'contain', borderRadius: 8, border: `1px solid ${C.border}` },
+                  }),
+                )
+              : null,
             !isWindows
               ? h(
                   'div',
@@ -12321,27 +12905,54 @@ window.__ModuleLoader__.load({
                       ),
                     ),
                   ),
-                  // 汇率设置
+                  // 汇率与每日上限设置
                   h(
                     'div',
-                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 } },
-                    h('span', { style: { fontWeight: 700 } }, '⏱️ 每枚兑换分钟：'),
-                    ...[5, 10, 15, 20].map((m) =>
-                      h(
-                        'button',
-                        {
-                          key: `rate-${m}`,
-                          type: 'button',
-                          className: r.minutesPerStamp === m ? 'oi-chip oi-chip-active' : 'oi-chip',
-                          style: { fontSize: 12 },
-                          disabled: busy,
-                          onClick: () =>
-                            void submitRewardAction(
-                              { action: 'reward_set_rate', minutesPerStamp: m },
-                              `⏱️ 已更新兑换比例：1 枚 = ${m} 分钟游戏时间`,
-                            ),
-                        },
-                        `${m} 分`,
+                    { style: { display: 'grid', gap: 6 } },
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 } },
+                      h('span', { style: { fontWeight: 700 } }, '⏱️ 每枚兑换分钟：'),
+                      ...[2, 5, 10, 15].map((m) =>
+                        h(
+                          'button',
+                          {
+                            key: `rate-${m}`,
+                            type: 'button',
+                            className: r.minutesPerStamp === m ? 'oi-chip oi-chip-active' : 'oi-chip',
+                            style: { fontSize: 12 },
+                            disabled: busy,
+                            onClick: () =>
+                              void submitRewardAction(
+                                { action: 'reward_set_rate', minutesPerStamp: m },
+                                `⏱️ 已更新兑换比例：1 枚 = ${m} 分钟游戏时间`,
+                              ),
+                          },
+                          `${m} 分`,
+                        ),
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 } },
+                      h('span', { style: { fontWeight: 700 } }, '🛡️ 每日拍草稿上限：'),
+                      ...[5, 8, 10, 15].map((cap) =>
+                        h(
+                          'button',
+                          {
+                            key: `cap-${cap}`,
+                            type: 'button',
+                            className: dailyCapStamps === cap ? 'oi-chip oi-chip-active' : 'oi-chip',
+                            style: { fontSize: 12 },
+                            disabled: busy,
+                            onClick: () =>
+                              void submitRewardAction(
+                                { action: 'reward_set_cap', dailyCapStamps: cap },
+                                `🛡️ 已更新每日拍草稿上限：${cap} 枚（${cap * r.minutesPerStamp} 分钟）`,
+                              ),
+                          },
+                          `${cap} 枚（${cap * r.minutesPerStamp}分）`,
+                        ),
                       ),
                     ),
                   ),
@@ -12395,24 +13006,36 @@ window.__ModuleLoader__.load({
                           h(
                             'div',
                             { style: { fontSize: 11.5, color: C.sub } },
-                            `${item.date || ''}${isRevoked ? ` · 已撤销${item.revokeReason ? `（${item.revokeReason}）` : ''}` : ''}`,
+                            `${item.date || ''}${item.capped ? ' · 已达当日上限未计章' : ''}${isRevoked ? ` · 已撤销${item.revokeReason ? `（${item.revokeReason}）` : ''}` : ''}`,
                           ),
                         ),
                         h(
                           'div',
                           { style: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 } },
+                          item.photoUrl
+                            ? h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  className: 'oi-btn',
+                                  style: { fontSize: 11, padding: '2px 8px' },
+                                  onClick: () => setState({ scratchPreviewUrl: st.scratchPreviewUrl === item.photoUrl ? '' : item.photoUrl }),
+                                },
+                                '🖼️ 看草稿',
+                              )
+                            : null,
                           h(
                             'span',
                             {
                               style: {
                                 fontWeight: 800,
                                 fontSize: 12.5,
-                                color: isRevoked ? C.sub : isRedeem ? C.warn : C.ok,
+                                color: isRevoked || item.capped ? C.sub : isRedeem ? C.warn : C.ok,
                               },
                             },
-                            deltaText,
+                            item.capped ? '0 章(封顶)' : deltaText,
                           ),
-                          !isWindows && item.source === 'photo_gate'
+                          !isWindows && (item.source === 'photo_gate' || item.source === 'scratch_paper')
                             ? h(
                                 'button',
                                 {
@@ -15820,7 +16443,7 @@ window.__ModuleLoader__.load({
           ojCreds: st.ojCreds,
           ojCredForm: st.ojCredForm,
         }),
-        h(RewardsModal, { open: st.showRewardsModal, rewards: data?.rewards, isWindows: data ? Boolean(data.isWindows) : true, st }),
+        h(RewardsModal, { open: st.showRewardsModal, rewards: data?.rewards, dailyPlan: data?.dailyPlan, isWindows: data ? Boolean(data.isWindows) : true, st }),
         h(ChangelogModal, { open: st.showChangelogModal }),
         h(UpgradeRestartModal, { open: st.showUpgradeRestartModal, sync: st.syncStatus }),
         h(FeedbackModal, {

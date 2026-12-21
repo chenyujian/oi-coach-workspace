@@ -198,6 +198,8 @@ await test('Route & tool registration completeness', async () => {
     '/dsh-oi-coach/api/agy-chat',
     '/dsh-oi-coach/api/chat-stop',
     '/dsh-oi-coach/api/chat-image',
+    '/dsh-oi-coach/api/scratch-verify',
+    '/dsh-oi-coach/api/scratch-image',
     '/dsh-oi-coach/api/chat-video-upload',
     '/dsh-oi-coach/api/chat-video',
     '/dsh-oi-coach/api/problem-image',
@@ -3898,9 +3900,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.19, stale wording cleanup & v1.6.19 Codex CLI assertions
+      // 5. Version 1.6.20, stale wording cleanup & v1.6.20 scratch-verify assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.19', 'package.json version must be 1.6.19')
+      assert.equal(pkgJson.version, '1.6.20', 'package.json version must be 1.6.20')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3908,7 +3910,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.19') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.19 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.20') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.20 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3920,17 +3922,21 @@ if (process.platform !== 'win32') {
           idxSrc.includes('resolveCodexBinary') &&
           idxSrc.includes('checkCodexReady') &&
           idxSrc.includes('executeCodexCliTurn') &&
+          idxSrc.includes('handleScratchVerify') &&
+          idxSrc.includes('handleScratchImage') &&
           idxSrc.includes('讲清正确底层原理') &&
           idxSrc.includes('紧扣第 1 关刚刚讲透的') &&
           idxSrc.includes('六年级数学起点硬护栏') &&
           idxSrc.includes('严禁预设初中/高中/高等数学前置知识'),
-        'index.js must include Codex CLI channel, guard agy auth/net errors, Stage-1 objective explanation, and 6th-grade math baseline for sin/cos/tan/radians',
+        'index.js must include v1.6.20 scratch-verify + Codex CLI channel + guardrails',
       )
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.19'",
+        "APP_VERSION = '1.6.20'",
         'Codex CLI',
+        'renderScratchDemoBoard',
+        'submitScratchVerify',
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5482,15 +5488,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.19
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.19'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.19 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.20
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.20'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.20 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.19'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.19 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.20'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.20 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -11487,6 +11493,459 @@ await test('v1.6.19 Codex CLI channel: prompt anchoring, JSONL parsing, tool kil
     else process.env.OPENAI_BASE_URL = prevOaBase
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
   }
+})
+
+await test('v1.6.20 scratch-paper verify in RewardsModal: 2min/20min cap, 4-check fail-closed, visual demo, hash/problem dedup, scratch-image security & UI', async () => {
+  const {
+    sanitizeRewardsConfig,
+    buildScratchRewardsLedger,
+    normalizeScratchProblemKey,
+    parseScratchVerifyResponse,
+  } = pluginMod
+
+  // 1. Default 2 min/stamp + 10 stamps/day (20 min/day) & clamping + scratch: revoke support
+  const defCfg = sanitizeRewardsConfig({})
+  assert.equal(defCfg.minutesPerStamp, 2, 'Default minutesPerStamp must be 2')
+  assert.equal(defCfg.dailyCapStamps, 10, 'Default dailyCapStamps must be 10 (20 min/day)')
+  const clampCfg = sanitizeRewardsConfig({
+    minutesPerStamp: 0,
+    dailyCapStamps: 99,
+    revokedIds: { 'scratch:2026-12-21:abcdef01': { reason: '重拍' } },
+  })
+  assert.equal(clampCfg.minutesPerStamp, 1)
+  assert.equal(clampCfg.dailyCapStamps, 30)
+  assert.ok(Object.hasOwn(clampCfg.revokedIds, 'scratch:2026-12-21:abcdef01'))
+  assert.equal(normalizeScratchProblemKey(' #1800  信息查找！'), '1800信息查找')
+
+  // 2. parseScratchVerifyResponse fail-closed enforcement & LaTeX strip
+  const liePass = parseScratchVerifyResponse(
+    JSON.stringify({
+      passed: true,
+      checks: { hasLabel: true, hasStructure: false, hasClearChain: true, matchesProblem: true },
+      strengths: '写了题号 $N \\le 10$',
+      missing: '缺少画图或手算表',
+      nextTip: '画一个 N=3 表格',
+      demoType: 'dp',
+      demoZones: { topLeft: 'f[i]定义', center: '3行小表', bottomRight: 'N=1边界' },
+    }),
+    'sim',
+  )
+  assert.equal(liePass.passed, false, 'Server fail-closed MUST force passed=false when any check is false')
+  assert.equal(liePass.demoType, 'dp')
+  assert.ok(!liePass.strengths.includes('$') && !liePass.strengths.includes('\\le'), `Raw LaTeX leaked: ${liePass.strengths}`)
+
+  const badJson = parseScratchVerifyResponse('not json at all', 'graph')
+  assert.equal(badJson.parseOk, false)
+  assert.equal(badJson.passed, false)
+  assert.equal(badJson.demoType, 'graph')
+
+  // 3. Per-day auto cap enforcement across photo_gate + scratch_paper (while paper_drill & manual unaffected)
+  const capLedger = buildScratchRewardsLedger({
+    todayStr: '2026-12-21',
+    photoGateRecords: [
+      { id: 'photo:c1:p1', chatId: 'c1', probKey: 'p1', title: '编程题1', passedAt: '2026-12-21T08:00:00Z', date: '2026-12-21' },
+    ],
+    scratchRecords: [
+      { id: 'scratch:2026-12-21:aaaa1111', date: '2026-12-21', createdAt: '2026-12-21T09:00:00Z', problemLabel: '建模 Day 13', photoFile: 'scratch-2026-12-21-aaaa1111.png' },
+      { id: 'scratch:2026-12-21:bbbb2222', date: '2026-12-21', createdAt: '2026-12-21T10:00:00Z', problemLabel: '排列组合 Q4' },
+    ],
+    dailyPlanDoc: {
+      rewards: { minutesPerStamp: 2, dailyCapStamps: 2, manualGrants: [{ id: 'g1', stamps: 1, date: '2026-12-21', createdAt: '2026-12-21T11:00:00Z' }] },
+    },
+  })
+  assert.equal(capLedger.todayAutoEarned, 2, 'Daily auto cap=2 must cap 3rd auto entry')
+  assert.equal(capLedger.todayAutoMinutes, 4)
+  assert.equal(capLedger.todayAutoRemaining, 0)
+  assert.equal(capLedger.dailyCapMinutes, 4)
+  assert.equal(capLedger.totalEarned, 3, '2 capped auto + 1 manual grant = 3')
+  assert.equal(capLedger.availableMinutes, 6)
+  const cappedRow = capLedger.ledger.find((x) => x.id === 'scratch:2026-12-21:bbbb2222')
+  assert.equal(cappedRow?.capped, true)
+  assert.equal(cappedRow?.stamps, 0)
+  const photoRow = capLedger.ledger.find((x) => x.id === 'scratch:2026-12-21:aaaa1111')
+  assert.equal(photoRow?.photoUrl, '/dsh-oi-coach/api/scratch-image?id=scratch-2026-12-21-aaaa1111.png')
+
+  // 3b. Missing/unknown date fails closed (capped, stamps=0)
+  const undatedLedger = buildScratchRewardsLedger({
+    todayStr: '2026-12-21',
+    scratchRecords: [{ id: 'scratch:bad:12345678', problemLabel: '无日期脏记录' }],
+    dailyPlanDoc: { rewards: { minutesPerStamp: 2, dailyCapStamps: 10 } },
+  })
+  assert.equal(undatedLedger.totalEarned, 0, 'Undated record must fail closed and not earn stamps')
+  assert.equal(undatedLedger.ledger[0]?.capped, true)
+
+  // 4. Full route E2E (/api/scratch-verify, /api/scratch-image, /api/daily-plan reward_set_cap & scratch revoke)
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v1620-scratch-'))
+  const prevCodexDisable = process.env.CODEX_DISABLE
+  const prevCodexBin = process.env.CODEX_BIN
+  const prevOaKey = process.env.OPENAI_API_KEY
+  const prevOaBase = process.env.OPENAI_BASE_URL
+  const macDispose = []
+  const winDispose = []
+  try {
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    await fs.writeFile(path.join(tmpDir, '.env.local'), 'OI_PARENT_PIN=135790\n', 'utf8')
+    await fs.writeFile(
+      path.join(tmpDir, 'profile', 'daily_plan.json'),
+      JSON.stringify({ version: 1, updatedAt: '', confirmations: {}, paperDrills: {}, plans: [] }, null, 2),
+      'utf8',
+    )
+
+    const verdictFile = path.join(tmpDir, 'mock-verdict.json')
+    const mockJs = path.join(tmpDir, 'mock-codex-scratch.mjs')
+    await fs.writeFile(
+      mockJs,
+      [
+        `#!${process.execPath}`,
+        `import fs from 'node:fs'`,
+        `const args = process.argv.slice(2)`,
+        `if (args[0] === '--version') { console.log('codex-cli 0.179.0-scratch'); process.exit(0) }`,
+        `if (args[0] === 'login' && args[1] === 'status') { console.log('Logged in using ChatGPT'); process.exit(0) }`,
+        `if (args[0] === 'exec' && args[1] === '--help') { console.log('Usage: codex exec --ephemeral --json'); process.exit(0) }`,
+        `for await (const _c of process.stdin) {}`,
+        `const v = fs.readFileSync(${JSON.stringify(verdictFile)}, 'utf8')`,
+        `console.log(JSON.stringify({ type: 'item.completed', item: { id: 'i0', type: 'agent_message', text: v, phase: 'final_answer' } }))`,
+        `console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 50, output_tokens: 40 } }))`,
+      ].join('\n') + '\n',
+      { encoding: 'utf8', mode: 0o755 },
+    )
+    let mockBin = mockJs
+    if (process.platform === 'win32') {
+      mockBin = path.join(tmpDir, 'mock-codex-scratch.cmd')
+      await fs.writeFile(mockBin, `@"${process.execPath}" "${mockJs}" %*\r\n`, 'utf8')
+    } else {
+      await fs.chmod(mockJs, 0o755)
+    }
+
+    delete process.env.CODEX_DISABLE
+    process.env.CODEX_BIN = mockBin
+    delete process.env.OPENAI_API_KEY
+    delete process.env.OPENAI_BASE_URL
+
+    const mountHost = (simWin, bag) => {
+      const rMap = new Map()
+      pluginMod.apply(
+        {
+          inject(deps, fn) {
+            if (deps.includes('webServer')) {
+              fn({
+                effect: (cb) => {
+                  const ret = cb()
+                  if (typeof ret === 'function') bag.push(ret)
+                },
+                webServer: { register: ({ path: p, handler }) => rMap.set(p, handler) },
+              })
+            }
+          },
+          logger: { info() {}, warn() {}, error() {} },
+        },
+        { workspace: tmpDir, dshHome: tmpDir, simulateWindows: simWin, enablePrewarm: false },
+      )
+      return rMap
+    }
+    const macR = mountHost(false, macDispose)
+    const winR = mountHost(true, winDispose)
+
+    const verifyH = winR.get('/dsh-oi-coach/api/scratch-verify')
+    const imgH = macR.get('/dsh-oi-coach/api/scratch-image')
+    const macDp = macR.get('/dsh-oi-coach/api/daily-plan')
+    const winDp = winR.get('/dsh-oi-coach/api/daily-plan')
+
+    // Valid 1x1 PNG fixtures (two distinct hashes by appending distinct tEXt/padding bytes after IHDR)
+    const basePng = Buffer.from(
+      '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc000000301010018dd8db00000000049454e44ae426082',
+      'hex',
+    )
+    const png1DataUrl = `data:image/png;base64,${Buffer.concat([basePng, Buffer.from('A')]).toString('base64')}`
+    const png2DataUrl = `data:image/png;base64,${Buffer.concat([basePng, Buffer.from('B')]).toString('base64')}`
+    const png3DataUrl = `data:image/png;base64,${Buffer.concat([basePng, Buffer.from('C')]).toString('base64')}`
+
+    // 4a. Validation 400s
+    {
+      const { res, out } = makeRes()
+      await verifyH(makeReq('POST', '/dsh-oi-coach/api/scratch-verify', { problemLabel: 'a', image: { dataUrl: png1DataUrl } }), res)
+      assert.equal(out.status, 400, 'Too-short label must return 400')
+      const { res: r2, out: o2 } = makeRes()
+      await verifyH(makeReq('POST', '/dsh-oi-coach/api/scratch-verify', { problemLabel: 'Day 13', image: { dataUrl: 'data:image/png;base64,AAAA' } }), r2)
+      assert.equal(o2.status, 400, 'Bad PNG magic must return 400')
+    }
+
+    // 4b. Low-quality scratch paper -> AI fails & returns demo board, zero stamp awarded, problem NOT consumed
+    await fs.writeFile(
+      verdictFile,
+      JSON.stringify({
+        passed: false,
+        checks: { hasLabel: true, hasStructure: false, hasClearChain: false, matchesProblem: true },
+        strengths: '题号写清了',
+        missing: '只写了答案 12，没有画小例子手算表',
+        nextTip: '画一个 N=3 的 3 行状态表再重拍',
+        demoType: 'dp',
+        demoTitle: 'DP 规范草稿示范（无关迷你例子）',
+        demoZones: { topLeft: 'f[i]=前i格最优值', center: '画 3 列手算表并标箭头', bottomRight: '核对 f[0] 与 N=1' },
+      }),
+      'utf8',
+    )
+    {
+      const { res, out, json } = makeRes()
+      await verifyH(
+        makeReq('POST', '/dsh-oi-coach/api/scratch-verify', {
+          problemLabel: '5分钟建模 Day 13',
+          problemCategory: 'dp',
+          image: { dataUrl: png1DataUrl, label: 'draft1.png' },
+        }),
+        res,
+      )
+      assert.equal(out.status, 200)
+      assert.equal(json().passed, false)
+      assert.equal(json().awarded, false)
+      assert.equal(json().demoType, 'dp')
+      assert.ok(json().demoZones?.center?.includes('3 列手算表'))
+      assert.equal(json().rewards.availableStamps, 0)
+    }
+
+    // 4c. High-quality redraw of the SAME problem -> passes all 4 checks, awards +1 stamp (2 min), saves photo!
+    await fs.writeFile(
+      verdictFile,
+      JSON.stringify({
+        passed: true,
+        checks: { hasLabel: true, hasStructure: true, hasClearChain: true, matchesProblem: true },
+        strengths: '标牌清晰，N=3 手算表和箭头转移非常工整！',
+        missing: '',
+        nextTip: '',
+        demoType: 'dp',
+      }),
+      'utf8',
+    )
+    let savedPhotoFile = ''
+    let savedEntryId = ''
+    {
+      const { res, out, json } = makeRes()
+      await verifyH(
+        makeReq('POST', '/dsh-oi-coach/api/scratch-verify', {
+          problemLabel: '5分钟建模 Day 13',
+          problemCategory: 'dp',
+          image: { dataUrl: png1DataUrl, label: 'draft1-good.png' },
+        }),
+        res,
+      )
+      assert.equal(out.status, 200, `Expected pass 200, got ${out.status}: ${out.body.toString('utf8')}`)
+      assert.equal(json().passed, true)
+      assert.equal(json().awarded, true)
+      assert.equal(json().rewards.availableStamps, 1)
+      assert.equal(json().rewards.availableMinutes, 2)
+      assert.equal(json().rewards.todayAutoEarned, 1)
+      savedPhotoFile = json().entry?.photoFile || ''
+      savedEntryId = json().entry?.id || ''
+      assert.ok(savedPhotoFile.startsWith('scratch-'), `Expected saved photoFile, got ${savedPhotoFile}`)
+      assert.ok(savedEntryId.startsWith('scratch:'), `Expected scratch: id, got ${savedEntryId}`)
+    }
+
+    // 4d. Duplicate photo hash -> 400; duplicate problemKey same day -> 400; cross-source photo_gate same problem today -> 400
+    {
+      const { res, out } = makeRes()
+      await verifyH(
+        makeReq('POST', '/dsh-oi-coach/api/scratch-verify', {
+          problemLabel: '换个题名刷旧图',
+          image: { dataUrl: png1DataUrl },
+        }),
+        res,
+      )
+      assert.equal(out.status, 400, 'Reusing same photo hash must be rejected 400')
+      const { res: r2, out: o2 } = makeRes()
+      await verifyH(
+        makeReq('POST', '/dsh-oi-coach/api/scratch-verify', {
+          problemLabel: '5分钟建模 Day 13',
+          image: { dataUrl: png2DataUrl },
+        }),
+        r2,
+      )
+      assert.equal(o2.status, 400, 'Same problem on same day must be rejected 400')
+
+      // Cross-source dedup: if #1800 already passed photo_gate today in coach room, scratch-verify for #1800 today -> 400
+      const pgChatFile = path.join(tmpDir, 'training', 'chat_history', 'today-pg1800.json')
+      await fs.writeFile(
+        pgChatFile,
+        JSON.stringify({
+          id: 'today-pg1800',
+          title: '探索建模 · #1800 信息查找',
+          mode: 'coach',
+          codeGate: { 1800: { status: 'passed', passedByPhoto: true, passedAt: new Date().toISOString() } },
+          messages: [],
+        }),
+        'utf8',
+      )
+      const { res: rCross, out: oCross } = makeRes()
+      await verifyH(
+        makeReq('POST', '/dsh-oi-coach/api/scratch-verify', {
+          problemLabel: '#1800 信息查找',
+          image: { dataUrl: png2DataUrl },
+        }),
+        rCross,
+      )
+      assert.equal(oCross.status, 400, 'Cross-source photo_gate same problem today must return 400')
+      await fs.rm(pgChatFile, { force: true })
+    }
+
+    // 4e. GET /api/scratch-image serves saved PNG with nosniff & blocks path traversal
+    {
+      const { res, out } = makeRes()
+      await imgH(makeReq('GET', `/dsh-oi-coach/api/scratch-image?id=${encodeURIComponent(savedPhotoFile)}`), res)
+      assert.equal(out.status, 200)
+      assert.equal(out.headers['content-type'], 'image/png')
+      assert.equal(out.headers['x-content-type-options'], 'nosniff')
+      const { res: rBad, out: oBad } = makeRes()
+      await imgH(makeReq('GET', '/dsh-oi-coach/api/scratch-image?id=../scratch_rewards.json'), rBad)
+      assert.equal(oBad.status, 400, 'Path traversal in /api/scratch-image must return 400')
+    }
+
+    // 4f. Mac sets daily cap = 1 (Windows blocked 403), then new problem passes AI but awarded=false & capReached=true!
+    {
+      const { res: rW, out: oW } = makeRes()
+      await winDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_set_cap', dailyCapStamps: 1 }, { 'x-oi-parent-pin': '135790' }), rW)
+      assert.equal(oW.status, 403, 'Windows must reject reward_set_cap with 403')
+
+      const { res: rM, out: oM, json: jM } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_set_cap', dailyCapStamps: 1 }, { 'x-oi-parent-pin': '135790' }), rM)
+      assert.equal(oM.status, 200)
+      assert.equal(jM().rewards.dailyCapStamps, 1)
+      assert.equal(jM().rewards.todayAutoRemaining, 0)
+
+      const { res: rCap, out: oCap, json: jCap } = makeRes()
+      await verifyH(
+        makeReq('POST', '/dsh-oi-coach/api/scratch-verify', {
+          problemLabel: '排列组合第 4 关',
+          image: { dataUrl: png3DataUrl },
+        }),
+        rCap,
+      )
+      assert.equal(oCap.status, 200)
+      assert.equal(jCap().passed, true)
+      assert.equal(jCap().awarded, false, 'Must not award stamp beyond dailyCapStamps')
+      assert.equal(jCap().capReached, true)
+      assert.equal(jCap().rewards.availableStamps, 1)
+    }
+
+    // 4g. Mac revokes scratch: entry -> availableStamps drops to 0
+    {
+      const { res, out, json } = makeRes()
+      await macDp(makeReq('POST', '/dsh-oi-coach/api/daily-plan', { action: 'reward_revoke', entryId: savedEntryId, revoked: true, reason: '字迹偏乱' }, { 'x-oi-parent-pin': '135790' }), res)
+      assert.equal(out.status, 200)
+      assert.equal(json().rewards.availableStamps, 0)
+    }
+
+    // 5. React UI check: RewardsModal renders scratch verify card, SVG demo toggle & clear paper-drill copy
+    const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+    const prevWindow = globalThis.window
+    const prevFetch = globalThis.fetch
+    let capDef = null
+    const effectCleanups = []
+    try {
+      globalThis.window = {
+        __ModuleLoader__: { load: (def) => { capDef = def } },
+        location: { origin: 'http://127.0.0.1:4310', pathname: '/oi', search: '' },
+      }
+      new Function(clientCode)()
+      globalThis.fetch = async (url) => {
+        if (String(url).includes('/overview')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              data: {
+                isWindows: true,
+                totals: {},
+                platforms: [],
+                daily: {},
+                courseNotes: [],
+                dailyPlan: { todayPlan: { items: [{ id: 't1', title: '5 分钟建模 Day 13' }] } },
+                rewards: {
+                  minutesPerStamp: 2,
+                  dailyCapStamps: 10,
+                  dailyCapMinutes: 20,
+                  todayAutoEarned: 3,
+                  todayAutoMinutes: 6,
+                  todayAutoRemaining: 7,
+                  availableStamps: 3,
+                  availableMinutes: 6,
+                  totalEarned: 3,
+                  totalRedeemedStamps: 0,
+                  totalRedeemedMinutes: 0,
+                  weekEarned: 3,
+                  photoPassedCount: 1,
+                  scratchPassedCount: 2,
+                  drillEarnedStamps: 0,
+                  manualEarnedStamps: 0,
+                  ledger: [
+                    {
+                      id: 'scratch:2026-12-21:aaaa1111',
+                      source: 'scratch_paper',
+                      stamps: 1,
+                      label: '高标准草稿验真过关 · 5 分钟建模 Day 13',
+                      date: '2026-12-21',
+                      at: '2026-12-21T10:00:00Z',
+                      photoUrl: '/dsh-oi-coach/api/scratch-image?id=scratch-2026-12-21-aaaa1111.png',
+                      revoked: false,
+                    },
+                  ],
+                },
+              },
+            }),
+          }
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true, chats: [], items: [] }) }
+      }
+      const mockReact = {
+        createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+        useSyncExternalStore: (_sub, getSnap) => getSnap(),
+        useEffect: (fn) => {
+          const cl = fn()
+          if (typeof cl === 'function') effectCleanups.push(cl)
+        },
+        useRef: (init) => ({ current: init }),
+        useState: (init) => [init, () => {}],
+      }
+      const cMod = capDef.factory((id) => (id === 'react' ? mockReact : {}))
+      const cSlots = {}
+      cMod.apply({
+        slots: { inject: (_n, fn) => fn(), register: (m, Cmp) => { cSlots[m.name] = Cmp } },
+        inject: () => {},
+      })
+      let cTree = cSlots.main()
+      await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+      cTree = cSlots.main()
+      findButtons(cTree).find((b) => flattenText(b).includes('🏆 3章 · 6分')).props.onClick()
+      cTree = cSlots.main()
+      const mText = flattenText(cTree)
+      assert.ok(mText.includes('拍今日草稿换章') && mText.includes('3/10 枚') && mText.includes('6/20 分钟封顶'), 'Missing scratch verify card or daily cap KPI')
+      assert.ok(mText.includes('纸笔短练 = 线下拿草稿纸口述讲题给爸爸听'), 'Missing plain-Chinese explanation of paper_drill')
+      assert.ok(mText.includes('🖼️ 看草稿'), 'Missing ledger photo preview button')
+      // Toggle SVG demo presets open
+      findButtons(cTree).find((b) => flattenText(b).includes('看看满分草稿长啥样')).props.onClick()
+      cTree = cSlots.main()
+      assert.ok(flattenText(cTree).includes('① 左上角 · 标牌') && findByType(cTree, 'svg').length > 0, 'SVG scratch demo board did not render')
+    } finally {
+      for (const cl of effectCleanups) {
+        try { cl() } catch { /* ignore */ }
+      }
+      globalThis.window = prevWindow
+      globalThis.fetch = prevFetch
+    }
+  } finally {
+    for (const fn of macDispose) fn()
+    for (const fn of winDispose) fn()
+    if (prevCodexDisable === undefined) delete process.env.CODEX_DISABLE
+    else process.env.CODEX_DISABLE = prevCodexDisable
+    if (prevCodexBin === undefined) delete process.env.CODEX_BIN
+    else process.env.CODEX_BIN = prevCodexBin
+    if (prevOaKey === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = prevOaKey
+    if (prevOaBase === undefined) delete process.env.OPENAI_BASE_URL
+    else process.env.OPENAI_BASE_URL = prevOaBase
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+  return '2min/20min cap + 4-check fail-closed + visual SVG demo + hash/problem dedup + scratch-image security + UI verified'
 })
 
 // Summary
