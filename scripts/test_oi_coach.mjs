@@ -3903,9 +3903,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.21, stale wording cleanup & v1.6.21 QR upload assertions
+      // 5. Version 1.6.22, stale wording cleanup & v1.6.22 obj-review split + combo pacing assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.21', 'package.json version must be 1.6.21')
+      assert.equal(pkgJson.version, '1.6.22', 'package.json version must be 1.6.22')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3913,7 +3913,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.21') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.21 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.22') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.22 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3929,21 +3929,23 @@ if (process.platform !== 'win32') {
           idxSrc.includes('handleScratchImage') &&
           idxSrc.includes('listLanIpv4Candidates') &&
           idxSrc.includes('handleQrUploadSession') &&
+          idxSrc.includes('排列组合 / 小规模计数防机械缩数护栏') &&
           idxSrc.includes('讲清正确底层原理') &&
           idxSrc.includes('紧扣第 1 关刚刚讲透的') &&
           idxSrc.includes('六年级数学起点硬护栏') &&
           idxSrc.includes('严禁预设初中/高中/高等数学前置知识'),
-        'index.js must include v1.6.21 QR upload + v1.6.20 scratch-verify + Codex CLI channel + guardrails',
+        'index.js must include v1.6.22 combo anti-shrink + v1.6.21 QR upload + v1.6.20 scratch-verify + Codex CLI channel + guardrails',
       )
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.21'",
+        "APP_VERSION = '1.6.22'",
         'Codex CLI',
         'renderScratchDemoBoard',
         'submitScratchVerify',
         'renderQrSvg',
         'startQrUpload',
+        'isSameSubmissionBatch',
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5495,15 +5497,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.21
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.21'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.21 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.22
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.22'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.22 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.21'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.21 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.22'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.22 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -12240,6 +12242,191 @@ await test('v1.6.21 mobile QR photo upload: ISO QR encoder, LAN IP filtering, ep
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
   }
   return 'ISO QR V1-V6 + LAN IP filter + ephemeral HTTP server security (404/410/400/200/409/close) + RewardsModal SVG QR UI verified'
+})
+
+await test('v1.6.22 new objective submission opens fresh review chat (not stale old chat) & exposes objSubmissionKey in /api/chats', async () => {
+  const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v1622-obj-split-'))
+  const disposers = []
+  const prevWin = globalThis.window
+  const prevDoc = globalThis.document
+  const prevLs = globalThis.localStorage
+  const prevSs = globalThis.sessionStorage
+  const prevFetch = globalThis.fetch
+  const effectCleanups = []
+  try {
+    // 1. Backend /api/chats exposes objSubmissionKey
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'chat_history', '2026-12-15-old1694.json'),
+      JSON.stringify({
+        id: '2026-12-15-old1694',
+        title: '八级客观复盘 · 2024.09',
+        mode: 'coach',
+        subMode: 'gesp8-obj-review',
+        previewQuery: '1694',
+        objSubmissionKey: 'sub-old-1214',
+        updatedAt: '2026-12-15T13:35:00.000Z',
+        messages: [{ role: 'user', text: '旧交卷复盘' }],
+      }),
+      'utf8',
+    )
+    const rMap = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const ret = cb()
+                if (typeof ret === 'function') disposers.push(ret)
+              },
+              webServer: { register: ({ path: p, handler }) => rMap.set(p, handler) },
+            })
+          }
+        },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpDir, enablePrewarm: false },
+    )
+    const { res: rCh, json: jCh } = makeRes()
+    await rMap.get('/dsh-oi-coach/api/chats')(makeReq('GET', '/dsh-oi-coach/api/chats'), rCh)
+    assert.equal(jCh().chats[0].objSubmissionKey, 'sub-old-1214', 'GET /api/chats must expose objSubmissionKey')
+
+    // 2. Frontend launchObjReview starts a BRAND NEW chat when paper has newer submissionKey / latestAt, and resumes when matching!
+    let capDef = null
+    const lsStub = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+    globalThis.localStorage = lsStub
+    globalThis.sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+    globalThis.window = {
+      __ModuleLoader__: { load: (d) => { capDef = d } },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      localStorage: lsStub,
+      sessionStorage: globalThis.sessionStorage,
+    }
+    globalThis.document = {
+      getElementById: () => null,
+      createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {}, focus: () => {} }),
+      head: { appendChild: () => {} },
+      body: { classList: { toggle: () => {}, remove: () => {} } },
+    }
+    new Function(clientCode)()
+    const openedIds = []
+    const startedBodies = []
+    globalThis.fetch = async (u, init = {}) => {
+      const url = String(u)
+      if (url.includes('/overview')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            data: {
+              isWindows: true,
+              totals: {},
+              platforms: [],
+              daily: {},
+              courseNotes: [],
+              openai: { ready: true, model: 'gpt-6.3-astra' },
+              agy: { ready: true },
+              gesp8: {
+                objectivePapers: [
+                  {
+                    pid: '1694',
+                    session: '2024.09',
+                    title: '[GESP202409 八级] 客观题',
+                    attempts: 2,
+                    scaledBest: 42,
+                    latestScaled: 42,
+                    submissionKey: 'sub-new-1221',
+                    latestAt: '2026-12-21T12:38:08.276Z',
+                    wrongQuestions: [2, 3, 7, 12],
+                    wrongDetailPending: false,
+                  },
+                ],
+                programming: [],
+              },
+            },
+          }),
+        }
+      }
+      if (url.includes('/api/chats')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            chats: [
+              {
+                id: '2026-12-15-old1694',
+                title: '八级客观复盘 · 2024.09',
+                mode: 'coach',
+                subMode: 'gesp8-obj-review',
+                previewQuery: '1694',
+                updatedAt: '2026-12-15T13:35:00.000Z',
+              },
+            ],
+          }),
+        }
+      }
+      if (url.includes('/api/chat?id=')) {
+        const id = new URL(url, 'http://127.0.0.1').searchParams.get('id')
+        openedIds.push(id)
+        return { ok: true, status: 200, json: async () => ({ ok: true, chat: { id, title: 'old', mode: 'coach', subMode: 'gesp8-obj-review', previewQuery: '1694', messages: [] } }) }
+      }
+      if (url.includes('/api/agy-chat')) {
+        const body = JSON.parse(String(init.body || '{}'))
+        startedBodies.push(body)
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, chatId: body.chatId, reply: '开始讲新错的第 2 题', model: 'gpt-6.3-astra' }) }
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, preview: { pid: '1694', isObjective: true, submissionKey: 'sub-new-1221', wrongQuestions: [2, 3, 7, 12] } }) }
+    }
+    const mockReact = {
+      Fragment: Symbol('Fragment'),
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+      useSyncExternalStore: (_sub, getSnap) => getSnap(),
+      useEffect: (fn) => {
+        const cl = fn()
+        if (typeof cl === 'function') effectCleanups.push(cl)
+      },
+      useRef: (init) => ({ current: init }),
+      useState: (init) => [init, () => {}],
+    }
+    const mod = capDef.factory(() => mockReact)
+    const slots = {}
+    mod.apply({
+      slots: { inject: (_n, fn) => fn(), register: (m, c) => { slots[m.name] = c } },
+      inject: () => {},
+    })
+    let tree = slots.main()
+    await findButtons(tree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+    tree = slots.main()
+    findButtons(tree).find((b) => flattenText(b).includes('八级冲刺')).props.onClick()
+    tree = slots.main()
+    findButtons(tree).find((b) => flattenText(b).includes('客观题')).props.onClick()
+    tree = slots.main()
+    const reviewBtn = findButtons(tree).find((b) => flattenText(b).includes('慢放复盘'))
+    assert.ok(reviewBtn, 'Missing objective review launch button for #1694')
+    await reviewBtn.props.onClick()
+    await new Promise((r) => setTimeout(r, 25))
+    assert.equal(openedIds.length, 0, `Newer submission MUST NOT resume stale 2026-12-15 chat; openedIds=${openedIds}`)
+    assert.equal(startedBodies.length, 1, 'Newer submission MUST start a fresh /api/agy-chat session')
+    assert.equal(startedBodies[0].objSubmissionKey, 'sub-new-1221', 'Fresh obj review must tag objSubmissionKey')
+    assert.ok(String(startedBodies[0].title || '').includes('42分'), `Expected new attempt title with 42分, got ${startedBodies[0].title}`)
+  } finally {
+    for (const cl of effectCleanups) {
+      try { cl() } catch { /* ignore */ }
+    }
+    for (const d of disposers) d()
+    globalThis.window = prevWin
+    globalThis.document = prevDoc
+    globalThis.localStorage = prevLs
+    globalThis.sessionStorage = prevSs
+    globalThis.fetch = prevFetch
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+  return 'objSubmissionKey in /api/chats + new submission auto-opens fresh review chat verified'
 })
 
 // Summary

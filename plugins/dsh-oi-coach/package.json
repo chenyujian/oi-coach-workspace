@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.21",
+  "version": "1.6.22",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.21：新增「📱 手机扫码拍草稿」（按需局域网安全收图 + 纯离线标准 SVG 二维码，打通奖励账本与上机自检卡双入口），配合 2 分钟/章（日封顶 20 分钟）AI 高标准草稿验真与本机 Codex CLI GPT-6.3 Astra 通道。",
+  "description": "麒麒 OI 学习台 v1.6.22：客观卷新交卷按批次自动新开复盘对话（不再跳回旧对话）、排列组合/小规模计数题防机械缩数直拆结构，并内置手机扫码拍草稿、2 分钟/章草稿账本与 Codex CLI GPT-6.3 Astra 通道。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

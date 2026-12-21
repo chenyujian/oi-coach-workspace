@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.21'
+    const APP_VERSION = '1.6.22'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.22',
+        date: '2026-12-21',
+        items: [
+          '🆕 采纳麒麒建议：客观真题卷有新交卷后，点复盘不再跳回旧对话，而是按最新交卷批次自动新开一条复盘对话专讲本次新错的题（同一次交卷期间依然自动续接，旧记录原样保留在历史栏）！',
+          '🎯 采纳麒麒建议：排列组合与小规模计数题（如 n ≤ 6、5 球放 5 盒错排等）不再机械要求“再换更小数字算一遍”，直接按分步/分类结构直奔重点；即使需要小例子也最多锁定 1 个一次讲穿，绝不反复来回换数绕晕。',
+        ],
+      },
       {
         version: 'v1.6.21',
         date: '2026-12-21',
@@ -2781,6 +2789,7 @@ window.__ModuleLoader__.load({
             title: rec.title || rec.id,
             mode: rec.mode || 'coach',
             subMode: rec.subMode || '',
+            objSubmissionKey: String(rec.objSubmissionKey || ''),
             dailyModelingId: rec.dailyModelingId || '',
             comboLabId: rec.comboLabId || '',
             geoQuadCardId: rec.geoQuadCardId || '',
@@ -3201,8 +3210,12 @@ window.__ModuleLoader__.load({
       ]
       const nowIso = new Date().toISOString()
       const activeObjSubKey =
-        reqSubMode === 'gesp8-obj-review' && state.problemPreview?.isObjective && state.problemPreview?.submissionKey
-          ? String(state.problemPreview.submissionKey).trim()
+        reqSubMode === 'gesp8-obj-review'
+          ? String(
+              opts.objSubmissionKey ||
+                (!isNew && state.agyChat?.objSubmissionKey ? state.agyChat.objSubmissionKey : '') ||
+                (state.problemPreview?.isObjective && state.problemPreview?.submissionKey ? state.problemPreview.submissionKey : ''),
+            ).trim()
           : ''
       const userMsgObj = {
         role: 'user',
@@ -3219,6 +3232,7 @@ window.__ModuleLoader__.load({
               title,
               mode,
               subMode,
+              ...(activeObjSubKey ? { objSubmissionKey: activeObjSubKey } : {}),
               previewQuery: mode === 'parent' ? '' : String(previewQuery || ''),
               turns: 1,
               updatedAt: nowIso,
@@ -3269,6 +3283,7 @@ window.__ModuleLoader__.load({
           title,
           mode,
           subMode,
+          ...(activeObjSubKey ? { objSubmissionKey: activeObjSubKey } : {}),
           dailyModelingId,
           comboLabId,
           geoQuadCardId,
@@ -3540,6 +3555,7 @@ window.__ModuleLoader__.load({
       previewQuery,
       skipProblemContext = false,
       subMode = '',
+      objSubmissionKey = '',
       dailyModelingId = '',
       comboLabId = '',
       geoQuadCardId = '',
@@ -3570,6 +3586,7 @@ window.__ModuleLoader__.load({
           skipProblemContext,
           mode: wantsParent ? 'parent' : 'coach',
           subMode: wantsParent ? '' : subMode,
+          objSubmissionKey: wantsParent ? '' : objSubmissionKey,
           dailyModelingId: wantsParent ? '' : dailyModelingId,
           comboLabId: wantsParent ? '' : comboLabId,
           geoQuadCardId: wantsParent ? '' : geoQuadCardId,
@@ -8076,13 +8093,27 @@ window.__ModuleLoader__.load({
     ) {
       const pidStr = String(paper?.pid || '').trim()
       const sessionStr = String(paper?.session || '').trim()
+      const paperSubKey = String(paper?.submissionKey || '').trim()
+      const paperLatestIso = String(paper?.latestAt || paper?.latestJudgeAt || '').trim()
+      const paperLatestMs = paperLatestIso ? Date.parse(paperLatestIso) : NaN
       const expectedTitle = sessionStr ? `八级客观复盘 · ${sessionStr}` : ''
-      const isSameObjSession = (c) => {
+      const isSameSubmissionBatch = (c) => {
+        const cSubKey = String(c?.objSubmissionKey || '').trim()
+        if (paperSubKey && cSubKey) return cSubKey === paperSubKey
+        if (Number.isFinite(paperLatestMs)) {
+          const cTimeMs = Date.parse(String(c?.updatedAt || c?.createdAt || ''))
+          if (Number.isFinite(cTimeMs) && cTimeMs < paperLatestMs) return false
+        }
+        return true
+      }
+      const isSamePaperOnly = (c) => {
         if (!c || c.mode === 'parent' || c.subMode !== 'gesp8-obj-review') return false
         const cPid = String(c.previewQuery || '').trim()
-        if (pidStr && cPid) return cPid === pidStr
-        return Boolean(expectedTitle && String(c.title || '').trim() === expectedTitle)
+        return pidStr && cPid
+          ? cPid === pidStr
+          : Boolean(expectedTitle && String(c.title || '').trim().startsWith(expectedTitle))
       }
+      const isSameObjSession = (c) => isSamePaperOnly(c) && isSameSubmissionBatch(c)
       if (state.agyChat?.open && isSameObjSession(state.agyChat)) {
         setState({
           tab: 'coach',
@@ -8090,7 +8121,7 @@ window.__ModuleLoader__.load({
           showHistoryRail: false,
           ...(state.problemPreview ? { showProblemPreview: true } : {}),
         })
-        if (!state.problemPreview && pidStr) {
+        if (pidStr && (!state.problemPreview || String(state.problemPreview.submissionKey || '') !== paperSubKey)) {
           void fetchProblemPreview(pidStr, true)
         }
         return
@@ -8106,19 +8137,25 @@ window.__ModuleLoader__.load({
         }
         return
       }
+      const hasOlderSamePaperChat = (state.chatHistory || []).some(isSamePaperOnly)
       const clearedMap = getObjClearedMapForPaper(paper)
       const wrongList = Array.isArray(paper.wrongQuestions) ? paper.wrongQuestions : []
       const firstObjQ = wrongList.find((q) => !clearedMap[String(q)]) ?? wrongList[0] ?? null
       const nextHint = buildObjReviewPromptHint(paper, clearedMap)
+      const latestScore = paper.latestScaled ?? paper.scaledBest ?? '--'
+      const attemptTag = hasOlderSamePaperChat && Number(paper.attempts || 0) >= 2 ? `（第${paper.attempts}交 · ${latestScore}分）` : ''
       return launchCoachSession({
         presetId: 'oi-coach',
         subMode: 'gesp8-obj-review',
-        title: sessionStr ? `八级客观复盘 · ${sessionStr}` : `八级客观复盘 · #${pidStr || '客观卷'}`,
-        displayText: `慢放复盘【${paper.title}】的错题（${firstObjQ ? `先从第 ${firstObjQ} 题切入，` : ''}当前最高折算 ${paper.scaledBest ?? '--'}/50 分）`,
+        objSubmissionKey: paperSubKey,
+        title: sessionStr
+          ? `八级客观复盘 · ${sessionStr}${attemptTag}`
+          : `八级客观复盘 · #${pidStr || '客观卷'}${attemptTag}`,
+        displayText: `慢放复盘【${paper.title}】最新一交的错题（${firstObjQ ? `先从第 ${firstObjQ} 题切入，` : ''}本次折算 ${latestScore}/50 分）`,
         previewQuery: paper.pid,
         autoOpenPreview: true,
         returnNav,
-        prompt: `教练，我刚在信奥李拜天交了【${paper.title}】（题号 ${paper.pid}，折算得分 ${paper.scaledBest ?? '?'}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！${nextHint}`,
+        prompt: `教练，我刚在信奥李拜天交了【${paper.title}】（题号 ${paper.pid}，本次折算得分 ${latestScore}/50 分，目标 ≥ 44/50 分）。请开启【GESP 八级客观卷错题慢放清零模式】，千万别一次性列出整套卷答案！${nextHint}`,
       })
     }
 
