@@ -1,6 +1,16 @@
 {
-  "updatedAt": "2026-12-21T11:00:39.755Z",
+  "updatedAt": "2026-12-21T11:02:15.950Z",
   "items": [
+    {
+      "id": "fb-1797850935950-ffde55",
+      "ts": "2026-12-21T11:02:15.950Z",
+      "category": "feature",
+      "text": "咦？为什么我用不了GPT 6.3 Astra？",
+      "pageTab": "daily",
+      "activeTitle": "WA 排错 · https://www.oiliba",
+      "platform": "win32",
+      "status": "new"
+    },
     {
       "id": "fb-1797850839755-e7edeb",
       "ts": "2026-12-21T11:00:39.755Z",
