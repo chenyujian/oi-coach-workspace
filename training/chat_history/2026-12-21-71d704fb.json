@@ -3,15 +3,15 @@
   "title": "八级客观复盘 · 2026.06",
   "mode": "coach",
   "subMode": "gesp8-obj-review",
-  "model": "gemini-helium-medium",
+  "model": "gpt-6.3-astra",
   "conversationId": "657106e6-3762-42a1-98d3-185d8ab4933a",
   "previewQuery": "2632",
   "activeProbKey": "2632",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-21T10:46:29.709Z",
-  "updatedAt": "2026-12-21T11:03:31.930Z",
+  "updatedAt": "2026-12-21T11:06:31.421Z",
   "messages": [
     {
       "role": "user",
@@ -206,6 +206,26 @@
       "duration": 12,
       "submissionKey": "6b27b088cf964ec37674278a",
       "ts": "2026-12-21T11:03:31.930Z"
+    },
+    {
+      "role": "user",
+      "text": "B",
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T11:06:13.605Z"
+    },
+    {
+      "role": "assistant",
+      "text": "你应该已经算对挑法是「`1` 个 `x²` + `2` 个 `−1/x`」，乘起来确实是 `+1`——但 **B（1）漏了「有几种挑法」**！\n\n看这 3 个括号展开时，哪一个括号出 `x²` 都会凑出常数项：\n- **第 1 个**括号出 `x²`、其余出 `−1/x` → 得 `+1`\n- **第 2 个**括号出 `x²`、其余出 `−1/x` → 得 `+1`\n- **第 3 个**括号出 `x²`、其余出 `−1/x` → 得 `+1`\n\n把这几种全加起来，系数是几（也就是 `C(3, 1)` 或 `C(3, 2)` 等于几）？重新报一次选项 + 算式吧。",
+      "model": "gemini-helium-medium",
+      "duration": 8.4,
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T11:06:23.678Z"
+    },
+    {
+      "role": "user",
+      "text": "C",
+      "submissionKey": "6b27b088cf964ec37674278a",
+      "ts": "2026-12-21T11:06:31.421Z"
     }
   ]
 }
