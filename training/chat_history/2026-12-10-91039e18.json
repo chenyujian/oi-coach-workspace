@@ -24,9 +24,9 @@
   "coachBrake": {
     "turnsLeft": 0
   },
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-10T12:50:42.950Z",
-  "updatedAt": "2026-12-21T11:50:22.096Z",
+  "updatedAt": "2026-12-21T11:54:36.123Z",
   "messages": [
     {
       "role": "user",
@@ -344,6 +344,30 @@
       "model": "gpt-6.3-astra",
       "duration": 23.3,
       "ts": "2026-12-21T11:50:22.096Z"
+    },
+    {
+      "role": "user",
+      "text": "📷 [1 张截图] 请帮我看看图里的问题",
+      "attachments": [
+        {
+          "id": "img-1797853920637-da7cf359.jpg",
+          "mime": "image/jpeg",
+          "label": "27704e80e42502e067d8a2a1ae729bf9.jpg"
+        }
+      ],
+      "ts": "2026-12-21T11:52:00.749Z"
+    },
+    {
+      "role": "assistant",
+      "text": "麒麒，这次看清楚了，刚才确实是我漏看了，抱歉！\n\n✅ ② 数组标牌：看到了 p、pq 的对应关系和其他数组说明。\n✅ ③ 核心手算：看到了 3×3 距离表和手算结果。\n✅ ④ 分段计划：看到了纸张下方的流程箭头。\n\n这三项你确实都写了，不用重写！",
+      "model": "gpt-6.3-astra",
+      "duration": 19.1,
+      "ts": "2026-12-21T11:52:20.204Z"
+    },
+    {
+      "role": "user",
+      "text": "So？",
+      "ts": "2026-12-21T11:54:36.123Z"
     }
   ]
 }
