@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-21-71d704fb",
+  "title": "八级客观复盘 · 2026.06",
+  "mode": "coach",
+  "subMode": "gesp8-obj-review",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "2632",
+  "activeProbKey": "2632",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": true,
+  "createdAt": "2026-12-21T10:46:29.709Z",
+  "updatedAt": "2026-12-21T10:46:29.709Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "慢放复盘【[GESP202606 八级] 客观题】的错题（先从第 1 题切入，当前最高折算 34/50 分）",
+      "ts": "2026-12-21T10:46:29.709Z"
+    }
+  ]
+}
