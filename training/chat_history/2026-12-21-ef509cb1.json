@@ -4,15 +4,15 @@
   "mode": "coach",
   "subMode": "combo-lab-drill",
   "comboLabId": "cb-s4-q4",
-  "model": "gemini-helium-medium",
-  "conversationId": "d5636c7d-c7b1-4571-8462-2832a1b55008",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
   "previewQuery": "",
   "activeProbKey": "",
   "noteFullInjectedFor": {},
   "skipProblemContext": true,
   "pending": false,
   "createdAt": "2026-12-21T11:33:10.091Z",
-  "updatedAt": "2026-12-21T11:34:17.171Z",
+  "updatedAt": "2026-12-21T11:36:07.357Z",
   "messages": [
     {
       "role": "user",
@@ -37,6 +37,18 @@
       "model": "gemini-helium-medium",
       "duration": 8.3,
       "ts": "2026-12-21T11:34:17.171Z"
+    },
+    {
+      "role": "user",
+      "text": "这种题目我最烦了。",
+      "ts": "2026-12-21T11:35:40.018Z"
+    },
+    {
+      "role": "assistant",
+      "text": "三层循环挨个列，确实又烦又容易漏。咱们试试只数个数，不抄三元组。\n\n把总和上限换成 4，只看 `(0, 1, □)`。\n最后一个数不能比 1 小，三个数的和不能超过 4。\n\n**□ 能填哪几个整数？**",
+      "model": "gpt-6.3-astra",
+      "duration": 27.2,
+      "ts": "2026-12-21T11:36:07.357Z"
     }
   ]
 }
