@@ -200,6 +200,9 @@ await test('Route & tool registration completeness', async () => {
     '/dsh-oi-coach/api/chat-image',
     '/dsh-oi-coach/api/scratch-verify',
     '/dsh-oi-coach/api/scratch-image',
+    '/dsh-oi-coach/api/qr-upload/session',
+    '/dsh-oi-coach/api/qr-upload/poll',
+    '/dsh-oi-coach/api/qr-upload/close',
     '/dsh-oi-coach/api/chat-video-upload',
     '/dsh-oi-coach/api/chat-video',
     '/dsh-oi-coach/api/problem-image',
@@ -3900,9 +3903,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.20, stale wording cleanup & v1.6.20 scratch-verify assertions
+      // 5. Version 1.6.21, stale wording cleanup & v1.6.21 QR upload assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.20', 'package.json version must be 1.6.20')
+      assert.equal(pkgJson.version, '1.6.21', 'package.json version must be 1.6.21')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3910,7 +3913,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.20') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.20 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.21') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.21 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3924,19 +3927,23 @@ if (process.platform !== 'win32') {
           idxSrc.includes('executeCodexCliTurn') &&
           idxSrc.includes('handleScratchVerify') &&
           idxSrc.includes('handleScratchImage') &&
+          idxSrc.includes('listLanIpv4Candidates') &&
+          idxSrc.includes('handleQrUploadSession') &&
           idxSrc.includes('讲清正确底层原理') &&
           idxSrc.includes('紧扣第 1 关刚刚讲透的') &&
           idxSrc.includes('六年级数学起点硬护栏') &&
           idxSrc.includes('严禁预设初中/高中/高等数学前置知识'),
-        'index.js must include v1.6.20 scratch-verify + Codex CLI channel + guardrails',
+        'index.js must include v1.6.21 QR upload + v1.6.20 scratch-verify + Codex CLI channel + guardrails',
       )
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.20'",
+        "APP_VERSION = '1.6.21'",
         'Codex CLI',
         'renderScratchDemoBoard',
         'submitScratchVerify',
+        'renderQrSvg',
+        'startQrUpload',
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5488,15 +5495,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.20
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.20'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.20 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.21
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.21'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.21 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.20'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.20 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.21'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.21 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -11946,6 +11953,293 @@ await test('v1.6.20 scratch-paper verify in RewardsModal: 2min/20min cap, 4-chec
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
   }
   return '2min/20min cap + 4-check fail-closed + visual SVG demo + hash/problem dedup + scratch-image security + UI verified'
+})
+
+await test('v1.6.21 mobile QR photo upload: ISO QR encoder, LAN IP filtering, ephemeral HTTP server security & RewardsModal QR SVG UI', async () => {
+  const { encodeQrMatrix, listLanIpv4Candidates, buildQrUploadMobileHtml } = pluginMod
+
+  // 1. ISO 18004 QR encoder sanity across V1..V6 + overflow rejection
+  for (const [sample, minVer] of [
+    ['http://1.2/u/1', 1],
+    ['http://192.168.1.2:80/u/ab', 2],
+    ['http://192.168.3.119:54321/u/0123456789abcdef01234567', 4],
+    ['http://192.168.100.255:65535/u/' + 'a'.repeat(64), 6],
+  ]) {
+    const q = encodeQrMatrix(sample)
+    assert.ok(q.version >= minVer && q.version <= 6, `Unexpected version ${q.version} for len=${sample.length}`)
+    assert.equal(q.rows.length, q.size)
+    assert.equal(q.rows[0].slice(0, 7), '1111111', 'Top-left finder pattern missing')
+    assert.equal(q.rows[q.size - 8][8], '1', 'QR dark module missing')
+  }
+  assert.throws(() => encodeQrMatrix('x'.repeat(120)), /过长/)
+
+  // 2. LAN IP candidate filtering: strips Clash 198.18.x.x, Tailscale 100.64.x.x, link-local, WSL/vEthernet, docker
+  const filtered = listLanIpv4Candidates({
+    lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+    utun4: [{ address: '198.18.0.1', family: 'IPv4', internal: false }],
+    tailscale0: [{ address: '100.88.12.34', family: 'IPv4', internal: false }],
+    'vEthernet (WSL)': [{ address: '172.24.16.1', family: 'IPv4', internal: false }],
+    docker0: [{ address: '172.17.0.1', family: 'IPv4', internal: false }],
+    en0: [{ address: '169.254.12.34', family: 'IPv4', internal: false }],
+    en1: [{ address: '192.168.3.119', family: 'IPv4', internal: false }],
+    eth0: [{ address: '10.0.0.5', family: 'IPv4', internal: false }],
+  })
+  assert.equal(filtered.length, 2, `Expected 2 clean LAN IPs, got ${JSON.stringify(filtered)}`)
+  assert.equal(filtered[0].ip, '192.168.3.119')
+  assert.equal(filtered[0].preferred, true)
+  assert.equal(filtered[1].ip, '10.0.0.5')
+
+  // 3. Mobile HTML sanity
+  const html = buildQrUploadMobileHtml({ token: '0123456789abcdef01234567', maxFiles: 2, title: '拍演草纸<script>' })
+  assert.ok(html.includes('capture="environment"') && !html.includes('<script>拍'), 'Mobile HTML must include rear camera capture & sanitize title')
+
+  // 4. End-to-end ephemeral LAN HTTP server lifecycle & security
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v1621-qr-'))
+  const prevBind = process.env.OI_QR_BIND_HOST
+  const disposers = []
+  try {
+    process.env.OI_QR_BIND_HOST = '127.0.0.1'
+    const rMap = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const ret = cb()
+                if (typeof ret === 'function') disposers.push(ret)
+              },
+              webServer: { register: ({ path: p, handler }) => rMap.set(p, handler) },
+            })
+          }
+        },
+        logger: { info() {}, warn() {}, error() {} },
+      },
+      { workspace: tmpDir, dshHome: tmpDir, simulateWindows: true, enablePrewarm: false },
+    )
+    const sessH = rMap.get('/dsh-oi-coach/api/qr-upload/session')
+    const pollH = rMap.get('/dsh-oi-coach/api/qr-upload/poll')
+    const closeH = rMap.get('/dsh-oi-coach/api/qr-upload/close')
+
+    const { res: rS, out: oS, json: jS } = makeRes()
+    await sessH(makeReq('POST', '/dsh-oi-coach/api/qr-upload/session', { purpose: 'scratch', maxFiles: 1 }), rS)
+    assert.equal(oS.status, 200)
+    const sData = jS()
+    assert.ok(sData.ok && sData.sessionId && sData.port > 0 && sData.candidates.length >= 1)
+    const tokMatch = /\/u\/([a-f0-9]{24})$/.exec(sData.candidates[0].url)
+    assert.ok(tokMatch, `Unexpected QR URL: ${sData.candidates[0].url}`)
+    const token = tokMatch[1]
+    const lanBase = `http://127.0.0.1:${sData.port}`
+
+    const httpReq = (method, urlPath, bodyObj = null) =>
+      new Promise((resolve, reject) => {
+        const bodyStr = bodyObj === null ? null : JSON.stringify(bodyObj)
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: sData.port,
+            path: urlPath,
+            method,
+            headers: bodyStr ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(bodyStr) } : {},
+          },
+          (res) => {
+            const chunks = []
+            res.on('data', (c) => chunks.push(c))
+            res.on('end', () => {
+              const text = Buffer.concat(chunks).toString('utf8')
+              resolve({ status: res.statusCode, headers: res.headers, text, json: () => JSON.parse(text) })
+            })
+          },
+        )
+        req.on('error', reject)
+        if (bodyStr) req.write(bodyStr)
+        req.end()
+      })
+
+    // LAN server MUST block all non-/u/:token paths (never exposes DSH APIs!)
+    const badPathRes = await httpReq('GET', '/dsh-oi-coach/api/overview')
+    assert.equal(badPathRes.status, 404, 'LAN server must return 404 on DSH API paths')
+    const badTokRes = await httpReq('GET', `/u/${'0'.repeat(24)}`)
+    assert.equal(badTokRes.status, 410, 'Unknown token must return 410')
+
+    // Valid GET /u/:token serves mobile upload HTML with CSP & nosniff
+    const pageRes = await httpReq('GET', `/u/${token}`)
+    assert.equal(pageRes.status, 200)
+    assert.equal(pageRes.headers['x-content-type-options'], 'nosniff')
+    assert.ok(String(pageRes.headers['content-security-policy'] || '').includes("default-src 'none'"))
+    assert.ok(pageRes.text.includes('capture="environment"'))
+
+    // POST /u/:token rejects bad PNG magic (400), accepts real PNG (200), rejects overflow (409)
+    const badUpload = await httpReq('POST', `/u/${token}`, {
+      dataUrl: 'data:image/png;base64,AAAAAAAAAAAAAAAAAAAA',
+    })
+    assert.equal(badUpload.status, 400, 'Bad PNG magic must return 400')
+    assert.equal(badUpload.headers['x-content-type-options'], 'nosniff')
+
+    // Malformed JSON -> 400 (not 500)
+    const badJsonStatus = await new Promise((resolve, reject) => {
+      const rq = http.request(
+        { hostname: '127.0.0.1', port: sData.port, path: `/u/${token}`, method: 'POST', headers: { 'content-type': 'application/json' } },
+        (rs) => { rs.resume(); rs.on('end', () => resolve(rs.statusCode)) },
+      )
+      rq.on('error', reject)
+      rq.end('{not-json')
+    })
+    assert.equal(badJsonStatus, 400, 'Malformed JSON on LAN upload must return 400')
+
+    const validPng = Buffer.from(
+      '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc000000301010018dd8db00000000049454e44ae426082',
+      'hex',
+    )
+    const dataUrl = `data:image/png;base64,${validPng.toString('base64')}`
+    const okUpload = await httpReq('POST', `/u/${token}`, { dataUrl, label: 'phone-draft.png' })
+    assert.equal(okUpload.status, 200)
+    const okJson = okUpload.json()
+    assert.equal(okJson.uploadedCount, 1)
+    assert.equal(okJson.done, true)
+
+    const overUpload = await httpReq('POST', `/u/${token}`, { dataUrl })
+    assert.equal(overUpload.status, 409, 'Uploading past maxFiles must return 409')
+
+    // Poll returns uploaded image
+    const { res: rP, out: oP, json: jP } = makeRes()
+    await pollH(makeReq('GET', `/dsh-oi-coach/api/qr-upload/poll?sessionId=${encodeURIComponent(sData.sessionId)}`), rP)
+    assert.equal(oP.status, 200)
+    assert.equal(jP().uploadedCount, 1)
+    assert.equal(jP().files[0].label, 'phone-draft.png')
+    assert.ok(jP().files[0].dataUrl.startsWith('data:image/png;base64,'))
+
+    // Close shuts down LAN server immediately when no sessions remain
+    const { res: rC, out: oC, json: jC } = makeRes()
+    await closeH(makeReq('POST', '/dsh-oi-coach/api/qr-upload/close', { sessionId: sData.sessionId }), rC)
+    assert.equal(oC.status, 200)
+    assert.equal(jC().activeSessions, 0)
+    assert.equal(jC().listening, false)
+
+    // 5. React UI check: clicking 手机扫码拍草稿 inside RewardsModal renders SVG QR & cleans up timer on close
+    const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+    const prevWindow = globalThis.window
+    const prevFetch = globalThis.fetch
+    let capDef = null
+    const effectCleanups = []
+    let closedCalled = false
+    try {
+      globalThis.window = {
+        __ModuleLoader__: { load: (def) => { capDef = def } },
+        location: { origin: 'http://127.0.0.1:4310', pathname: '/oi', search: '' },
+      }
+      new Function(clientCode)()
+      globalThis.fetch = async (url) => {
+        const u = String(url)
+        if (u.includes('/overview')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              data: {
+                isWindows: true,
+                totals: {},
+                platforms: [],
+                daily: {},
+                courseNotes: [],
+                rewards: {
+                  minutesPerStamp: 2,
+                  dailyCapStamps: 10,
+                  dailyCapMinutes: 20,
+                  todayAutoEarned: 0,
+                  todayAutoMinutes: 0,
+                  todayAutoRemaining: 10,
+                  availableStamps: 0,
+                  availableMinutes: 0,
+                  totalEarned: 0,
+                  totalRedeemedStamps: 0,
+                  totalRedeemedMinutes: 0,
+                  weekEarned: 0,
+                  ledger: [],
+                },
+              },
+            }),
+          }
+        }
+        if (u.includes('/qr-upload/session')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              sessionId: 'qrs-ui-test-1234',
+              port: 54321,
+              maxFiles: 1,
+              expiresAt: Date.now() + 300_000,
+              lanFound: true,
+              defaultIp: '192.168.3.119',
+              candidates: [
+                {
+                  name: 'en1',
+                  ip: '192.168.3.119',
+                  preferred: true,
+                  url: 'http://192.168.3.119:54321/u/0123456789abcdef01234567',
+                  qr: encodeQrMatrix('http://192.168.3.119:54321/u/0123456789abcdef01234567'),
+                },
+              ],
+            }),
+          }
+        }
+        if (u.includes('/qr-upload/poll')) {
+          return { ok: true, status: 200, json: async () => ({ ok: true, active: true, expired: false, maxFiles: 1, uploadedCount: 0, files: [] }) }
+        }
+        if (u.includes('/qr-upload/close')) {
+          closedCalled = true
+          return { ok: true, status: 200, json: async () => ({ ok: true, activeSessions: 0, listening: false }) }
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true, chats: [], items: [] }) }
+      }
+      const mockReact = {
+        createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+        useSyncExternalStore: (_sub, getSnap) => getSnap(),
+        useEffect: (fn) => {
+          const cl = fn()
+          if (typeof cl === 'function') effectCleanups.push(cl)
+        },
+        useRef: (init) => ({ current: init }),
+        useState: (init) => [init, () => {}],
+      }
+      const cMod = capDef.factory((id) => (id === 'react' ? mockReact : {}))
+      const cSlots = {}
+      cMod.apply({
+        slots: { inject: (_n, fn) => fn(), register: (m, Cmp) => { cSlots[m.name] = Cmp } },
+        inject: () => {},
+      })
+      let cTree = cSlots.main()
+      await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+      cTree = cSlots.main()
+      findButtons(cTree).find((b) => flattenText(b).includes('🏆 0章 · 0分')).props.onClick()
+      cTree = cSlots.main()
+      const scanBtn = findButtons(cTree).find((b) => flattenText(b).includes('📱 手机扫码拍草稿'))
+      assert.ok(scanBtn, 'Missing 手机扫码拍草稿 button inside RewardsModal')
+      scanBtn.props.onClick()
+      await new Promise((r) => setTimeout(r, 20))
+      cTree = cSlots.main()
+      assert.ok(flattenText(cTree).includes('等待手机扫码上传') && flattenText(cTree).includes('192.168.3.119:54321'), 'QR panel did not open')
+      assert.ok(findByType(cTree, 'svg').length > 0, 'Offline SVG QR code did not render')
+      findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
+      await new Promise((r) => setTimeout(r, 20))
+      assert.equal(closedCalled, true, 'Closing QR panel must call /api/qr-upload/close')
+    } finally {
+      for (const cl of effectCleanups) {
+        try { cl() } catch { /* ignore */ }
+      }
+      globalThis.window = prevWindow
+      globalThis.fetch = prevFetch
+    }
+  } finally {
+    for (const d of disposers) d()
+    if (prevBind === undefined) delete process.env.OI_QR_BIND_HOST
+    else process.env.OI_QR_BIND_HOST = prevBind
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+  return 'ISO QR V1-V6 + LAN IP filter + ephemeral HTTP server security (404/410/400/200/409/close) + RewardsModal SVG QR UI verified'
 })
 
 // Summary

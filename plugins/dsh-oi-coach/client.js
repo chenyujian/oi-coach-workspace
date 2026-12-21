@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.20'
+    const APP_VERSION = '1.6.21'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.21',
+        date: '2026-12-21',
+        items: [
+          '📱 采纳爸爸建议：新增「手机扫码拍草稿」！在「🏆 奖励账本 → 拍今日草稿换章」和「💬 教练室 → 上机前自检卡拍演草纸」两处均支持一键生成离线标准 SVG 二维码，微信或手机相机一扫即可直接调用后置摄像头拍照回传电脑（无需装 App、无需发微信文件）。',
+          '🛡️ 局域网按需安全通道：平时完全关闭，点击扫码才临时开启一次性令牌收图端口（5 分钟自动关闭、传完即停、绝不暴露任何学习台 API 或本地文件），自动过滤 Clash/VPN 虚拟网卡直连家庭 Wi-Fi！',
+        ],
+      },
       {
         version: 'v1.6.20',
         date: '2026-12-21',
@@ -1502,6 +1510,7 @@ window.__ModuleLoader__.load({
       scratchDemoOpen: false,
       scratchDemoTab: 'dp',
       scratchPreviewUrl: '',
+      qrUpload: null,
       showUpgradeRestartModal: false,
       focusMode: (() => {
         try {
@@ -2603,6 +2612,9 @@ window.__ModuleLoader__.load({
             const finalMsgs = Array.isArray(rec.messages) ? rec.messages : state.agyChat.messages
             const polledGate = readCodeGateFromRecord(rec)
             const didPhotoPass = state.agyChat.codeGate?.status !== 'passed' && polledGate?.status === 'passed' && Boolean(polledGate?.passedByPhoto)
+            if (polledGate?.status === 'passed' && state.qrUpload?.target === 'code_gate') {
+              void closeQrUploadSession()
+            }
             setState({
               ...(inf?.error ? { error: inf.error } : {}),
               ...(polledGate?.key && state.agyChat.codeGate?.key && polledGate.key !== state.agyChat.codeGate.key && polledGate.status === 'locked'
@@ -2784,6 +2796,9 @@ window.__ModuleLoader__.load({
             elapsed: inf ? Math.max(0, Math.floor((Date.now() - (inf.startedAt || Date.now())) / 1000)) : 0,
           },
         })
+        if (state.qrUpload?.target === 'code_gate' && state.qrUpload?.targetChatId !== rec.id) {
+          void closeQrUploadSession()
+        }
         if (inf) {
           startInFlightPolling(rec.id, pin)
         }
@@ -2812,6 +2827,9 @@ window.__ModuleLoader__.load({
       if (isParentChat && !pin) return
       const isCurrent = state.agyChat?.chatId === chatId
       if (isCurrent) {
+        if (state.qrUpload?.target === 'code_gate') {
+          void closeQrUploadSession()
+        }
         if (activeAgyAbort) {
           try { activeAgyAbort.abort() } catch { /* ignore */ }
           activeAgyAbort = null
@@ -3077,6 +3095,9 @@ window.__ModuleLoader__.load({
       }
       if (clearMessages) {
         saveActiveChatId('')
+        if (state.qrUpload?.target === 'code_gate') {
+          void closeQrUploadSession()
+        }
       }
       setState({
         ...(clearMessages
@@ -3216,6 +3237,9 @@ window.__ModuleLoader__.load({
         }
       }, 1000)
 
+      if (isNew && state.qrUpload?.target === 'code_gate') {
+        void closeQrUploadSession()
+      }
       setState({
         tab: 'coach',
         error: null,
@@ -3465,6 +3489,9 @@ window.__ModuleLoader__.load({
               }
             : {}),
         })
+        if (res.codeGate?.status === 'passed' && state.qrUpload?.target === 'code_gate') {
+          void closeQrUploadSession()
+        }
         if (didPhotoPass) void loadOverview()
         if ((subMode || state.agyChat?.subMode) === 'gesp8-obj-review') {
           const syncRes = syncObjClearedFromMessages([nextChatMsgs[nextChatMsgs.length - 1]], state.problemPreview, {
@@ -3771,6 +3798,9 @@ window.__ModuleLoader__.load({
 
     function setCodeGateMode(mode) {
       const next = mode === 'photo' ? 'photo' : 'text'
+      if (next !== 'photo' && state.qrUpload?.target === 'code_gate') {
+        void closeQrUploadSession()
+      }
       try {
         if (typeof localStorage !== 'undefined') localStorage.setItem('oi_code_gate_mode_v1', next)
       } catch {
@@ -3786,6 +3816,9 @@ window.__ModuleLoader__.load({
       if (photos.length === 0) {
         setState({ notice: { text: '请先拍一张或粘贴你的手写演草纸照片（含数组标牌和小数字手算过程）再交验卡' } })
         return
+      }
+      if (state.qrUpload?.target === 'code_gate') {
+        void closeQrUploadSession()
       }
       const note = String(state.codeGatePhotoNote || '').trim()
       const displayText = [
@@ -3943,6 +3976,7 @@ window.__ModuleLoader__.load({
                   const nextImgs = await readAndCompressImages(files, state.codeGatePhotos || [], 3)
                   e.target.value = ''
                   if (state.agyChat?.chatId !== targetChatId || state.agyChat?.codeGate?.status === 'passed') return
+                  if (nextImgs.length >= 3 && state.qrUpload?.target === 'code_gate') void closeQrUploadSession()
                   setState({ codeGatePhotos: nextImgs })
                 },
               }),
@@ -3958,6 +3992,7 @@ window.__ModuleLoader__.load({
                       const targetChatId = state.agyChat?.chatId
                       const nextImgs = await readAndCompressImages(imgs, state.codeGatePhotos || [], 3)
                       if (state.agyChat?.chatId !== targetChatId || state.agyChat?.codeGate?.status === 'passed') return
+                      if (nextImgs.length >= 3 && state.qrUpload?.target === 'code_gate') void closeQrUploadSession()
                       setState({ codeGatePhotos: nextImgs })
                     }
                   },
@@ -3970,10 +4005,27 @@ window.__ModuleLoader__.load({
                     disabled: chat.sending,
                     onClick: () => photoInputRef?.current?.click?.(),
                   },
-                  photos.length > 0 ? `📷 再加一张草稿 (${photos.length}/3)` : '📷 选择 / 拍摄演草纸照片',
+                  photos.length > 0 ? `📷 再加一张草稿 (${photos.length}/3)` : '📷 选择电脑照片',
                 ),
-                h('span', { style: { fontSize: 12, color: C.sub } }, '也可把照片 Ctrl+V 直接粘贴到下方输入框，最多 3 张'),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: st.qrUpload?.target === 'code_gate' && st.qrUpload?.targetChatId === chat.chatId ? 'oi-btn oi-btn-primary' : 'oi-btn',
+                    disabled: chat.sending || photos.length >= 3,
+                    onClick: () => {
+                      if (st.qrUpload?.target === 'code_gate' && st.qrUpload?.targetChatId === chat.chatId) {
+                        void closeQrUploadSession()
+                      } else {
+                        void startQrUpload('code_gate', Math.max(1, 3 - photos.length))
+                      }
+                    },
+                  },
+                  st.qrUpload?.target === 'code_gate' && st.qrUpload?.targetChatId === chat.chatId ? '📱 收起手机扫码' : '📱 手机扫码拍草稿',
+                ),
+                h('span', { style: { fontSize: 12, color: C.sub } }, '也支持 Ctrl+V 直接粘贴，最多 3 张'),
               ),
+              st.qrUpload?.target === 'code_gate' && st.qrUpload?.targetChatId === chat.chatId ? renderQrUploadPanel(st.qrUpload) : null,
               renderStrip
                 ? renderStrip(photos, {
                     removable: true,
@@ -8373,6 +8425,9 @@ window.__ModuleLoader__.load({
         setState({ scratchVerifyError: '请先拍照上传或 Ctrl+V 粘贴一张手写演草纸照片' })
         return
       }
+      if (state.qrUpload?.target === 'scratch') {
+        void closeQrUploadSession()
+      }
       const dpEpoch = ++dailyPlanEpoch
       setState({ scratchVerifyBusy: true, scratchVerifyError: '', scratchVerifyResult: null })
       try {
@@ -8406,6 +8461,328 @@ window.__ModuleLoader__.load({
           scratchVerifyError: err?.message || String(err),
         })
       }
+    }
+
+    let qrPollTimer = null
+    let qrSessionSeq = 0
+
+    function stopQrPolling() {
+      if (qrPollTimer) {
+        clearInterval(qrPollTimer)
+        qrPollTimer = null
+      }
+    }
+
+    async function closeQrUploadSession(silent = false) {
+      qrSessionSeq += 1
+      stopQrPolling()
+      const sid = state.qrUpload?.sessionId || ''
+      if (!silent && state.qrUpload) {
+        setState({ qrUpload: null })
+      }
+      if (sid) {
+        try {
+          await fetchJson(`${API}/qr-upload/close`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId: sid }),
+          })
+        } catch {
+          // best-effort close
+        }
+      }
+    }
+
+    async function pollQrUploadOnce(sessionId, seq) {
+      if (!sessionId || seq !== qrSessionSeq || state.qrUpload?.sessionId !== sessionId) return
+      try {
+        const res = await fetchJson(`${API}/qr-upload/poll?sessionId=${encodeURIComponent(sessionId)}`)
+        if (seq !== qrSessionSeq || state.qrUpload?.sessionId !== sessionId) return
+        const cur = state.qrUpload
+        if (!cur) return
+        if (!res.active || res.expired) {
+          stopQrPolling()
+          setState({ qrUpload: { ...cur, expired: true } })
+          return
+        }
+        const files = Array.isArray(res.files) ? res.files : []
+        const seen = { ...(cur.seenIds || {}) }
+        const fresh = files.filter((f) => f && f.id && f.dataUrl && !seen[f.id])
+        if (fresh.length === 0) return
+        for (const f of fresh) seen[f.id] = true
+
+        if (cur.target === 'scratch') {
+          const picked = fresh[fresh.length - 1]
+          setState({
+            scratchVerifyImage: { dataUrl: picked.dataUrl, label: picked.label || '手机拍草稿' },
+            scratchVerifyError: '',
+            scratchVerifyResult: null,
+            qrUpload: { ...cur, seenIds: seen, uploadedCount: files.length },
+            notice: { text: '📱 已收到手机拍的草稿照片！直接点「✨ 提交 AI 高标准验草稿」即可。' },
+          })
+          if (files.length >= cur.maxFiles) {
+            void closeQrUploadSession()
+          }
+        } else if (cur.target === 'code_gate') {
+          if (state.agyChat?.chatId !== cur.targetChatId || state.agyChat?.codeGate?.status === 'passed') {
+            void closeQrUploadSession()
+            return
+          }
+          const prevPhotos = Array.isArray(state.codeGatePhotos) ? state.codeGatePhotos : []
+          const nextPhotos = [
+            ...prevPhotos,
+            ...fresh.map((f) => ({ dataUrl: f.dataUrl, label: f.label || '手机拍草稿' })),
+          ].slice(0, 3)
+          setState({
+            codeGatePhotos: nextPhotos,
+            qrUpload: { ...cur, seenIds: seen, uploadedCount: files.length },
+            notice: { text: `📱 已收到手机拍的演草纸照片（当前 ${nextPhotos.length}/3 张）！` },
+          })
+          if (nextPhotos.length >= 3 || files.length >= cur.maxFiles) {
+            void closeQrUploadSession()
+          }
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    }
+
+    async function startQrUpload(target = 'scratch', maxFiles = 1) {
+      const seq = ++qrSessionSeq
+      stopQrPolling()
+      const prevSid = state.qrUpload?.sessionId || ''
+      const targetChatId = target === 'code_gate' ? String(state.agyChat?.chatId || '') : ''
+      setState({
+        qrUpload: {
+          target,
+          targetChatId,
+          busy: true,
+          error: '',
+          expired: false,
+          sessionId: '',
+          maxFiles,
+          lanFound: true,
+          selectedIp: '',
+          candidates: [],
+          uploadedCount: 0,
+          seenIds: {},
+        },
+      })
+      if (prevSid) {
+        void fetchJson(`${API}/qr-upload/close`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId: prevSid }),
+        }).catch(() => {})
+      }
+      try {
+        const res = await fetchJson(`${API}/qr-upload/session`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ purpose: target, maxFiles }),
+        })
+        if (seq !== qrSessionSeq) {
+          if (res?.sessionId) {
+            void fetchJson(`${API}/qr-upload/close`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sessionId: res.sessionId }),
+            }).catch(() => {})
+          }
+          return
+        }
+        setState({
+          qrUpload: {
+            target,
+            targetChatId,
+            busy: false,
+            error: '',
+            expired: false,
+            sessionId: res.sessionId,
+            port: res.port,
+            maxFiles: res.maxFiles || maxFiles,
+            expiresAt: res.expiresAt,
+            lanFound: Boolean(res.lanFound),
+            selectedIp: res.defaultIp || res.candidates?.[0]?.ip || '',
+            candidates: Array.isArray(res.candidates) ? res.candidates : [],
+            uploadedCount: 0,
+            seenIds: {},
+          },
+        })
+        stopQrPolling()
+        qrPollTimer = setInterval(() => {
+          void pollQrUploadOnce(res.sessionId, seq)
+        }, 1200)
+      } catch (err) {
+        if (seq !== qrSessionSeq) return
+        setState({
+          qrUpload: {
+            target,
+            targetChatId,
+            busy: false,
+            error: err?.message || String(err),
+            expired: false,
+            sessionId: '',
+            maxFiles,
+            lanFound: false,
+            selectedIp: '',
+            candidates: [],
+            uploadedCount: 0,
+            seenIds: {},
+          },
+        })
+      }
+    }
+
+    function renderQrSvg(qr, pxSize = 172) {
+      if (!qr || !Array.isArray(qr.rows) || qr.rows.length === 0) return null
+      const n = qr.rows.length
+      const quiet = 4
+      const total = n + quiet * 2
+      const rects = []
+      for (let y = 0; y < n; y += 1) {
+        const row = String(qr.rows[y] || '')
+        let runStart = -1
+        for (let x = 0; x <= n; x += 1) {
+          const dark = x < n && row[x] === '1'
+          if (dark && runStart === -1) runStart = x
+          else if (!dark && runStart !== -1) {
+            rects.push(
+              h('rect', {
+                key: `${y}-${runStart}`,
+                x: runStart + quiet,
+                y: y + quiet,
+                width: x - runStart,
+                height: 1,
+                fill: '#0f172a',
+              }),
+            )
+            runStart = -1
+          }
+        }
+      }
+      return h(
+        'svg',
+        {
+          viewBox: `0 0 ${total} ${total}`,
+          width: pxSize,
+          height: pxSize,
+          shapeRendering: 'crispEdges',
+          style: {
+            display: 'block',
+            background: '#ffffff',
+            borderRadius: 10,
+            border: '1px solid #cbd5e1',
+            flexShrink: 0,
+          },
+        },
+        h('rect', { x: 0, y: 0, width: total, height: total, fill: '#ffffff' }),
+        ...rects,
+      )
+    }
+
+    function renderQrUploadPanel(qrSt) {
+      if (!qrSt) return null
+      const cands = Array.isArray(qrSt.candidates) ? qrSt.candidates : []
+      const activeCand = cands.find((c) => c.ip === qrSt.selectedIp) || cands[0] || null
+      return h(
+        'div',
+        {
+          className: 'oi-card-flat',
+          style: {
+            padding: '12px 14px',
+            borderColor: C.accent,
+            background: C.panel || C.bg,
+            display: 'grid',
+            gap: 10,
+          },
+        },
+        h(
+          'div',
+          { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+          h('strong', { style: { fontSize: 13, color: C.accent } }, '📱 手机微信 / 相机扫码拍草稿（局域网直传）'),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 6 } },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'oi-btn',
+                style: { fontSize: 11.5, padding: '2px 8px' },
+                disabled: Boolean(qrSt.busy),
+                onClick: () => void startQrUpload(qrSt.target, qrSt.maxFiles || 1),
+              },
+              '🔄 刷新二维码',
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'oi-btn oi-btn-ghost',
+                style: { fontSize: 11.5, padding: '2px 8px' },
+                onClick: () => void closeQrUploadSession(),
+              },
+              '关闭',
+            ),
+          ),
+        ),
+        qrSt.busy
+          ? h('div', { style: { fontSize: 12.5, color: C.sub, padding: '12px 0' } }, '⏳ 正在开启临时扫码收图通道...')
+          : qrSt.error
+            ? h('div', { style: { fontSize: 12.5, color: '#dc2626' } }, `⚠️ ${qrSt.error}`)
+            : qrSt.expired
+              ? h(
+                  'div',
+                  { style: { fontSize: 12.5, color: '#b45309' } },
+                  '⏳ 本次二维码已超过 5 分钟自动关闭，点右上角「🔄 刷新二维码」即可重新生成。',
+                )
+              : h(
+                  'div',
+                  { style: { display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' } },
+                  activeCand?.qr ? renderQrSvg(activeCand.qr, 172) : null,
+                  h(
+                    'div',
+                    { style: { flex: '1 1 220px', display: 'grid', gap: 6, fontSize: 12.5, lineHeight: 1.55 } },
+                    !qrSt.lanFound
+                      ? h(
+                          'div',
+                          { style: { color: '#dc2626', fontWeight: 700 } },
+                          '⚠️ 暂未检测到 Wi-Fi 局域网 IP，请先让电脑和手机连上同一个家庭 Wi-Fi，再点「🔄 刷新二维码」。',
+                        )
+                      : h(
+                          'div',
+                          { style: { fontWeight: 700, color: C.ok } },
+                          `⏳ 等待手机扫码上传（已收到 ${qrSt.uploadedCount || 0}/${qrSt.maxFiles || 1} 张 · 5 分钟有效）`,
+                        ),
+                    h('div', { style: { color: C.text } }, '1. 手机打开微信扫一扫或系统相机，对准左侧二维码；'),
+                    h('div', { style: { color: C.text } }, '2. 点击手机页面「📷 打开摄像头拍草稿」拍清演草纸，1 秒自动传回电脑；'),
+                    h('div', { style: { fontSize: 11.5, color: C.sub } }, '提示：手机和电脑需连同一 Wi-Fi；Windows 首次使用若弹防火墙请勾选允许「专用网络」。传完后通道自动关闭，安全不暴露任何本地文件。'),
+                    cands.length > 1
+                      ? h(
+                          'div',
+                          { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 2 } },
+                          h('span', { style: { fontSize: 11.5, color: C.sub } }, '切换网卡 IP：'),
+                          ...cands.map((c) =>
+                            h(
+                              'button',
+                              {
+                                key: `lan-${c.ip}`,
+                                type: 'button',
+                                className: activeCand?.ip === c.ip ? 'oi-chip oi-chip-active' : 'oi-chip',
+                                style: { fontSize: 11 },
+                                onClick: () => setState({ qrUpload: { ...qrSt, selectedIp: c.ip } }),
+                              },
+                              `${c.name} · ${c.ip}`,
+                            ),
+                          ),
+                        )
+                      : activeCand
+                        ? h('div', { style: { fontSize: 11, color: C.sub, fontFamily: 'monospace' } }, `局域网地址：${activeCand.ip}:${qrSt.port}`)
+                        : null,
+                  ),
+                ),
+      )
     }
 
     async function launchDailyPlanAction(item, data) {
@@ -12442,7 +12819,13 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: 'oi-modal-bg', onClick: () => setState({ showRewardsModal: false, scratchPreviewUrl: '' }) },
+        {
+          className: 'oi-modal-bg',
+          onClick: () => {
+            if (state.qrUpload?.target === 'scratch') void closeQrUploadSession()
+            setState({ showRewardsModal: false, scratchPreviewUrl: '' })
+          },
+        },
         h(
           'div',
           {
@@ -12463,7 +12846,18 @@ window.__ModuleLoader__.load({
               },
             },
             h('div', { style: { fontWeight: 800, fontSize: 15.5 } }, '🏆 演草纸奖励账本（草稿章兑换游戏时间）'),
-            h('button', { type: 'button', className: 'oi-btn oi-btn-ghost', onClick: () => setState({ showRewardsModal: false, scratchPreviewUrl: '' }) }, '关闭'),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'oi-btn oi-btn-ghost',
+                onClick: () => {
+                  if (state.qrUpload?.target === 'scratch') void closeQrUploadSession()
+                  setState({ showRewardsModal: false, scratchPreviewUrl: '' })
+                },
+              },
+              '关闭',
+            ),
           ),
           h(
             'div',
@@ -12629,7 +13023,7 @@ window.__ModuleLoader__.load({
                     className: 'oi-btn',
                     style: { fontSize: 12, padding: '6px 12px', cursor: verifyBusy ? 'not-allowed' : 'pointer' },
                   },
-                  st.scratchVerifyImage ? '🔄 换一张草稿照' : '📷 选择草稿照片（也支持 Ctrl+V 粘贴）',
+                  st.scratchVerifyImage ? '🔄 换一张草稿照' : '📷 电脑选图 / Ctrl+V',
                   h('input', {
                     type: 'file',
                     accept: 'image/png,image/jpeg,image/webp',
@@ -12640,6 +13034,23 @@ window.__ModuleLoader__.load({
                       e.target.value = ''
                     },
                   }),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: st.qrUpload?.target === 'scratch' ? 'oi-btn oi-btn-primary' : 'oi-btn',
+                    style: { fontSize: 12, padding: '6px 12px' },
+                    disabled: verifyBusy,
+                    onClick: () => {
+                      if (st.qrUpload?.target === 'scratch') {
+                        void closeQrUploadSession()
+                      } else {
+                        void startQrUpload('scratch', 1)
+                      }
+                    },
+                  },
+                  st.qrUpload?.target === 'scratch' ? '📱 收起手机扫码' : '📱 手机扫码拍草稿',
                 ),
                 h(
                   'button',
@@ -12666,6 +13077,7 @@ window.__ModuleLoader__.load({
                     )
                   : null,
               ),
+              st.qrUpload?.target === 'scratch' ? renderQrUploadPanel(st.qrUpload) : null,
               st.scratchVerifyImage?.dataUrl
                 ? h(
                     'div',
@@ -16073,6 +16485,13 @@ window.__ModuleLoader__.load({
         if (!hasLiveLocalStream && resumeId && (!state.agyChat?.open || (state.agyChat?.sending && !inFlightPollTimer))) {
           void openChatFromHistory(resumeId)
         }
+        if (state.qrUpload?.sessionId && !state.qrUpload.expired && !state.qrUpload.busy && !qrPollTimer) {
+          const resumeQrSid = state.qrUpload.sessionId
+          const resumeQrSeq = qrSessionSeq
+          qrPollTimer = setInterval(() => {
+            void pollQrUploadOnce(resumeQrSid, resumeQrSeq)
+          }, 1200)
+        }
         const timer = setInterval(() => {
           void pollSyncStatus()
         }, 45_000)
@@ -16080,6 +16499,7 @@ window.__ModuleLoader__.load({
           clearInterval(timer)
           stopInFlightPolling()
           stopOjUnlockPolling()
+          stopQrPolling()
           clearTransientNoticeTimers()
         }
       }, [])

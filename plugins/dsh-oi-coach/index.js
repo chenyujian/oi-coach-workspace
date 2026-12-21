@@ -9,7 +9,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
@@ -20,6 +20,9 @@ import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
 import { createReviewCenter, reviewStatement } from './review-center.js'
+import { encodeQrMatrix } from './qr-code.js'
+
+export { encodeQrMatrix }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_WORKSPACE = path.resolve(__dirname, '..', '..')
@@ -2965,6 +2968,181 @@ export function sanitizePaperDrills(raw) {
     }
   }
   return out
+}
+
+const VIRTUAL_IFACE_NAME_RE =
+  /^(?:lo\d*|utun\d*|tun\d*|tap\d*|wg\d*|tailscale\d*|zerotier|zt\w*|docker\d*|br-|veth|vmnet\d*|vboxnet\d*|wsl|hyper-v|vethernet|mihomo|clash|meta|sing-box|nekobox|hamachi|npcap|loopback)|(?:virtual|vpn|tunnel|wsl|docker|clash|mihomo|tailscale|vmware|virtualbox|hyper-v|zerotier|vethernet)/i
+
+const PREFERRED_LAN_IFACE_RE = /^(?:en\d+|eth\d+|wlan\d*|wi-?fi|ethernet|以太网|本地连接)/i
+
+export function listLanIpv4Candidates(ifaces = os.networkInterfaces()) {
+  const scored = []
+  const seenIp = new Set()
+  for (const [rawName, list] of Object.entries(ifaces || {})) {
+    const name = String(rawName || '').trim()
+    if (!Array.isArray(list) || VIRTUAL_IFACE_NAME_RE.test(name)) continue
+    for (const info of list) {
+      if (!info || info.internal) continue
+      const fam = info.family === 'IPv4' || info.family === 4
+      if (!fam) continue
+      const ip = String(info.address || '').trim()
+      if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip) || seenIp.has(ip)) continue
+      const parts = ip.split('.').map(Number)
+      if (parts.some((p) => !Number.isInteger(p) || p < 0 || p > 255)) continue
+      const [a, b] = parts
+      // Skip loopback (127/8), link-local (169.254/16), Clash/TUN benchmark (198.18/15), CGNAT/Tailscale (100.64/10)
+      if (a === 127 || (a === 169 && b === 254) || (a === 198 && (b === 18 || b === 19)) || (a === 100 && b >= 64 && b <= 127)) {
+        continue
+      }
+      let score = 0
+      if (a === 192 && b === 168) score = 100
+      else if (a === 10) score = 80
+      else if (a === 172 && b >= 16 && b <= 31) score = b === 17 ? 20 : 60
+      else continue
+      if (PREFERRED_LAN_IFACE_RE.test(name)) score += 15
+      seenIp.add(ip)
+      scored.push({ name, ip, score })
+    }
+  }
+  scored.sort((x, y) => y.score - x.score || x.ip.localeCompare(y.ip))
+  return scored.slice(0, 4).map(({ name, ip }, idx) => ({ name, ip, preferred: idx === 0 }))
+}
+
+export function buildQrUploadMobileHtml({ token, maxFiles = 1, title = '拍手写演草纸传给电脑' } = {}) {
+  const safeToken = /^[a-f0-9]{24,64}$/i.test(String(token || '')) ? String(token) : ''
+  const clampedMax = Math.max(1, Math.min(3, Math.round(Number(maxFiles) || 1)))
+  const safeTitle = String(title || '拍手写演草纸传给电脑')
+    .replace(/[<>&"'`]/g, '')
+    .trim()
+    .slice(0, 40)
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>${safeTitle}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f8fafc; color: #0f172a; padding: 18px 16px 32px; }
+  .card { max-width: 460px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 20px 18px; box-shadow: 0 8px 24px rgba(15,23,42,.08); border: 1px solid #e2e8f0; }
+  h1 { margin: 0 0 6px; font-size: 19px; color: #047857; }
+  .sub { font-size: 13px; color: #475569; line-height: 1.55; margin: 0 0 16px; }
+  .tips { background: #fffbeb; border: 1px dashed #f59e0b; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: #78350f; line-height: 1.55; margin-bottom: 16px; }
+  .btn { display: block; width: 100%; text-align: center; padding: 14px 16px; border-radius: 12px; font-size: 16px; font-weight: 700; border: none; cursor: pointer; margin-bottom: 10px; }
+  .btn-primary { background: #10b981; color: #fff; }
+  .btn-secondary { background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; font-size: 14.5px; padding: 12px 16px; }
+  .btn:disabled { opacity: .55; }
+  input[type=file] { display: none; }
+  #status { margin-top: 12px; font-size: 14px; font-weight: 600; line-height: 1.55; padding: 10px 12px; border-radius: 10px; display: none; }
+  .st-info { background: #eff6ff; color: #1d4ed8; }
+  .st-ok { background: #ecfdf5; color: #047857; }
+  .st-err { background: #fef2f2; color: #b91c1c; }
+  #preview { display: none; max-width: 100%; max-height: 280px; margin: 12px auto 0; border-radius: 10px; border: 1px solid #cbd5e1; object-fit: contain; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>📷 ${safeTitle}</h1>
+  <p class="sub">手机与电脑处于同一局域网安全直连，最多可传 <b>${clampedMax}</b> 张清晰草稿照，传完即自动断开。</p>
+  <div class="tips">
+    拍照小贴士：请把演草纸<b>放平拍正</b>、光线充足，让纸上的<b>题号标牌 + 画图/手算步骤</b>都能清楚看到。
+  </div>
+  <label class="btn btn-primary" id="camLabel">📷 打开摄像头拍草稿<input id="camInput" type="file" accept="image/*" capture="environment" /></label>
+  <label class="btn btn-secondary" id="galLabel">🖼️ 从手机相册选一张<input id="galInput" type="file" accept="image/*" /></label>
+  <div id="status"></div>
+  <img id="preview" alt="草稿预览" />
+</div>
+<script>
+(function () {
+  var TOKEN = ${JSON.stringify(safeToken)};
+  var MAX_FILES = ${clampedMax};
+  var uploaded = 0;
+  var busy = false;
+  var camInput = document.getElementById('camInput');
+  var galInput = document.getElementById('galInput');
+  var statusEl = document.getElementById('status');
+  var previewEl = document.getElementById('preview');
+
+  function showStatus(kind, msg) {
+    statusEl.className = 'st-' + kind;
+    statusEl.textContent = msg;
+    statusEl.style.display = 'block';
+  }
+
+  function compressFile(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onerror = function () { reject(new Error('读取照片失败')); };
+      fr.onload = function () {
+        var rawUrl = String(fr.result || '');
+        var img = new Image();
+        img.onerror = function () { resolve(rawUrl); };
+        img.onload = function () {
+          try {
+            var maxDim = 1400;
+            var scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+            var w = Math.max(1, Math.round((img.width || 1) * scale));
+            var h = Math.max(1, Math.round((img.height || 1) * scale));
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.80));
+          } catch (e) {
+            resolve(rawUrl);
+          }
+        };
+        img.src = rawUrl;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  async function handleFile(file) {
+    if (!file || busy) return;
+    if (uploaded >= MAX_FILES) {
+      showStatus('ok', '✅ 已达到本次上限（' + MAX_FILES + ' 张），请回到电脑端查看！');
+      return;
+    }
+    busy = true;
+    showStatus('info', '⏳ 正在压缩并传给电脑，请稍等 1~2 秒...');
+    try {
+      var dataUrl = await compressFile(file);
+      previewEl.src = dataUrl;
+      previewEl.style.display = 'block';
+      var res = await fetch('/u/' + TOKEN, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dataUrl: dataUrl, label: (file.name || '手机拍草稿').slice(0, 48) })
+      });
+      var j = await res.json().catch(function () { return {}; });
+      if (!res.ok || !j.ok) throw new Error(j.error || ('上传失败 HTTP ' + res.status));
+      uploaded = Number(j.uploadedCount || (uploaded + 1));
+      if (uploaded >= MAX_FILES) {
+        showStatus('ok', '✅ 已成功传到电脑（' + uploaded + '/' + MAX_FILES + ' 张）！可以放下手机，回电脑提交验真啦。');
+        camInput.disabled = true;
+        galInput.disabled = true;
+      } else {
+        showStatus('ok', '✅ 第 ' + uploaded + ' 张已传到电脑！还可以再拍 ' + (MAX_FILES - uploaded) + ' 张，或直接回电脑提交。');
+      }
+    } catch (err) {
+      showStatus('err', '⚠️ ' + (err && err.message ? err.message : String(err)));
+    } finally {
+      busy = false;
+      camInput.value = '';
+      galInput.value = '';
+    }
+  }
+
+  camInput.addEventListener('change', function (e) { if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]); });
+  galInput.addEventListener('change', function (e) { if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]); });
+})();
+</script>
+</body>
+</html>`
 }
 
 const REWARD_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -6459,9 +6637,384 @@ export function apply(ctx, config) {
     }
     activeChatJobs.clear()
     destroyAllWarmWorkers()
+    closeLanQrServer()
   }
 
   ctx.on?.('dispose', cleanupRuntimeResources)
+
+  // 按需启停的局域网临时扫码收图服务（平时完全关闭；仅收 1~3 张合法图片，不暴露任何学习台 API 或本地文件）
+  const QR_SESSION_TTL_MS = 5 * 60 * 1000
+  const QR_MAX_ACTIVE_SESSIONS = 4
+  const QR_MAX_IP_RATE_ENTRIES = 512
+  const qrUploadState = {
+    server: null,
+    pendingServer: null,
+    gen: 0,
+    port: 0,
+    startingPromise: null,
+    sweepTimer: null,
+    sessions: new Map(),
+    tokenToSessionId: new Map(),
+    ipRate: new Map(),
+  }
+
+  function sendLanJson(res, payload, status = 200) {
+    const body = JSON.stringify(payload)
+    res.writeHead(status, {
+      'content-type': 'application/json; charset=utf-8',
+      'content-length': String(Buffer.byteLength(body)),
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store',
+    })
+    res.end(body)
+  }
+
+  function closeLanQrServer() {
+    qrUploadState.gen += 1
+    if (qrUploadState.sweepTimer) {
+      clearInterval(qrUploadState.sweepTimer)
+      qrUploadState.sweepTimer = null
+    }
+    const srv = qrUploadState.server
+    const pendingSrv = qrUploadState.pendingServer
+    qrUploadState.server = null
+    qrUploadState.pendingServer = null
+    qrUploadState.port = 0
+    qrUploadState.startingPromise = null
+    qrUploadState.sessions.clear()
+    qrUploadState.tokenToSessionId.clear()
+    qrUploadState.ipRate.clear()
+    for (const s of [srv, pendingSrv]) {
+      if (!s) continue
+      try {
+        s.close()
+        s.closeAllConnections?.()
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  function pruneExpiredQrSessions() {
+    const now = Date.now()
+    for (const [sid, sess] of qrUploadState.sessions.entries()) {
+      if (now >= sess.expiresAt) {
+        qrUploadState.sessions.delete(sid)
+        qrUploadState.tokenToSessionId.delete(sess.token)
+      }
+    }
+    for (const [ip, rec] of qrUploadState.ipRate.entries()) {
+      if (now >= rec.resetAt) qrUploadState.ipRate.delete(ip)
+    }
+    if (qrUploadState.sessions.size === 0 && (qrUploadState.server || qrUploadState.pendingServer)) {
+      closeLanQrServer()
+    }
+  }
+
+  async function ensureLanQrServer() {
+    if (qrUploadState.server && qrUploadState.port > 0) return qrUploadState.port
+    if (qrUploadState.startingPromise) return qrUploadState.startingPromise
+    const myGen = qrUploadState.gen
+    qrUploadState.startingPromise = new Promise((resolve, reject) => {
+      const srv = http.createServer(async (req, res) => {
+        try {
+          const remoteIp = String(req.socket?.remoteAddress || 'unknown')
+          const now = Date.now()
+          const rEntry = qrUploadState.ipRate.get(remoteIp)
+          if (!rEntry || now >= rEntry.resetAt) {
+            if (!rEntry && qrUploadState.ipRate.size >= QR_MAX_IP_RATE_ENTRIES) {
+              for (const [k, rec] of qrUploadState.ipRate.entries()) {
+                if (now >= rec.resetAt) qrUploadState.ipRate.delete(k)
+              }
+              if (qrUploadState.ipRate.size >= QR_MAX_IP_RATE_ENTRIES) {
+                const oldestIp = qrUploadState.ipRate.keys().next().value
+                if (oldestIp !== undefined) qrUploadState.ipRate.delete(oldestIp)
+              }
+            }
+            qrUploadState.ipRate.set(remoteIp, { count: 1, resetAt: now + 60_000 })
+          } else {
+            rEntry.count += 1
+            if (rEntry.count > 40) {
+              res.writeHead(429, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' })
+              res.end('请求过于频繁，请稍后再试')
+              return
+            }
+          }
+
+          const urlObj = new URL(req.url || '/', 'http://localhost')
+          const m = /^\/u\/([a-f0-9]{24,64})$/i.exec(urlObj.pathname)
+          if (!m) {
+            res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' })
+            res.end('Not Found')
+            return
+          }
+          const reqToken = m[1].toLowerCase()
+          const sid = qrUploadState.tokenToSessionId.get(reqToken)
+          const sess = sid ? qrUploadState.sessions.get(sid) : null
+          const method = String(req.method || 'GET').toUpperCase()
+
+          if (!sess || now >= sess.expiresAt) {
+            if (sess) {
+              qrUploadState.sessions.delete(sid)
+              qrUploadState.tokenToSessionId.delete(reqToken)
+            }
+            if (method === 'GET') {
+              res.writeHead(410, {
+                'content-type': 'text/html; charset=utf-8',
+                'x-content-type-options': 'nosniff',
+                'cache-control': 'no-store',
+              })
+              res.end('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>二维码已过期</title></head><body style="font-family:sans-serif;padding:28px;text-align:center;color:#334155"><h2>⏳ 二维码已过期或已关闭</h2><p>请回到电脑上的「麒麒 OI 学习台」，重新点击「📱 手机扫码拍草稿」生成新码。</p></body></html>')
+              return
+            }
+            sendLanJson(res, { ok: false, error: '二维码已过期或已关闭，请在电脑端重新生成' }, 410)
+            return
+          }
+
+          if (method === 'GET') {
+            const html = buildQrUploadMobileHtml({ token: sess.token, maxFiles: sess.maxFiles, title: sess.title })
+            res.writeHead(200, {
+              'content-type': 'text/html; charset=utf-8',
+              'x-content-type-options': 'nosniff',
+              'cache-control': 'no-store',
+              'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'",
+            })
+            res.end(html)
+            return
+          }
+
+          if (method === 'POST') {
+            if (sess.files.length >= sess.maxFiles) {
+              sendLanJson(res, { ok: false, error: `本次最多上传 ${sess.maxFiles} 张照片，已传满，请回到电脑端提交` }, 409)
+              return
+            }
+            let body = null
+            try {
+              body = await readNodeJsonBody(req, 3.8 * 1024 * 1024)
+            } catch (readErr) {
+              const em = String(readErr?.message || '')
+              const st = /超出大小限制|too large/i.test(em) ? 413 : 400
+              sendLanJson(res, { ok: false, error: st === 413 ? '图片体积超过 2.5MB 上限' : '请求 JSON 格式无效' }, st)
+              return
+            }
+            const rawUrl = String(body?.dataUrl || '').trim()
+            const dm = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(rawUrl)
+            if (!dm) {
+              sendLanJson(res, { ok: false, error: '仅支持 PNG / JPG / WEBP 图片' }, 400)
+              return
+            }
+            const declaredMime = dm[1].toLowerCase()
+            const b64 = dm[2].replace(/\s+/g, '')
+            if (!b64 || b64.length > Math.ceil(MAX_CHAT_IMAGE_BYTES * 1.4)) {
+              sendLanJson(res, { ok: false, error: '图片体积超过 2.5MB 上限' }, 400)
+              return
+            }
+            const buf = Buffer.from(b64, 'base64')
+            if (buf.length < 16 || buf.length > MAX_CHAT_IMAGE_BYTES) {
+              sendLanJson(res, { ok: false, error: '图片数据无效或超过 2.5MB' }, 400)
+              return
+            }
+            const magic = detectImageMagicMime(buf)
+            if (!magic || magic.mime !== declaredMime) {
+              sendLanJson(res, { ok: false, error: '图片文件头校验未通过，请重新拍照' }, 400)
+              return
+            }
+            // Re-check session validity & quota after async body read (prevents concurrent TOCTOU overflow)
+            const curSess = qrUploadState.sessions.get(sid)
+            if (!curSess || curSess !== sess || Date.now() >= curSess.expiresAt) {
+              sendLanJson(res, { ok: false, error: '二维码已过期或已关闭，请在电脑端重新生成' }, 410)
+              return
+            }
+            if (curSess.files.length >= curSess.maxFiles) {
+              sendLanJson(res, { ok: false, error: `本次最多上传 ${curSess.maxFiles} 张照片，已传满，请回到电脑端提交` }, 409)
+              return
+            }
+            const cleanDataUrl = `data:${magic.mime};base64,${buf.toString('base64')}`
+            const label =
+              String(body?.label || `手机草稿 ${curSess.files.length + 1}`)
+                .replace(/[\r\n<>]/g, ' ')
+                .trim()
+                .slice(0, 48) || `手机草稿 ${curSess.files.length + 1}`
+            curSess.files.push({
+              id: `qrimg-${Date.now()}-${randomUUID().slice(0, 6)}`,
+              dataUrl: cleanDataUrl,
+              mime: magic.mime,
+              label,
+              uploadedAt: new Date().toISOString(),
+            })
+            sendLanJson(
+              res,
+              {
+                ok: true,
+                uploadedCount: curSess.files.length,
+                maxFiles: curSess.maxFiles,
+                done: curSess.files.length >= curSess.maxFiles,
+              },
+              200,
+            )
+            return
+          }
+
+          res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' })
+          res.end('Method Not Allowed')
+        } catch (err) {
+          if (!res.headersSent) {
+            const st = Number(err?.statusCode) || 500
+            sendLanJson(res, { ok: false, error: err?.message || '上传失败' }, st)
+          }
+        }
+      })
+      qrUploadState.pendingServer = srv
+      const bindHost = String(process.env.OI_QR_BIND_HOST || '0.0.0.0').trim() || '0.0.0.0'
+      srv.once('error', (err) => {
+        if (qrUploadState.pendingServer === srv) qrUploadState.pendingServer = null
+        qrUploadState.startingPromise = null
+        reject(err)
+      })
+      srv.listen(0, bindHost, () => {
+        if (qrUploadState.pendingServer === srv) qrUploadState.pendingServer = null
+        qrUploadState.startingPromise = null
+        if (myGen !== qrUploadState.gen) {
+          try {
+            srv.close()
+            srv.closeAllConnections?.()
+          } catch {
+            // ignore
+          }
+          reject(new Error('扫码收图通道已关闭'))
+          return
+        }
+        const addr = srv.address()
+        const port = typeof addr === 'object' && addr ? addr.port : 0
+        srv.unref?.()
+        qrUploadState.server = srv
+        qrUploadState.port = port
+        if (!qrUploadState.sweepTimer) {
+          qrUploadState.sweepTimer = setInterval(pruneExpiredQrSessions, 30_000)
+          qrUploadState.sweepTimer.unref?.()
+        }
+        resolve(port)
+      })
+    })
+    return qrUploadState.startingPromise
+  }
+
+  async function handleQrUploadSession(req, res) {
+    if ((req.method || 'POST').toUpperCase() !== 'POST') {
+      return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
+    }
+    try {
+      const body = await readNodeJsonBody(req, 16 * 1024).catch(() => ({}))
+      const maxFiles = Math.max(1, Math.min(3, Math.round(Number(body?.maxFiles) || 1)))
+      const purpose = String(body?.purpose || 'scratch').trim() === 'code_gate' ? 'code_gate' : 'scratch'
+      const title = purpose === 'code_gate' ? '拍演草纸直交自检卡' : '拍今日草稿换草稿章'
+
+      pruneExpiredQrSessions()
+      if (qrUploadState.sessions.size >= QR_MAX_ACTIVE_SESSIONS) {
+        const oldestSid = qrUploadState.sessions.keys().next().value
+        if (oldestSid) {
+          const old = qrUploadState.sessions.get(oldestSid)
+          qrUploadState.sessions.delete(oldestSid)
+          if (old?.token) qrUploadState.tokenToSessionId.delete(old.token)
+        }
+      }
+
+      const port = await ensureLanQrServer()
+      const sessionId = `qrs-${Date.now()}-${randomUUID().slice(0, 8)}`
+      const token = randomBytes(12).toString('hex')
+      const now = Date.now()
+      const expiresAt = now + QR_SESSION_TTL_MS
+      qrUploadState.sessions.set(sessionId, {
+        id: sessionId,
+        token,
+        maxFiles,
+        title,
+        createdAt: now,
+        expiresAt,
+        files: [],
+      })
+      qrUploadState.tokenToSessionId.set(token, sessionId)
+
+      const lanIps = listLanIpv4Candidates()
+      const lanFound = lanIps.length > 0
+      const effectiveList = lanFound ? lanIps : [{ name: '本机回环', ip: '127.0.0.1', preferred: true }]
+      const candidates = effectiveList.map((item) => {
+        const url = `http://${item.ip}:${port}/u/${token}`
+        return {
+          name: item.name,
+          ip: item.ip,
+          preferred: item.preferred,
+          url,
+          qr: encodeQrMatrix(url),
+        }
+      })
+      return sendJson(
+        res,
+        {
+          ok: true,
+          sessionId,
+          port,
+          maxFiles,
+          expiresAt,
+          ttlSeconds: Math.round(QR_SESSION_TTL_MS / 1000),
+          lanFound,
+          defaultIp: candidates[0].ip,
+          candidates,
+        },
+        200,
+      )
+    } catch (err) {
+      return sendJson(res, { ok: false, error: `启动扫码收图通道失败：${err?.message || err}` }, 500)
+    }
+  }
+
+  async function handleQrUploadPoll(req, res) {
+    if ((req.method || 'GET').toUpperCase() !== 'GET') {
+      return sendJson(res, { ok: false, error: '仅支持 GET' }, 405)
+    }
+    pruneExpiredQrSessions()
+    const urlObj = new URL(req.url || '/', 'http://localhost')
+    const sessionId = String(urlObj.searchParams.get('sessionId') || '').trim()
+    if (!/^qrs-[a-z0-9-]{6,40}$/i.test(sessionId)) {
+      return sendJson(res, { ok: false, error: '无效的 sessionId' }, 400)
+    }
+    const sess = qrUploadState.sessions.get(sessionId)
+    if (!sess) {
+      return sendJson(res, { ok: true, active: false, expired: true, maxFiles: 1, uploadedCount: 0, files: [] }, 200)
+    }
+    return sendJson(
+      res,
+      {
+        ok: true,
+        active: true,
+        expired: false,
+        maxFiles: sess.maxFiles,
+        expiresAt: sess.expiresAt,
+        uploadedCount: sess.files.length,
+        files: sess.files,
+      },
+      200,
+    )
+  }
+
+  async function handleQrUploadClose(req, res) {
+    if ((req.method || 'POST').toUpperCase() !== 'POST') {
+      return sendJson(res, { ok: false, error: '仅支持 POST' }, 405)
+    }
+    const body = await readNodeJsonBody(req, 8 * 1024).catch(() => ({}))
+    const sessionId = String(body?.sessionId || '').trim()
+    if (sessionId) {
+      const sess = qrUploadState.sessions.get(sessionId)
+      if (sess) {
+        qrUploadState.sessions.delete(sessionId)
+        qrUploadState.tokenToSessionId.delete(sess.token)
+      }
+      if (qrUploadState.sessions.size === 0) closeLanQrServer()
+    } else {
+      closeLanQrServer()
+    }
+    return sendJson(res, { ok: true, activeSessions: qrUploadState.sessions.size, listening: Boolean(qrUploadState.server) }, 200)
+  }
 
   async function handleSyncStatus(_req, res) {
     const ojSyncMeta = await readJsonFile(path.join(workspace, '.dsh', 'cache', 'last_oj_sync.json'))
@@ -13407,6 +13960,9 @@ export function apply(ctx, config) {
       [`${API_BASE}/chat-image`, handleChatImage],
       [`${API_BASE}/scratch-verify`, handleScratchVerify],
       [`${API_BASE}/scratch-image`, handleScratchImage],
+      [`${API_BASE}/qr-upload/session`, handleQrUploadSession],
+      [`${API_BASE}/qr-upload/poll`, handleQrUploadPoll],
+      [`${API_BASE}/qr-upload/close`, handleQrUploadClose],
       [`${API_BASE}/chat-video-upload`, handleChatVideoUpload],
       [`${API_BASE}/chat-video`, handleChatVideo],
       [`${API_BASE}/problem-image`, handleProblemImage],
