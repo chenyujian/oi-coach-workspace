@@ -1,7 +1,7 @@
 {
   "version": 1,
   "asOfDate": "2026-12-21",
-  "updatedAt": "2026-12-21T20:38:49",
+  "updatedAt": "2026-12-21T23:20:03",
   "totals": {
     "totalSubmissions": 2859,
     "solvedEntries": 814,
@@ -249,11 +249,11 @@
     ]
   },
   "habits14d": {
-    "modelingSessions": 5,
+    "modelingSessions": 6,
     "objReviewSessions": 10,
     "dailyModelingSessions": 2,
     "comboDrillSessions": 16,
-    "gateRequestedCount": 2,
+    "gateRequestedCount": 3,
     "gatePassedCount": 0,
     "photoGatePassedCount": 0,
     "highFrictionGateCount": 1,
