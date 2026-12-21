@@ -1,9 +1,9 @@
 {
   "version": 1,
   "asOfDate": "2026-12-21",
-  "updatedAt": "2026-12-21T19:49:40",
+  "updatedAt": "2026-12-21T20:38:49",
   "totals": {
-    "totalSubmissions": 2858,
+    "totalSubmissions": 2859,
     "solvedEntries": 814,
     "deduplicatedAc": 776,
     "trueUnsolved": 96
@@ -66,11 +66,11 @@
         "title": "[GESP202603 八级] 消息查找",
         "acDate": "2026-12-21",
         "attemptsBeforeAc": 5,
-        "matchedUserTurns": 25,
+        "matchedUserTurns": 29,
         "matchedChatIds": [
           "2026-12-10-91039e18"
         ],
-        "maxCardAttempts": 0,
+        "maxCardAttempts": 1,
         "forcedCount": 0,
         "passedByPhoto": false,
         "classification": "heavy_guided",
@@ -252,8 +252,8 @@
     "modelingSessions": 5,
     "objReviewSessions": 10,
     "dailyModelingSessions": 2,
-    "comboDrillSessions": 15,
-    "gateRequestedCount": 1,
+    "comboDrillSessions": 16,
+    "gateRequestedCount": 2,
     "gatePassedCount": 0,
     "photoGatePassedCount": 0,
     "highFrictionGateCount": 1,
@@ -264,11 +264,11 @@
   "gesp8Readiness": {
     "objPapersAttempted": 10,
     "objPapersTotal": 11,
-    "objRecent3Avg50": 32.7,
+    "objRecent3Avg50": 36.7,
     "objClearedPapersCount": 11,
-    "combinatoricsPassed": 19,
+    "combinatoricsPassed": 20,
     "combinatoricsTotal": 24,
-    "combinatoricsLocked": 1,
+    "combinatoricsLocked": 0,
     "combinatoricsExamPassed": false,
     "geoQuadStage1Done": true,
     "geoQuadRetestDone": false
@@ -283,13 +283,13 @@
       "summary": "近14天新过编程题：独立 AC 9 题、轻启发 0 题、重度引导 3 题，待隔3~5天闭卷复测 4 题。"
     },
     "math": {
-      "status": "steady",
-      "summary": "八级客观卷已刷 10/11 套、近3套均分 32.7/50；排列组合 19/24 关，看图几何第1关已完成。"
+      "status": "improving",
+      "summary": "八级客观卷已刷 10/11 套、近3套均分 36.7/50；排列组合 20/24 关，看图几何第1关已完成。"
     },
     "habit": {
       "status": "watch",
       "summary": "近30天失控连交率 35%（16/46）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 9 题（1A 5 题；近14天零求助独立AC 9 题、引导后AC 3 题），近30天失控连交率 35%（CE 3 次 / TLE 5 次）；八级客观卷近3套均分 32.7/50，排列组合 19/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
+  "coachBrief": "近7天编程新过 9 题（1A 5 题；近14天零求助独立AC 9 题、引导后AC 3 题），近30天失控连交率 35%（CE 3 次 / TLE 5 次）；八级客观卷近3套均分 36.7/50，排列组合 20/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
 }
