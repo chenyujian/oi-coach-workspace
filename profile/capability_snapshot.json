@@ -1,12 +1,12 @@
 {
   "version": 1,
   "asOfDate": "2026-12-21",
-  "updatedAt": "2026-12-21T01:39:34",
+  "updatedAt": "2026-12-21T19:49:40",
   "totals": {
-    "totalSubmissions": 2857,
-    "solvedEntries": 813,
-    "deduplicatedAc": 775,
-    "trueUnsolved": 97
+    "totalSubmissions": 2858,
+    "solvedEntries": 814,
+    "deduplicatedAc": 776,
+    "trueUnsolved": 96
   },
   "atcoder": {
     "atcoderRating": 398,
@@ -18,12 +18,12 @@
   "window7d": {
     "startDate": "2026-12-15",
     "endDate": "2026-12-21",
-    "progSubmissions": 22,
+    "progSubmissions": 23,
     "progAttempted": 9,
     "activeAttempted": 9,
-    "progFirstAcCount": 8,
+    "progFirstAcCount": 9,
     "firstTryAcCount": 5,
-    "firstTryAcRate": 62,
+    "firstTryAcRate": 56,
     "runawayProbs": 2,
     "runawayRate": 22,
     "ceCount": 1,
@@ -33,12 +33,12 @@
   "window30d": {
     "startDate": "2026-11-22",
     "endDate": "2026-12-21",
-    "progSubmissions": 135,
+    "progSubmissions": 136,
     "progAttempted": 46,
     "activeAttempted": 46,
-    "progFirstAcCount": 45,
+    "progFirstAcCount": 46,
     "firstTryAcCount": 20,
-    "firstTryAcRate": 44,
+    "firstTryAcRate": 43,
     "runawayProbs": 16,
     "runawayRate": 35,
     "ceCount": 3,
@@ -51,14 +51,32 @@
     "counts": {
       "independent": 9,
       "light_guided": 0,
-      "heavy_guided": 2
+      "heavy_guided": 3
     },
     "retestIds": [
+      "1800",
       "5383",
       "1562",
       "1777"
     ],
     "items": [
+      {
+        "platform": "信奥李拜天",
+        "pid": "1800",
+        "title": "[GESP202603 八级] 消息查找",
+        "acDate": "2026-12-21",
+        "attemptsBeforeAc": 5,
+        "matchedUserTurns": 25,
+        "matchedChatIds": [
+          "2026-12-10-91039e18"
+        ],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "heavy_guided",
+        "label": "重度引导/待复测",
+        "needsDelayedRetest": true
+      },
       {
         "platform": "信奥李拜天",
         "pid": "786",
@@ -232,9 +250,9 @@
   },
   "habits14d": {
     "modelingSessions": 5,
-    "objReviewSessions": 9,
-    "dailyModelingSessions": 1,
-    "comboDrillSessions": 13,
+    "objReviewSessions": 10,
+    "dailyModelingSessions": 2,
+    "comboDrillSessions": 15,
     "gateRequestedCount": 1,
     "gatePassedCount": 0,
     "photoGatePassedCount": 0,
@@ -247,10 +265,10 @@
     "objPapersAttempted": 10,
     "objPapersTotal": 11,
     "objRecent3Avg50": 32.7,
-    "objClearedPapersCount": 10,
-    "combinatoricsPassed": 18,
+    "objClearedPapersCount": 11,
+    "combinatoricsPassed": 19,
     "combinatoricsTotal": 24,
-    "combinatoricsLocked": 2,
+    "combinatoricsLocked": 1,
     "combinatoricsExamPassed": false,
     "geoQuadStage1Done": true,
     "geoQuadRetestDone": false
@@ -258,20 +276,20 @@
   "fourDimensions": {
     "coding": {
       "status": "improving",
-      "summary": "近30天编程提交 135 次，CE 3 次、TLE 5 次、RE 23 次；近7天1A率 62%（5/8）。"
+      "summary": "近30天编程提交 136 次，CE 3 次、TLE 5 次、RE 23 次；近7天1A率 56%（5/9）。"
     },
     "algorithm": {
       "status": "improving",
-      "summary": "近14天新过编程题：独立 AC 9 题、轻启发 0 题、重度引导 2 题，待隔3~5天闭卷复测 3 题。"
+      "summary": "近14天新过编程题：独立 AC 9 题、轻启发 0 题、重度引导 3 题，待隔3~5天闭卷复测 4 题。"
     },
     "math": {
       "status": "steady",
-      "summary": "八级客观卷已刷 10/11 套、近3套均分 32.7/50；排列组合 18/24 关，看图几何第1关已完成。"
+      "summary": "八级客观卷已刷 10/11 套、近3套均分 32.7/50；排列组合 19/24 关，看图几何第1关已完成。"
     },
     "habit": {
       "status": "watch",
       "summary": "近30天失控连交率 35%（16/46）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 8 题（1A 5 题；近14天零求助独立AC 9 题、引导后AC 2 题），近30天失控连交率 35%（CE 3 次 / TLE 5 次）；八级客观卷近3套均分 32.7/50，排列组合 18/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
+  "coachBrief": "近7天编程新过 9 题（1A 5 题；近14天零求助独立AC 9 题、引导后AC 3 题），近30天失控连交率 35%（CE 3 次 / TLE 5 次）；八级客观卷近3套均分 32.7/50，排列组合 19/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
 }
