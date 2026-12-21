@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.18'
+    const APP_VERSION = '1.6.19'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.19',
+        date: '2026-12-21',
+        items: [
+          '🚀 采纳麒麒反馈：GPT-6.3 Astra 主力通道新增「本机 Codex CLI（codex exec）」直连支持，优先走已登录的 ChatGPT 订阅额度、不再受 OpenAI API 余额耗尽（HTTP 429）影响！',
+          '🛡️ 跨平台零黑窗与只读沙箱隔离：Mac 与 Windows（自动解包 .cmd 垫片 + windowsHide）均在仓外只读沙箱中运行，完整保留 60 条长上下文、首轮原题永久锚定、截图附件与全部教学护栏。',
+        ],
+      },
       {
         version: 'v1.6.18',
         date: '2026-12-20',
@@ -2473,16 +2481,41 @@ window.__ModuleLoader__.load({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(reqBody),
         })
+        const nextCodexReady =
+          platform === 'openai'
+            ? typeof res.codexCliReady === 'boolean'
+              ? res.codexCliReady
+              : Boolean(state.data?.openai?.codexCliReady || state.ojCreds?.openai?.codexCliReady)
+            : false
         const nextCreds = {
           ...(state.ojCreds || {}),
           [platform]:
             platform === 'openai'
-              ? { configured: Boolean(res.configured), keyHint: res.keyHint || '', baseUrl: res.baseUrl || '', model: res.model || 'gpt-6.3-astra' }
+              ? {
+                  ...(state.ojCreds?.openai || {}),
+                  configured: Boolean(res.configured),
+                  codexCliReady: nextCodexReady,
+                  codexVersion: res.codexVersion !== undefined ? res.codexVersion : state.ojCreds?.openai?.codexVersion || null,
+                  keyHint: res.keyHint || '',
+                  baseUrl: res.baseUrl || '',
+                  model: res.model || 'gpt-6.3-astra',
+                }
               : { configured: Boolean(res.configured), username: res.username || '' },
         }
         const nextData =
           platform === 'openai' && state.data
-            ? { ...state.data, openai: { ready: Boolean(res.configured), model: res.model || 'gpt-6.3-astra' } }
+            ? {
+                ...state.data,
+                openai: {
+                  ...(state.data.openai || {}),
+                  ready: Boolean(res.configured || nextCodexReady),
+                  codexCliReady: nextCodexReady,
+                  codexVersion: res.codexVersion !== undefined ? res.codexVersion : state.data?.openai?.codexVersion || null,
+                  apiKeyReady: Boolean(res.configured),
+                  via: res.via || (nextCodexReady ? 'codex-cli' : res.configured ? 'api-key' : 'none'),
+                  model: res.model || 'gpt-6.3-astra',
+                },
+              }
             : state.data
         setState({
           ...(nextData ? { data: nextData } : {}),
@@ -2500,7 +2533,9 @@ window.__ModuleLoader__.load({
             text:
               platform === 'openai'
                 ? clear
-                  ? '已解绑本机 OpenAI API Key（已自动切回 Antigravity 教练）'
+                  ? nextCodexReady
+                    ? '已解绑本机 OpenAI API Key（本机 Codex CLI 仍就绪，继续免额度使用 GPT-6.3 Astra）'
+                    : '已解绑本机 OpenAI API Key（已自动切回 Antigravity 教练）'
                   : '✅ OpenAI GPT-6.3 Astra 密钥已验证并保存在本机 .env.local！'
                 : clear
                   ? `已解绑${platform === 'haoba' ? '号爸' : '信奥李拜天'}账号`
@@ -3511,7 +3546,7 @@ window.__ModuleLoader__.load({
         Boolean(dailyModelingId)
       ) {
         setState({
-          error: '当前图片讲解或专项验真需要直连 AI 教练通道（请先确认已配置 OpenAI 密钥或 Antigravity 外脑，草稿已为你保留）。',
+          error: '当前图片讲解或专项验真需要直连 AI 教练通道（请先确认已登录 Codex CLI、配置 OpenAI 密钥或 Antigravity 外脑，草稿已为你保留）。',
         })
         return
       }
@@ -11815,6 +11850,7 @@ window.__ModuleLoader__.load({
       const hbOk = Boolean(ojCreds?.haoba?.configured)
       const oiOk = Boolean(ojCreds?.oilibaitian?.configured)
       const oaOk = Boolean(ojCreds?.openai?.configured)
+      const codexCliOk = Boolean(ojCreds?.openai?.codexCliReady || state.data?.openai?.codexCliReady)
       const updateForm = (patch) => setState({ ojCredForm: { ...f, ...patch } })
       return h(
         'div',
@@ -11917,7 +11953,7 @@ window.__ModuleLoader__.load({
                   },
                   f.open
                     ? '收起'
-                    : `${oaOk ? '✅GPT-6.3' : '未配GPT-6.3'} · ${hbOk ? '✅号爸' : '未绑号爸'} · ${oiOk ? '✅李拜天' : '未绑李拜天'} ▾`,
+                    : `${oaOk || codexCliOk ? '✅GPT-6.3' : '未配GPT-6.3'} · ${hbOk ? '✅号爸' : '未绑号爸'} · ${oiOk ? '✅李拜天' : '未绑李拜天'} ▾`,
                 ),
               ),
               f.open
@@ -11930,11 +11966,24 @@ window.__ModuleLoader__.load({
                       h(
                         'div',
                         { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 } },
-                        h('strong', null, 'OpenAI GPT-6.3 Astra（教练主力通道，自动备切 agy）'),
+                        h('strong', null, 'OpenAI GPT-6.3 Astra（Codex CLI / API Key 主力通道）'),
                         h(
                           'span',
-                          { style: { color: oaOk ? C.ok : C.sub, fontWeight: 600 } },
-                          oaOk ? `✅ 已配置（${ojCreds?.openai?.keyHint || '已保存'}）` : '未配置（当前走 agy）',
+                          { style: { color: oaOk || codexCliOk ? C.ok : C.sub, fontWeight: 600 } },
+                          (() => {
+                            const customBase = Boolean(
+                              oaOk &&
+                                ojCreds?.openai?.baseUrl &&
+                                !/^https:\/\/api\.openai\.com\/v1\/?$/i.test(String(ojCreds.openai.baseUrl).trim()),
+                            )
+                            if (customBase) return `✅ 自定义 API 优先（${ojCreds?.openai?.keyHint || '已保存'}）`
+                            if (codexCliOk) {
+                              return oaOk
+                                ? `✅ 本机 Codex CLI 优先（另备 API Key ${ojCreds?.openai?.keyHint || ''}）`
+                                : '✅ 本机 Codex CLI 已就绪（免 API 余额）'
+                            }
+                            return oaOk ? `✅ 已配置（${ojCreds?.openai?.keyHint || '已保存'}）` : '未配置（当前走 agy）'
+                          })(),
                         ),
                       ),
                       h(

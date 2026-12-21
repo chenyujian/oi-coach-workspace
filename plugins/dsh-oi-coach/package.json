@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.18",
+  "version": "1.6.19",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.18：GESP 八级考前 6 天专护（4 道全真模考替补题预留保护与推荐去重）、冲刺周客观卷闭卷重交优先与单口述冷静预算、资源释放防监听器泄漏及常时间口令校验。",
+  "description": "麒麒 OI 学习台 v1.6.19：GPT-6.3 Astra 新增本机 Codex CLI（codex exec）只读沙箱通道（Mac/Windows 通用免 API 余额、自动跨平台解包无黑窗），叠加 GESP 八级考前模考替补保护、冲刺周冷静预算、演草纸奖励账本与常时间口令校验。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

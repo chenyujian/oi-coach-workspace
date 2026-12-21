@@ -384,6 +384,159 @@ async function resolveAgyBinary() {
   return process.platform === 'win32' ? 'agy.exe' : 'agy'
 }
 
+let cachedDefaultCodexBin = ''
+let cachedDefaultCodexBinAt = 0
+
+export function resolveWindowsNpmCodexExe(cmdPath, { forceWin32 = false, arch = process.arch } = {}) {
+  if (!forceWin32 && process.platform !== 'win32') return ''
+  const raw = String(cmdPath || '').trim()
+  if (!raw) return ''
+  const dir = path.dirname(raw).replace(/[\\/]+$/, '')
+  if (!dir) return ''
+  const isArm64 = String(arch || '').toLowerCase() === 'arm64'
+  const archPairs = isArm64
+    ? [
+        ['codex-win32-arm64', 'aarch64-pc-windows-msvc'],
+        ['codex-win32-x64', 'x86_64-pc-windows-msvc'],
+      ]
+    : [
+        ['codex-win32-x64', 'x86_64-pc-windows-msvc'],
+        ['codex-win32-arm64', 'aarch64-pc-windows-msvc'],
+      ]
+  const candidates = []
+  for (const [pkgName, triple] of archPairs) {
+    candidates.push(
+      path.join(dir, 'node_modules', '@openai', pkgName, 'vendor', triple, 'codex', 'codex.exe'),
+      path.join(dir, 'node_modules', '@openai', 'codex', 'node_modules', '@openai', pkgName, 'vendor', triple, 'codex', 'codex.exe'),
+      path.join(dir, 'node_modules', '@openai', 'codex', 'vendor', triple, 'codex', 'codex.exe'),
+    )
+  }
+  for (const c of candidates) {
+    try {
+      if (existsSync(c)) return c
+    } catch {
+      // ignore
+    }
+  }
+  return ''
+}
+
+export function buildCodexCleanEnv(extraEnv = {}) {
+  const merged = { ...process.env, ...(extraEnv && typeof extraEnv === 'object' ? extraEnv : {}) }
+  const clean = {}
+  for (const [k, v] of Object.entries(merged)) {
+    if (
+      /^(?:openai_|oi_parent_pin|haoba_|oilibaitian_|anthropic_|gemini_|deepseek_|gh_token|github_token|aws_secret|azure_openai)/i.test(
+        k,
+      )
+    ) {
+      continue
+    }
+    clean[k] = v
+  }
+  return clean
+}
+
+async function resolveCodexSpawnSpec(bin, cliArgs) {
+  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(String(bin || ''))) {
+    const directExe = resolveWindowsNpmCodexExe(bin)
+    if (directExe) {
+      return { cmd: directExe, args: cliArgs }
+    }
+    const unwrapped = await unwrapWindowsCmdShim(bin)
+    if (unwrapped) {
+      return { cmd: unwrapped.cmd, args: [...unwrapped.prefixArgs, ...cliArgs] }
+    }
+    return null
+  }
+  return { cmd: bin, args: cliArgs }
+}
+
+export async function resolveCodexBinary() {
+  if (String(process.env.CODEX_DISABLE || '').trim() === '1') {
+    return ''
+  }
+  const envBin = String(process.env.CODEX_BIN || '').trim()
+  if (envBin) {
+    try {
+      await fs.access(envBin)
+      return envBin
+    } catch {
+      // fall through
+    }
+  }
+
+  if (cachedDefaultCodexBin && Date.now() - cachedDefaultCodexBinAt < 300_000) {
+    try {
+      await fs.access(cachedDefaultCodexBin)
+      return cachedDefaultCodexBin
+    } catch {
+      cachedDefaultCodexBin = ''
+      cachedDefaultCodexBinAt = 0
+    }
+  }
+
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
+  const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming')
+  const npmNativeWinExe =
+    process.platform === 'win32' ? resolveWindowsNpmCodexExe(path.join(appData, 'npm', 'codex.cmd')) : ''
+  const candidates =
+    process.platform === 'win32'
+      ? [
+          ...(npmNativeWinExe ? [npmNativeWinExe] : []),
+          path.join(appData, 'npm', 'codex.exe'),
+          path.join(localAppData, 'Programs', 'codex', 'codex.exe'),
+          path.join(localAppData, 'Programs', 'Codex', 'codex.exe'),
+          path.join(localAppData, 'Microsoft', 'WinGet', 'Links', 'codex.exe'),
+          path.join(os.homedir(), '.local', 'bin', 'codex.exe'),
+          path.join(os.homedir(), '.cargo', 'bin', 'codex.exe'),
+          path.join(appData, 'npm', 'codex.cmd'),
+        ]
+      : [
+          path.join(os.homedir(), '.local', 'bin', 'codex'),
+          '/opt/homebrew/bin/codex',
+          '/usr/local/bin/codex',
+          '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
+          '/Applications/Codex.app/Contents/Resources/codex',
+        ]
+
+  for (const bin of candidates) {
+    try {
+      await fs.access(bin)
+      cachedDefaultCodexBin = bin
+      cachedDefaultCodexBinAt = Date.now()
+      return bin
+    } catch {
+      continue
+    }
+  }
+
+  const pathDirs = String(process.env.PATH || '')
+    .split(path.delimiter)
+    .map((s) => s.trim().replace(/^"(.*)"$/, '$1'))
+    .filter(Boolean)
+  const names = process.platform === 'win32' ? ['codex.exe', 'codex.cmd', 'codex.bat'] : ['codex']
+  for (const dir of pathDirs) {
+    for (const nm of names) {
+      const full = path.join(dir, nm)
+      try {
+        await fs.access(full)
+        const resolved =
+          process.platform === 'win32' && /\.(cmd|bat)$/i.test(full)
+            ? resolveWindowsNpmCodexExe(full) || full
+            : full
+        cachedDefaultCodexBin = resolved
+        cachedDefaultCodexBinAt = Date.now()
+        return resolved
+      } catch {
+        continue
+      }
+    }
+  }
+
+  return ''
+}
+
 /**
  * 纯 Node 扫描 PATH 中的可执行文件（避免调用 where.exe 引发闪窗）
  */
@@ -1073,6 +1226,404 @@ async function checkAgyReady() {
     cachedAgyReadyState = { key: envKey, value: val, at: Date.now() }
     return val
   }
+}
+
+let cachedCodexReadyState = { key: '', value: null, at: 0 }
+
+export async function checkCodexReady() {
+  const envKey = `${String(process.env.CODEX_BIN || '').trim()}|${String(process.env.CODEX_DISABLE || '').trim()}`
+  const now = Date.now()
+  if (
+    cachedCodexReadyState.value &&
+    cachedCodexReadyState.key === envKey &&
+    now - cachedCodexReadyState.at < (cachedCodexReadyState.value.ready ? 300_000 : 15_000)
+  ) {
+    return cachedCodexReadyState.value
+  }
+  const bin = await resolveCodexBinary()
+  if (!bin) {
+    const val = { ready: false, bin: null, version: null, loggedIn: false, flags: {} }
+    cachedCodexReadyState = { key: envKey, value: val, at: Date.now() }
+    return val
+  }
+  const probeOpts = { cwd: os.tmpdir(), env: buildCodexCleanEnv(), timeout: 5000 }
+  try {
+    const verSpec = await resolveCodexSpawnSpec(bin, ['--version'])
+    if (!verSpec) {
+      const val = { ready: false, bin: null, version: null, loggedIn: false, flags: {} }
+      cachedCodexReadyState = { key: envKey, value: val, at: Date.now() }
+      return val
+    }
+    const { stdout } = await runHiddenExecFile(verSpec.cmd, verSpec.args, probeOpts)
+    const version = String(stdout || '').trim()
+
+    let loggedIn = false
+    try {
+      const loginSpec = await resolveCodexSpawnSpec(bin, ['login', 'status'])
+      if (loginSpec) {
+        const lRes = await runHiddenExecFile(loginSpec.cmd, loginSpec.args, probeOpts)
+        const statusOut = `${String(lRes.stdout || '')}\n${String(lRes.stderr || '')}`
+        loggedIn = !/not\s+logged\s+in|logged\s+out|unauthenticated|no\s+credentials/i.test(statusOut)
+      }
+    } catch (loginErr) {
+      const errOut = `${String(loginErr?.stdout || '')}\n${String(loginErr?.stderr || '')}\n${String(loginErr?.message || '')}`
+      if (/not\s+logged\s+in|logged\s+out|unauthenticated|login\s+required/i.test(errOut)) {
+        loggedIn = false
+      } else {
+        // Older Codex CLI without `login status` subcommand: fall back to checking auth.json presence
+        const codexHome = String(process.env.CODEX_HOME || '').trim() || path.join(os.homedir(), '.codex')
+        const authPath = path.join(codexHome, 'auth.json')
+        try {
+          const st = await fs.stat(authPath)
+          loggedIn = st.isFile() && st.size > 2
+        } catch {
+          loggedIn = false
+        }
+      }
+    }
+
+    if (!loggedIn) {
+      const val = { ready: false, bin, version, loggedIn: false, flags: {} }
+      cachedCodexReadyState = { key: envKey, value: val, at: Date.now() }
+      return val
+    }
+
+    let helpText = ''
+    try {
+      const helpSpec = await resolveCodexSpawnSpec(bin, ['exec', '--help'])
+      if (helpSpec) {
+        const hRes = await runHiddenExecFile(helpSpec.cmd, helpSpec.args, probeOpts)
+        helpText = String(hRes.stdout || '') + '\n' + String(hRes.stderr || '')
+      }
+    } catch {
+      // ignore help probe errors
+    }
+    const flags = {
+      ephemeral: /--ephemeral\b/.test(helpText),
+      ignoreUserConfig: /--ignore-user-config\b/.test(helpText),
+      ignoreRules: /--ignore-rules\b/.test(helpText),
+      noSubagents: /--no-subagents\b/.test(helpText),
+    }
+    const val = { ready: true, bin, version, loggedIn: true, flags }
+    cachedCodexReadyState = { key: envKey, value: val, at: Date.now() }
+    return val
+  } catch {
+    const val = { ready: false, bin: null, version: null, loggedIn: false, flags: {} }
+    cachedCodexReadyState = { key: envKey, value: val, at: Date.now() }
+    return val
+  }
+}
+
+export function buildCodexCliPrompt({ systemPrompt = '', priorMessages = [], userPrompt = '' } = {}) {
+  const MAX_PRIOR_MSGS = 60
+  const validPrior = []
+  for (const pm of Array.isArray(priorMessages) ? priorMessages : []) {
+    if (!pm || (pm.role !== 'user' && pm.role !== 'assistant')) continue
+    const cleaned = String(pm.text || '')
+      .replace(/\[\[(?:OBJ_(?:VARIANT_PASS|CLEARED):\d+|MODEL_PASS:[a-z0-9_-]+|COMBO_UNLOCK:[a-z0-9_-]+|CODE_GATE_READY|CODE_GATE_PASS:[^\]\n]{1,80})\]\]/gi, '')
+      .trim()
+    if (!cleaned) continue
+    validPrior.push({ role: pm.role, text: cleaned })
+  }
+  const selectedPrior =
+    validPrior.length <= MAX_PRIOR_MSGS
+      ? validPrior
+      : [
+          validPrior[0],
+          { role: 'assistant', text: '（已保留最初题目上下文，中间较早对话已折叠，以下接续最近讨论）' },
+          ...validPrior.slice(-(MAX_PRIOR_MSGS - 2)),
+        ]
+
+  const sections = []
+  if (systemPrompt) {
+    sections.push(`【系统指令与教学护栏（最高优先级，严禁违背）】\n${String(systemPrompt).trim()}`)
+  }
+  if (selectedPrior.length > 0) {
+    const histLines = selectedPrior.map((sp, i) => {
+      const charCap = i === 0 && sp.role === 'user' ? 6000 : 4000
+      const roleLabel = sp.role === 'user' ? '用户' : '教练'
+      return `[${roleLabel}]: ${sp.text.slice(0, charCap)}`
+    })
+    sections.push(`【历史对话上下文（请延续以下对话，勿重复已走过的步骤）】\n${histLines.join('\n\n')}`)
+  }
+  sections.push(`【本轮输入】\n${String(userPrompt || '').trim()}`)
+  sections.push('（技术要求：仅直接输出回复文本，严禁调用任何工具、执行命令或读写文件。）')
+  return sections.join('\n\n')
+}
+
+export function parseCodexJsonlEvents(stdoutText = '') {
+  let finalAnswerText = ''
+  let lastAgentText = ''
+  let deltaText = ''
+  let errorMsg = ''
+  let usage = null
+  for (const rawLine of String(stdoutText || '').split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line.startsWith('{')) continue
+    let ev = null
+    try {
+      ev = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (!ev || typeof ev !== 'object') continue
+    if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && typeof ev.item.text === 'string') {
+      lastAgentText = ev.item.text
+      if (ev.item.phase === 'final_answer') {
+        finalAnswerText = ev.item.text
+      }
+    } else if (
+      (ev.type === 'item.agent_message.delta' || ev.type === 'agent_message_delta') &&
+      typeof (ev.delta || ev.text) === 'string'
+    ) {
+      deltaText += String(ev.delta || ev.text)
+    } else if (ev.type === 'turn.failed' || ev.type === 'error') {
+      const msg = String(ev.error?.message || ev.message || '').trim()
+      if (msg) errorMsg = msg
+    } else if (ev.type === 'turn.completed' && ev.usage) {
+      usage = ev.usage
+    }
+  }
+  const text = (finalAnswerText || lastAgentText || deltaText || '').trim()
+  return { text, errorMsg, usage }
+}
+
+const CODEX_FORBIDDEN_TOOL_ITEM_RE =
+  /^(?:command_execution|mcp_tool_call|web_search|file_change|local_shell_call|function_call|custom_tool_call)$/i
+
+export async function executeCodexCliTurn({
+  bin,
+  flags = {},
+  model = OPENAI_COACH_MODEL,
+  reasoningEffort = '',
+  systemPrompt = '',
+  priorMessages = [],
+  userPrompt = '',
+  images = [],
+  cwd = os.tmpdir(),
+  env = {},
+  signal = null,
+  timeoutMs = 150_000,
+  forbidTools = false,
+  onDelta = null,
+}) {
+  const startedAt = Date.now()
+  const { apiModel, reasoningEffort: defaultEffort } = resolveOpenAiApiParams(model)
+  const effectiveEffort = reasoningEffort || defaultEffort
+  const validImages = (Array.isArray(images) ? images : [])
+    .filter((im) => im?.absPath && existsSync(im.absPath))
+    .slice(0, 8)
+  const labeledNotes = validImages
+    .map((im, idx) => (im.autoProblemImage && im.label ? `第 ${idx + 1} 张=[${im.label}]` : ''))
+    .filter(Boolean)
+  const effectiveUserPrompt =
+    labeledNotes.length > 0
+      ? `${String(userPrompt || '').trim()}\n\n（随本轮附带图片按顺序对应：${labeledNotes.join('、')}）`
+      : userPrompt
+  const fullPrompt = buildCodexCliPrompt({ systemPrompt, priorMessages, userPrompt: effectiveUserPrompt })
+
+  const cliArgs = ['exec', '-m', apiModel]
+  if (effectiveEffort) {
+    cliArgs.push('-c', `model_reasoning_effort="${effectiveEffort}"`)
+  }
+  cliArgs.push(
+    '-c',
+    'approval_policy="never"',
+    '-c',
+    'mcp_servers={}',
+    '-c',
+    'web_search="disabled"',
+    '-s',
+    'read-only',
+    '-C',
+    cwd,
+    '--skip-git-repo-check',
+  )
+  if (flags?.ephemeral) cliArgs.push('--ephemeral')
+  if (flags?.ignoreUserConfig) cliArgs.push('--ignore-user-config')
+  if (flags?.ignoreRules) cliArgs.push('--ignore-rules')
+  if (flags?.noSubagents) cliArgs.push('--no-subagents')
+  for (const im of validImages) {
+    cliArgs.push('-i', im.absPath)
+  }
+  cliArgs.push('--json', '-')
+
+  // 清除全部敏感凭据及大小写变体（含可能欠费的 OPENAI_API_KEY），强制走本机 Codex CLI 已登录的 ChatGPT 订阅账号
+  const cleanEnv = buildCodexCleanEnv(env)
+  const spawnSpec = await resolveCodexSpawnSpec(bin, cliArgs)
+  if (!spawnSpec) {
+    throw new Error('Codex CLI 启动失败：无法安全解包 Windows .cmd 包装脚本，请安装原生 codex.exe 或通过 npm 安装 @openai/codex')
+  }
+
+  return await new Promise((resolve, reject) => {
+    const child = spawn(spawnSpec.cmd, spawnSpec.args, {
+      cwd,
+      env: cleanEnv,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+
+    let stderrBuf = ''
+    let lineCarry = ''
+    let finalAnswerText = ''
+    let lastAgentText = ''
+    let deltaText = ''
+    let errorMsg = ''
+    let usage = null
+    let emittedLiveDelta = false
+    let settled = false
+    let killTimer = null
+    const MAX_LINE_CHARS = 256 * 1024
+    const MAX_TEXT_CHARS = 2 * 1024 * 1024
+    const MAX_STDERR = 64 * 1024
+
+    const cleanup = () => {
+      clearTimeout(timer)
+      if (killTimer) {
+        clearTimeout(killTimer)
+        killTimer = null
+      }
+      if (signal && onAbort) {
+        try { signal.removeEventListener('abort', onAbort) } catch { /* ignore */ }
+      }
+    }
+    const killChild = () => {
+      if (process.platform === 'win32' && child.pid) {
+        try {
+          execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {})
+        } catch {
+          // ignore
+        }
+      }
+      try { child.kill('SIGTERM') } catch { /* ignore */ }
+      if (!killTimer) {
+        killTimer = setTimeout(() => {
+          killTimer = null
+          try { child.kill('SIGKILL') } catch { /* ignore */ }
+        }, 1500)
+        killTimer.unref?.()
+      }
+    }
+    const finish = (err, val) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      if (err) reject(err)
+      else resolve(val)
+    }
+    const onAbort = () => {
+      killChild()
+      finish(Object.assign(new Error('已停止生成'), { name: 'AbortError' }))
+    }
+    if (signal) {
+      if (signal.aborted) {
+        onAbort()
+        return
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+    const timer = setTimeout(() => {
+      killChild()
+      finish(new Error(`Codex CLI 响应超时（>${Math.round(timeoutMs / 1000)}秒），请重试`))
+    }, timeoutMs)
+    timer.unref?.()
+
+    const processLine = (rawLine) => {
+      if (settled) return
+      const line = rawLine.trim()
+      if (!line.startsWith('{')) return
+      let ev = null
+      try {
+        ev = JSON.parse(line)
+      } catch {
+        return
+      }
+      if (!ev || typeof ev !== 'object') return
+
+      if (
+        forbidTools &&
+        (ev.type === 'item.started' || ev.type === 'item.completed') &&
+        CODEX_FORBIDDEN_TOOL_ITEM_RE.test(String(ev.item?.type || ''))
+      ) {
+        killChild()
+        finish(new Error(`安全护栏拦截：Codex CLI 尝试调用本地工具（${ev.item.type}），已中止本轮`))
+        return
+      }
+
+      if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && typeof ev.item.text === 'string') {
+        const txt = ev.item.text.slice(0, MAX_TEXT_CHARS)
+        lastAgentText = txt
+        if (ev.item.phase === 'final_answer') {
+          finalAnswerText = txt
+        }
+      } else if (
+        (ev.type === 'item.agent_message.delta' || ev.type === 'agent_message_delta') &&
+        typeof (ev.delta || ev.text) === 'string' &&
+        (ev.delta || ev.text)
+      ) {
+        const piece = String(ev.delta || ev.text)
+        if (deltaText.length < MAX_TEXT_CHARS) {
+          deltaText += piece.slice(0, MAX_TEXT_CHARS - deltaText.length)
+        }
+        emittedLiveDelta = true
+        if (typeof onDelta === 'function') onDelta(piece)
+      } else if (ev.type === 'turn.failed' || ev.type === 'error') {
+        const msg = String(ev.error?.message || ev.message || '').trim()
+        if (msg) errorMsg = msg
+      } else if (ev.type === 'turn.completed' && ev.usage) {
+        usage = ev.usage
+      }
+    }
+
+    child.stdout.on('data', (chunk) => {
+      const s = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+      lineCarry += s
+      let nl = lineCarry.indexOf('\n')
+      while (nl !== -1) {
+        processLine(lineCarry.slice(0, nl))
+        lineCarry = lineCarry.slice(nl + 1)
+        nl = lineCarry.indexOf('\n')
+      }
+      if (lineCarry.length > MAX_LINE_CHARS) {
+        lineCarry = lineCarry.slice(-MAX_LINE_CHARS)
+      }
+    })
+    child.stderr.on('data', (chunk) => {
+      const s = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+      if (stderrBuf.length < MAX_STDERR) stderrBuf += s.slice(0, MAX_STDERR - stderrBuf.length)
+    })
+    child.on('error', (err) => {
+      finish(new Error(`Codex CLI 启动失败：${err?.message || err}`))
+    })
+    child.on('close', (code) => {
+      if (lineCarry.trim()) processLine(lineCarry)
+      const text = (finalAnswerText || lastAgentText || deltaText || '').trim()
+      if (code === 0 && !errorMsg && text) {
+        if (!emittedLiveDelta && typeof onDelta === 'function') {
+          onDelta(text)
+        }
+        finish(null, {
+          response: text,
+          model,
+          conversationId: null,
+          status: 'SUCCESS',
+          durationSeconds: Math.round(((Date.now() - startedAt) / 1000) * 10) / 10,
+          via: 'codex-cli',
+          usage: usage || null,
+        })
+        return
+      }
+      const errDetail = errorMsg || stderrBuf.trim().slice(-240) || `exit code ${code}`
+      finish(new Error(`Codex CLI 执行失败：${errDetail}`))
+    })
+
+    child.stdin.on('error', () => {
+      // ignore EPIPE if child exits early
+    })
+    child.stdin.end(fullPrompt, 'utf8')
+  })
 }
 
 function compileParameterSchema(spec) {
@@ -5880,14 +6431,20 @@ export function apply(ctx, config) {
       })
     }
     data.localCppCatalog = localCatalog || null
-    const oaCfg = await resolveOpenAiConfig(workspace)
+    const [oaCfg, codexStatus] = await Promise.all([resolveOpenAiConfig(workspace), checkCodexReady()])
+    const hasCustomOaBase = Boolean(oaCfg.apiKey && oaCfg.baseUrl !== DEFAULT_OPENAI_BASE_URL)
+    const preferCodexCli = Boolean(codexStatus?.ready && !hasCustomOaBase && String(process.env.OPENAI_PREFER_API || '').trim() !== '1')
     data.openai = {
-      ready: Boolean(oaCfg.apiKey),
+      ready: Boolean(oaCfg.apiKey || codexStatus?.ready),
+      via: preferCodexCli ? 'codex-cli' : oaCfg.apiKey ? 'api-key' : 'none',
+      codexCliReady: Boolean(codexStatus?.ready),
+      codexVersion: codexStatus?.version || null,
+      apiKeyReady: Boolean(oaCfg.apiKey),
       model: OPENAI_COACH_MODEL,
     }
     if (includeAgy) {
       data.agy = agyStatus
-      if (agyStatus?.ready && !oaCfg.apiKey) {
+      if (agyStatus?.ready && !data.openai.ready) {
         schedulePrewarmChildWorker(800)
       }
     }
@@ -9006,8 +9563,12 @@ export function apply(ctx, config) {
       const brakeActive = gateEligible && (isConfusionSignal || prevBrakeLeft > 0)
       const nextBrakeLeft = isConfusionSignal ? 1 : Math.max(0, prevBrakeLeft - 1)
       let gateCtx = null
-      const openAiCfg = await resolveOpenAiConfig(workspace)
+      const [openAiCfg, codexStatus] = await Promise.all([resolveOpenAiConfig(workspace), checkCodexReady()])
       const hasOpenAiKey = Boolean(openAiCfg.apiKey)
+      const hasCodexCli = Boolean(codexStatus?.ready)
+      const hasCustomOaBase = Boolean(hasOpenAiKey && openAiCfg.baseUrl !== DEFAULT_OPENAI_BASE_URL)
+      const preferCodexCli = Boolean(hasCodexCli && !hasCustomOaBase && String(process.env.OPENAI_PREFER_API || '').trim() !== '1')
+      const hasOpenAiChannel = Boolean(hasOpenAiKey || hasCodexCli)
       let chosenModel = resolveEffectiveAgyModel({
         reqModel,
         mode,
@@ -9015,13 +9576,13 @@ export function apply(ctx, config) {
         intakeMode,
         userMsg,
         isGateCardVerify: isGateCardSubmit,
-        hasOpenAiKey,
+        hasOpenAiKey: hasOpenAiChannel,
         hasVideo: savedVideos.length > 0,
       })
       if (savedVideos.length > 0 && isOpenAiModel(chosenModel)) {
         chosenModel = VIDEO_COACH_AGY_MODEL
       }
-      if (isOpenAiModel(chosenModel) && !hasOpenAiKey) {
+      if (isOpenAiModel(chosenModel) && !hasOpenAiChannel) {
         if (reqModel === 'auto') {
           chosenModel = resolveEffectiveAgyModel({
             reqModel: 'auto',
@@ -9037,7 +9598,7 @@ export function apply(ctx, config) {
             res,
             {
               ok: false,
-              error: '尚未配置 OpenAI API Key，请在顶栏「☁️ 自动同步 → 账号与模型 Key」中填写本地 .env.local 密钥后再选用 GPT-6.3 Astra。',
+              error: '尚未检测到已登录的 Codex CLI，也未配置 OpenAI API Key。请先在本机登录 Codex CLI 或填写本地 .env.local 密钥后再选用 GPT-6.3 Astra。',
             },
             400,
           )
@@ -9571,7 +10132,7 @@ export function apply(ctx, config) {
         }
         return [
           '【技术约束】严禁调用 ask_question 或写文件，请直接用纯文本 Markdown 回复家长教研问题。',
-          ...(savedImages.length > 0
+          ...(!statelessOpenAi && savedImages.length > 0
             ? [
                 '【附件截图（仅可对以下路径调用 read_file）】',
                 ...savedImages.map((img, idx) => `- 图 ${idx + 1}（${img.label}）：${img.absPath}`),
@@ -9762,7 +10323,7 @@ export function apply(ctx, config) {
 
       let turnOut = null
       try {
-        const useOpenAiFirst = isOpenAiModel(chosenModel) && Boolean(openAiCfg.apiKey)
+        const useOpenAiFirst = isOpenAiModel(chosenModel) && hasOpenAiChannel
         const hasPriorMessagesWithoutConv = !convId && Array.isArray(existingRec?.messages) && existingRec.messages.length > 0
         const finalPrompt = await buildFinalPrompt(hasPriorMessagesWithoutConv, { statelessOpenAi: useOpenAiFirst })
         if (existingRec?.title && isGenericGreetingTitle(existingRec.title) && !isGenericGreetingTitle(displayUserMsg)) {
@@ -9835,7 +10396,7 @@ export function apply(ctx, config) {
             throw firstErr
           }
         }
-        const runViaOpenAi = async (targetModel, targetPrompt) =>
+        const runViaOpenAiHttp = async (targetModel, targetPrompt) =>
           await executeOpenAiStreamTurn({
             apiKey: openAiCfg.apiKey,
             baseUrl: openAiCfg.baseUrl,
@@ -9849,6 +10410,48 @@ export function apply(ctx, config) {
             timeoutMs: 120_000,
             onDelta: onStreamDelta,
           })
+        const runViaCodexCli = async (targetModel, targetPrompt) => {
+          const runCwd = mode === 'coach' ? await ensureChildIsolatedCwd() : workspace
+          return await executeCodexCliTurn({
+            bin: codexStatus.bin,
+            flags: codexStatus.flags || {},
+            model: targetModel,
+            systemPrompt: mode === 'coach' ? buildSelfContainedChildRules() : '',
+            priorMessages: Array.isArray(existingRec?.messages) ? existingRec.messages : [],
+            userPrompt: targetPrompt,
+            images: [...savedImages, ...resolvedAutoProblemImages],
+            cwd: runCwd,
+            env: agyEnv,
+            signal: ac.signal,
+            timeoutMs: 150_000,
+            forbidTools: mode === 'coach',
+            onDelta: onStreamDelta,
+          })
+        }
+        const runViaOpenAi = async (targetModel, targetPrompt) => {
+          if (preferCodexCli) {
+            try {
+              return await runViaCodexCli(targetModel, targetPrompt)
+            } catch (codexErr) {
+              if (hasOpenAiKey && !emittedDelta && !ac.signal.aborted) {
+                try {
+                  return await runViaOpenAiHttp(targetModel, targetPrompt)
+                } catch (httpErr) {
+                  throw new Error(`${codexErr?.message || codexErr}；备用 API Key 也失败：${httpErr?.message || httpErr}`)
+                }
+              }
+              throw codexErr
+            }
+          }
+          try {
+            return await runViaOpenAiHttp(targetModel, targetPrompt)
+          } catch (httpErr) {
+            if (hasCodexCli && !emittedDelta && !ac.signal.aborted && !hasCustomOaBase) {
+              return await runViaCodexCli(targetModel, targetPrompt)
+            }
+            throw httpErr
+          }
+        }
 
         const isTransientAgyNetErrMsg = (msg) =>
           /FetchAvailableModels|Eligibility check|loadCodeAssist|\bEOF\b|ECONNRESET|ETIMEDOUT/i.test(String(msg || ''))
@@ -9906,7 +10509,7 @@ export function apply(ctx, config) {
               /quota|resource_exhausted|429|limit|not recognized|启动失败/i.test(agyErrMsg)
             if (
               mode === 'coach' &&
-              hasOpenAiKey &&
+              hasOpenAiChannel &&
               savedVideos.length === 0 &&
               !emittedDelta &&
               !ac.signal.aborted &&
@@ -10710,13 +11313,21 @@ export function apply(ctx, config) {
       const oaKey = String(envMap.OPENAI_API_KEY || '').trim()
       const oaBase = String(envMap.OPENAI_BASE_URL || '').trim()
       const keyHint = oaKey.length >= 12 ? `${oaKey.slice(0, 7)}...${oaKey.slice(-4)}` : oaKey ? '***' : ''
+      const codexStatus = await checkCodexReady()
       return sendJson(
         res,
         {
           ok: true,
           haoba: { configured: Boolean(hbUser && hbPass), username: hbUser },
           oilibaitian: { configured: Boolean(oiUser && oiPass), username: oiUser },
-          openai: { configured: Boolean(oaKey), keyHint, baseUrl: oaBase, model: OPENAI_COACH_MODEL },
+          openai: {
+            configured: Boolean(oaKey),
+            codexCliReady: Boolean(codexStatus?.ready),
+            codexVersion: codexStatus?.version || null,
+            keyHint,
+            baseUrl: oaBase,
+            model: OPENAI_COACH_MODEL,
+          },
         },
         200,
       )
@@ -10734,7 +11345,23 @@ export function apply(ctx, config) {
         if (body?.clear) {
           return await runWithOjCredsLock(async () => {
             await updateLocalOjEnvKeys(workspace, { OPENAI_API_KEY: null, OPENAI_BASE_URL: null })
-            return sendJson(res, { ok: true, platform: 'openai', configured: false, keyHint: '', baseUrl: '', model: OPENAI_COACH_MODEL }, 200)
+            const codexStatus = await checkCodexReady()
+            const codexCliReady = Boolean(codexStatus?.ready)
+            return sendJson(
+              res,
+              {
+                ok: true,
+                platform: 'openai',
+                configured: false,
+                codexCliReady,
+                codexVersion: codexStatus?.version || null,
+                via: codexCliReady ? 'codex-cli' : 'none',
+                keyHint: '',
+                baseUrl: '',
+                model: OPENAI_COACH_MODEL,
+              },
+              200,
+            )
           })
         }
         const apiKey = String(body?.apiKey || '').trim()
@@ -10754,7 +11381,29 @@ export function apply(ctx, config) {
             OPENAI_BASE_URL: baseUrl || null,
           })
           const keyHint = `${apiKey.slice(0, 7)}...${apiKey.slice(-4)}`
-          return sendJson(res, { ok: true, platform: 'openai', configured: true, keyHint, baseUrl, model: OPENAI_COACH_MODEL }, 200)
+          const codexStatus = await checkCodexReady()
+          const codexCliReady = Boolean(codexStatus?.ready)
+          const cleanBase = baseUrl ? baseUrl.replace(/\/+$/, '') : DEFAULT_OPENAI_BASE_URL
+          const hasCustomBase = cleanBase !== DEFAULT_OPENAI_BASE_URL
+          const via =
+            codexCliReady && !hasCustomBase && String(process.env.OPENAI_PREFER_API || '').trim() !== '1'
+              ? 'codex-cli'
+              : 'api-key'
+          return sendJson(
+            res,
+            {
+              ok: true,
+              platform: 'openai',
+              configured: true,
+              codexCliReady,
+              codexVersion: codexStatus?.version || null,
+              via,
+              keyHint,
+              baseUrl,
+              model: OPENAI_COACH_MODEL,
+            },
+            200,
+          )
         })
       }
       const uKey = platform === 'haoba' ? 'HAOBA_USERNAME' : 'OILIBAITIAN_USERNAME'

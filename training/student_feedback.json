@@ -9,7 +9,8 @@
       "pageTab": "daily",
       "activeTitle": "WA 排错 · https://www.oiliba",
       "platform": "win32",
-      "status": "new"
+      "status": "adopted",
+      "reply": "查到了！之前绑的 OpenAI API 余额用完了（HTTP 429）。v1.6.19 已立刻给你接上了本机已登录的 Codex CLI 通道（走订阅额度不耗 API 余额），收到升级后重启一次 DeepSeek Harness 就能继续用 GPT-6.3 Astra 啦！"
     },
     {
       "id": "fb-1797850839755-e7edeb",

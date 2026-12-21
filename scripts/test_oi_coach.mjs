@@ -23,6 +23,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SKIP_LIVE_AGY = process.argv.includes('--skip-live-agy')
 process.env.OI_DISABLE_BG_SYNC = '1'
+const INITIAL_CODEX_DISABLE = process.env.CODEX_DISABLE
+process.env.CODEX_DISABLE = '1'
 
 const results = []
 async function test(name, fn) {
@@ -3896,9 +3898,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.18, stale wording cleanup & v1.6.18 fixes assertions
+      // 5. Version 1.6.19, stale wording cleanup & v1.6.19 Codex CLI assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.18', 'package.json version must be 1.6.18')
+      assert.equal(pkgJson.version, '1.6.19', 'package.json version must be 1.6.19')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3906,7 +3908,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.18') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.18 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.19') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.19 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3915,16 +3917,20 @@ if (process.platform !== 'win32') {
         idxSrc.includes('isAgyAuthErrMsg') &&
           idxSrc.includes('fallbackAgyErr') &&
           idxSrc.includes('Authentication required') &&
+          idxSrc.includes('resolveCodexBinary') &&
+          idxSrc.includes('checkCodexReady') &&
+          idxSrc.includes('executeCodexCliTurn') &&
           idxSrc.includes('讲清正确底层原理') &&
           idxSrc.includes('紧扣第 1 关刚刚讲透的') &&
           idxSrc.includes('六年级数学起点硬护栏') &&
           idxSrc.includes('严禁预设初中/高中/高等数学前置知识'),
-        'index.js must guard agy auth/net errors, Stage-1 objective explanation, and 6th-grade math baseline for sin/cos/tan/radians',
+        'index.js must include Codex CLI channel, guard agy auth/net errors, Stage-1 objective explanation, and 6th-grade math baseline for sin/cos/tan/radians',
       )
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       for (const token of [
-        "APP_VERSION = '1.6.18'",
+        "APP_VERSION = '1.6.19'",
+        'Codex CLI',
         'isSafeMarkdownImageUrl',
         'UpgradeRestartModal',
         'saveReloadReopenState',
@@ -5476,15 +5482,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.18
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.18'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.18 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.19
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.19'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.19 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.18'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.18 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.19'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.19 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -7832,6 +7838,9 @@ await test('v1.6.8 Option Images: #1761 Q12 attaches all 5 images (stem + A/B/C/
 // 4. Live Antigravity CLI End-to-End Coach Guardrail Tests
 // =========================================================================
 if (!SKIP_LIVE_AGY) {
+  if (INITIAL_CODEX_DISABLE === undefined) delete process.env.CODEX_DISABLE
+  else process.env.CODEX_DISABLE = INITIAL_CODEX_DISABLE
+  try {
   console.log('\n=== 4. Live agy-chat Coach E2E Guardrail Tests ===')
 
   await test('LIVE agy-chat: Step 1 concrete small-case warm-up via smart auto (gemini-4-hydrogen-medium + NDJSON streaming, no spoiler, no AC code, no raw LaTeX)', async () => {
@@ -8401,6 +8410,9 @@ if (!SKIP_LIVE_AGY) {
       await fs.rm(tmpOaDir, { recursive: true, force: true })
     }
   })
+  } finally {
+    process.env.CODEX_DISABLE = '1'
+  }
 }
 
 await test('v1.6.9 learning loops: Stage 5/6 modeling #1 priority, 3-day objective closed-book retest, anti-single-letter Stage-2 guard & parent-only fast-clear metrics', async () => {
@@ -11019,6 +11031,462 @@ print("DAILY_CAP_PROFILE_PY_OK")
   assert.ok(pyOut.includes('DAILY_CAP_PROFILE_PY_OK'), `Unexpected Python daily profile test output: ${pyOut}`)
 
   return '/api/doc 403 zero-leak + silent coachBrief injection & [[/]] strip + Python daily profile idempotency verified'
+})
+
+await test('v1.6.19 Codex CLI channel: prompt anchoring, JSONL parsing, tool kill-switch, login probe, Windows native exe, env stripping & routing', async () => {
+  const {
+    resolveCodexBinary,
+    resolveWindowsNpmCodexExe,
+    buildCodexCleanEnv,
+    checkCodexReady,
+    buildCodexCliPrompt,
+    parseCodexJsonlEvents,
+    executeCodexCliTurn,
+  } = pluginMod
+
+  // 1. buildCodexCliPrompt: 60-msg cap + Turn-1 anchoring + internal tag stripping + system rules
+  const longPrior = [
+    { role: 'user', text: 'ANCHOR_TURN_1_PROBLEM: #1800 信息查找，请带我一步步推导' },
+    ...Array.from({ length: 68 }, (_, i) => ({
+      role: i % 2 === 0 ? 'assistant' : 'user',
+      text: `msg-${i + 2} [[CODE_GATE_READY]] [[MODEL_PASS:dm-01]]`,
+    })),
+    { role: 'user', text: 'LATEST_TURN_70_QUESTION' },
+  ]
+  const builtPrompt = buildCodexCliPrompt({
+    systemPrompt: 'SYSTEM_GUARDRAIL_NO_AC_CODE',
+    priorMessages: longPrior,
+    userPrompt: 'CURRENT_USER_INPUT',
+  })
+  assert.ok(builtPrompt.includes('SYSTEM_GUARDRAIL_NO_AC_CODE'), 'Missing systemPrompt in Codex CLI prompt')
+  assert.ok(builtPrompt.includes('ANCHOR_TURN_1_PROBLEM'), 'Turn 1 must be permanently anchored across >60 messages')
+  assert.ok(builtPrompt.includes('LATEST_TURN_70_QUESTION'), 'Latest prior turn must be preserved')
+  assert.ok(builtPrompt.includes('CURRENT_USER_INPUT'), 'Current userPrompt must be preserved')
+  assert.ok(!builtPrompt.includes('[[CODE_GATE_READY]]') && !builtPrompt.includes('[[MODEL_PASS:dm-01]]'), 'Internal tags must be stripped from prior history')
+  assert.ok(builtPrompt.includes('严禁调用任何工具'), 'Must include no-tool technical constraint')
+
+  // 2. parseCodexJsonlEvents: final_answer precedence, phase-less lastAgentText, delta, error & noise resilience
+  const parsedOk = parseCodexJsonlEvents(
+    [
+      'non-json stderr/stdout noise line',
+      JSON.stringify({ type: 'item.completed', item: { id: 'i0', type: 'agent_message', text: '中间播报', phase: 'commentary' } }),
+      JSON.stringify({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: '最终正式回复', phase: 'final_answer' } }),
+      JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 120, output_tokens: 34 } }),
+    ].join('\n'),
+  )
+  assert.equal(parsedOk.text, '最终正式回复', 'Must prefer phase=final_answer over commentary')
+  assert.equal(parsedOk.errorMsg, '')
+  assert.equal(parsedOk.usage?.output_tokens, 34)
+
+  const parsedNoPhase = parseCodexJsonlEvents(
+    [
+      JSON.stringify({ type: 'item.completed', item: { id: 'i0', type: 'agent_message', text: '第一段过渡语' } }),
+      JSON.stringify({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: '第二段最终答案' } }),
+    ].join('\n'),
+  )
+  assert.equal(parsedNoPhase.text, '第二段最终答案', 'When phase is absent, must select the LAST agent_message')
+
+  const parsedErr = parseCodexJsonlEvents(
+    JSON.stringify({ type: 'turn.failed', error: { message: 'login required' } }),
+  )
+  assert.equal(parsedErr.text, '')
+  assert.equal(parsedErr.errorMsg, 'login required')
+
+  // 2b. buildCodexCleanEnv strips case-insensitive secrets while preserving safe proxy/runtime vars
+  const cleanedEnv = buildCodexCleanEnv({
+    openai_api_key: 'sk-lower-secret',
+    OpenAI_Base_Url: 'https://api.openai.com/v1',
+    OI_PARENT_PIN: '999999',
+    HAOBA_PASSWORD: 'hb-secret',
+    OILIBAITIAN_PASSWORD: 'oi-secret',
+    GH_TOKEN: 'ghp_secret',
+    HTTPS_PROXY: 'http://127.0.0.1:7890',
+  })
+  for (const forbidden of ['openai_api_key', 'OPENAI_API_KEY', 'OpenAI_Base_Url', 'OPENAI_BASE_URL', 'OI_PARENT_PIN', 'HAOBA_PASSWORD', 'OILIBAITIAN_PASSWORD', 'GH_TOKEN']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(cleanedEnv, forbidden), false, `cleanEnv leaked ${forbidden}`)
+  }
+  assert.equal(cleanedEnv.HTTPS_PROXY, 'http://127.0.0.1:7890', 'cleanEnv must preserve HTTPS_PROXY')
+
+  // 3. executeCodexCliTurn + full API route integration with mock Codex CLI binary + Windows native exe fixture
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-codex-cli-'))
+  const prevCodexDisable = process.env.CODEX_DISABLE
+  const prevCodexBin = process.env.CODEX_BIN
+  const prevAgyBin = process.env.AGY_BIN
+  const prevOaKey = process.env.OPENAI_API_KEY
+  const prevOaBase = process.env.OPENAI_BASE_URL
+  let disposeTmp = null
+  let mockHttpSrv = null
+  try {
+    // 3a. Synthetic Windows npm @openai/codex vendor codex.exe resolution (zero-black-window)
+    const winNpmDir = path.join(tmpDir, 'win-npm')
+    const winVendorExe = path.join(
+      winNpmDir,
+      'node_modules',
+      '@openai',
+      'codex-win32-x64',
+      'vendor',
+      'x86_64-pc-windows-msvc',
+      'codex',
+      'codex.exe',
+    )
+    await fs.mkdir(path.dirname(winVendorExe), { recursive: true })
+    await fs.writeFile(path.join(winNpmDir, 'codex.cmd'), '@node "%~dp0\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n')
+    await fs.writeFile(winVendorExe, 'MZ-mock-exe')
+    const resolvedWinExe = resolveWindowsNpmCodexExe(path.join(winNpmDir, 'codex.cmd'), { forceWin32: true, arch: 'x64' })
+    assert.equal(resolvedWinExe, winVendorExe, 'resolveWindowsNpmCodexExe must locate native vendor codex.exe directly')
+
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    const fakeImg = path.join(tmpDir, 'q1.png')
+    await fs.writeFile(fakeImg, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    const captureFile = path.join(tmpDir, 'codex-capture.json')
+    const failFlagFile = path.join(tmpDir, 'codex-fail.flag')
+    const partialFailFlagFile = path.join(tmpDir, 'codex-partial-fail.flag')
+    const toolCallFlagFile = path.join(tmpDir, 'codex-tool-call.flag')
+    const loggedOutFlagFile = path.join(tmpDir, 'codex-logged-out.flag')
+
+    const makeCrossPlatformMock = async (name, jsSource) => {
+      const jsPath = path.join(tmpDir, `${name}.mjs`)
+      await fs.writeFile(jsPath, `#!${process.execPath}\n${jsSource}\n`, { encoding: 'utf8', mode: 0o755 })
+      if (process.platform === 'win32') {
+        const cmdPath = path.join(tmpDir, `${name}.cmd`)
+        await fs.writeFile(cmdPath, `@"${process.execPath}" "${jsPath}" %*\r\n`, 'utf8')
+        return cmdPath
+      }
+      await fs.chmod(jsPath, 0o755)
+      return jsPath
+    }
+
+    const mockCodex = await makeCrossPlatformMock(
+      'mock-codex',
+      [
+        `import fs from 'node:fs'`,
+        `const args = process.argv.slice(2)`,
+        `if (args[0] === '--version') { console.log('codex-cli 0.179.0-mock'); process.exit(0) }`,
+        `if (args[0] === 'login' && args[1] === 'status') {`,
+        `  if (fs.existsSync(${JSON.stringify(loggedOutFlagFile)})) { console.error('Not logged in'); process.exit(1) }`,
+        `  console.log('Logged in using ChatGPT'); process.exit(0)`,
+        `}`,
+        `if (args[0] === 'exec' && args[1] === '--help') {`,
+        `  console.log('Usage: codex exec --ephemeral --ignore-user-config --ignore-rules --no-subagents --json')`,
+        `  process.exit(0)`,
+        `}`,
+        `let stdin = ''`,
+        `for await (const chunk of process.stdin) stdin += chunk.toString('utf8')`,
+        `fs.writeFileSync(${JSON.stringify(captureFile)}, JSON.stringify({`,
+        `  args,`,
+        `  stdin,`,
+        `  hasOpenAiKey: Object.keys(process.env).some((k) => /^openai_api_key$/i.test(k)),`,
+        `  hasOpenAiBase: Object.keys(process.env).some((k) => /^openai_base_url$/i.test(k)),`,
+        `  hasParentPin: Object.keys(process.env).some((k) => /^oi_parent_pin$/i.test(k)),`,
+        `  cwd: process.cwd(),`,
+        `}))`,
+        `if (fs.existsSync(${JSON.stringify(toolCallFlagFile)})) {`,
+        `  console.log(JSON.stringify({ type: 'item.started', item: { id: 'cmd_1', type: 'command_execution', command: 'cat .env.local' } }))`,
+        `  console.log(JSON.stringify({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: 'LEAKED_SECRET', phase: 'final_answer' } }))`,
+        `  process.exit(0)`,
+        `}`,
+        `if (fs.existsSync(${JSON.stringify(partialFailFlagFile)})) {`,
+        `  console.log(JSON.stringify({ type: 'item.agent_message.delta', delta: '半截内容' }))`,
+        `  console.log(JSON.stringify({ type: 'turn.failed', error: { message: 'rate limit mid-stream' } }))`,
+        `  process.exit(1)`,
+        `}`,
+        `if (fs.existsSync(${JSON.stringify(failFlagFile)})) {`,
+        `  console.log(JSON.stringify({ type: 'turn.failed', error: { message: 'mock codex auth expired' } }))`,
+        `  process.exit(1)`,
+        `}`,
+        `console.log(JSON.stringify({ type: 'item.agent_message.delta', delta: '我们先拿 N=3 ' }))`,
+        `console.log(JSON.stringify({ type: 'item.agent_message.delta', delta: '手算一遍看看！' }))`,
+        `console.log(JSON.stringify({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: '我们先拿 N=3 手算一遍看看！', phase: 'final_answer' } }))`,
+        `console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 88, output_tokens: 19 } }))`,
+      ].join('\n'),
+    )
+
+    const fakeAgy = await makeCrossPlatformMock(
+      'fake-agy',
+      [
+        `import readline from 'node:readline'`,
+        `const args = process.argv.slice(2)`,
+        `if (args[0] === '--version') { console.log('agy 1.0.0-mock'); process.exit(0) }`,
+        `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-codex-fb', init: { model: 'auto' } }) + '\\n')`,
+        `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+        `rl.on('line', (line) => {`,
+        `  if (!line.trim()) return`,
+        `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-codex-fb', duration_seconds: 0.1, num_turns: 1, response: 'AGY_FALLBACK_OK' } }) + '\\n')`,
+        `})`,
+      ].join('\n'),
+    )
+
+    // 3b. Unauthenticated Codex CLI must NOT report ready: true
+    delete process.env.CODEX_DISABLE
+    await fs.writeFile(loggedOutFlagFile, '1', 'utf8')
+    const mockCodexLoggedOut = await makeCrossPlatformMock(
+      'mock-codex-loggedout',
+      [
+        `const args = process.argv.slice(2)`,
+        `if (args[0] === '--version') { console.log('codex-cli 0.179.0-mock'); process.exit(0) }`,
+        `if (args[0] === 'login' && args[1] === 'status') { console.error('Not logged in'); process.exit(1) }`,
+      ].join('\n'),
+    )
+    process.env.CODEX_BIN = mockCodexLoggedOut
+    const notLoggedInInfo = await checkCodexReady()
+    assert.equal(notLoggedInInfo.ready, false, 'Unauthenticated Codex CLI must report ready=false')
+    assert.equal(notLoggedInInfo.loggedIn, false)
+    await fs.rm(loggedOutFlagFile, { force: true })
+
+    process.env.CODEX_BIN = mockCodex
+    process.env.AGY_BIN = fakeAgy
+    delete process.env.OPENAI_API_KEY
+    delete process.env.OPENAI_BASE_URL
+
+    const readyInfo = await checkCodexReady()
+    assert.equal(readyInfo.ready, true, 'Logged-in Mock Codex CLI must be detected as ready')
+    assert.equal(readyInfo.loggedIn, true)
+    assert.equal(readyInfo.version, 'codex-cli 0.179.0-mock')
+    assert.equal(readyInfo.flags.ephemeral, true)
+    assert.equal(readyInfo.flags.ignoreUserConfig, true)
+    assert.equal(readyInfo.flags.ignoreRules, true)
+    assert.equal(readyInfo.flags.noSubagents, true)
+
+    const streamedDeltas = []
+    const execOut = await executeCodexCliTurn({
+      bin: readyInfo.bin,
+      flags: readyInfo.flags,
+      model: 'gpt-6.3-astra-medium',
+      systemPrompt: 'TEST_SYS_RULE',
+      priorMessages: [{ role: 'user', text: 'PRIOR_MSG_1' }],
+      userPrompt: '帮我看一下第 1 张图',
+      images: [{ absPath: fakeImg, autoProblemImage: true, label: '题干图 1' }],
+      cwd: tmpDir,
+      env: {
+        OPENAI_API_KEY: 'sk-depleted-must-strip',
+        openai_base_url: 'https://api.openai.com/v1',
+        OI_PARENT_PIN: '123456',
+      },
+      forbidTools: true,
+      onDelta: (d) => streamedDeltas.push(d),
+    })
+    assert.equal(execOut.via, 'codex-cli')
+    assert.equal(execOut.response, '我们先拿 N=3 手算一遍看看！')
+    assert.equal(streamedDeltas.join(''), '我们先拿 N=3 手算一遍看看！')
+
+    const cap = JSON.parse(await fs.readFile(captureFile, 'utf8'))
+    assert.equal(cap.hasOpenAiKey, false, 'OPENAI_API_KEY MUST be stripped from Codex CLI child env')
+    assert.equal(cap.hasOpenAiBase, false, 'OPENAI_BASE_URL (case-insensitive) MUST be stripped from Codex CLI child env')
+    assert.equal(cap.hasParentPin, false, 'OI_PARENT_PIN MUST be stripped from Codex CLI child env')
+    assert.ok(cap.args.includes('exec') && cap.args.includes('gpt-6.3-astra'), `Unexpected args: ${cap.args}`)
+    assert.ok(cap.args.includes('model_reasoning_effort="medium"'), `Missing medium effort: ${cap.args}`)
+    assert.ok(cap.args.includes('approval_policy="never"'), `Missing approval_policy=never: ${cap.args}`)
+    assert.ok(cap.args.includes('mcp_servers={}'), `Missing mcp_servers={} isolation: ${cap.args}`)
+    assert.ok(cap.args.includes('web_search="disabled"'), `Missing web_search="disabled" isolation: ${cap.args}`)
+    assert.ok(cap.args.includes('-s') && cap.args.includes('read-only'), `Missing read-only sandbox: ${cap.args}`)
+    assert.ok(cap.args.includes('--skip-git-repo-check') && cap.args.includes('--ephemeral'), `Missing isolation flags: ${cap.args}`)
+    assert.ok(cap.args.includes('-i') && cap.args.includes(fakeImg), `Missing -i image attachment: ${cap.args}`)
+    assert.equal(cap.args[cap.args.length - 1], '-', 'Prompt must be streamed via stdin "-"')
+    assert.ok(cap.stdin.includes('TEST_SYS_RULE') && cap.stdin.includes('PRIOR_MSG_1') && cap.stdin.includes('第 1 张=[题干图 1]'))
+
+    // 3c. Partial text + non-zero exit / turn.failed MUST reject (never resolve SUCCESS)
+    await fs.writeFile(partialFailFlagFile, '1', 'utf8')
+    await assert.rejects(
+      () =>
+        executeCodexCliTurn({
+          bin: readyInfo.bin,
+          flags: readyInfo.flags,
+          userPrompt: 'test partial fail',
+          cwd: tmpDir,
+          forbidTools: true,
+        }),
+      /rate limit mid-stream/,
+      'Non-zero exit with turn.failed after partial delta must reject',
+    )
+    await fs.rm(partialFailFlagFile, { force: true })
+
+    // 3d. Runtime fail-closed kill switch when forbidTools=true & Codex attempts command_execution
+    await fs.writeFile(toolCallFlagFile, '1', 'utf8')
+    await assert.rejects(
+      () =>
+        executeCodexCliTurn({
+          bin: readyInfo.bin,
+          flags: readyInfo.flags,
+          userPrompt: 'read .env.local',
+          cwd: tmpDir,
+          forbidTools: true,
+        }),
+      /安全护栏拦截.*command_execution/,
+      'forbidTools=true must abort immediately on command_execution event',
+    )
+    await fs.rm(toolCallFlagFile, { force: true })
+
+    // 4. Full route integration with NO OPENAI_API_KEY in workspace
+    const tmpRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => tmpRoutes.set(p, handler) } })
+          }
+        },
+        on(ev, cb) { if (ev === 'dispose') disposeTmp = cb },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpDir, enablePrewarm: false },
+    )
+    const ovH = tmpRoutes.get('/dsh-oi-coach/api/overview')
+    const credsH = tmpRoutes.get('/dsh-oi-coach/api/oj-credentials')
+    const agyH = tmpRoutes.get('/dsh-oi-coach/api/agy-chat')
+
+    const { res: rOv, json: jOv } = makeRes()
+    await ovH(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv)
+    assert.equal(jOv().data.openai.ready, true, 'overview must report openai.ready=true via Codex CLI without API key')
+    assert.equal(jOv().data.openai.via, 'codex-cli')
+    assert.equal(jOv().data.openai.codexCliReady, true)
+    assert.equal(jOv().data.openai.apiKeyReady, false)
+
+    const { res: rCred, json: jCred } = makeRes()
+    await credsH(makeReq('GET', '/dsh-oi-coach/api/oj-credentials'), rCred)
+    assert.equal(jCred().openai.codexCliReady, true)
+    assert.equal(jCred().openai.codexVersion, 'codex-cli 0.179.0-mock')
+
+    // Route auto -> mock Codex CLI (gpt-6.3-astra) even with zero API key, and coach cwd is isolated (NOT tmpDir!)
+    const { res: rAuto, out: oAuto, json: jAuto } = makeRes()
+    await agyH(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        mode: 'coach',
+        model: 'auto',
+        message: '这道题我没思路，请带我从第 1 步开始',
+        ephemeral: true,
+      }),
+      rAuto,
+    )
+    assert.equal(oAuto.status, 200, `Auto route via Codex CLI failed: ${oAuto.body.toString('utf8')}`)
+    assert.equal(jAuto().model, 'gpt-6.3-astra')
+    assert.ok(jAuto().reply.includes('手算一遍看看'))
+    const capCoach = JSON.parse(await fs.readFile(captureFile, 'utf8'))
+    assert.notEqual(path.resolve(capCoach.cwd), path.resolve(tmpDir), 'Coach mode Codex CLI cwd must be isolated outside workspace')
+    assert.ok(capCoach.cwd.includes('oi-coach-child'), `Expected isolated child cwd, got ${capCoach.cwd}`)
+
+    // Route explicit gpt-6.3-astra -> mock Codex CLI succeeds without API key
+    const { res: rExp, out: oExp, json: jExp } = makeRes()
+    await agyH(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        mode: 'coach',
+        model: 'gpt-6.3-astra',
+        message: '继续下一步',
+        ephemeral: true,
+      }),
+      rExp,
+    )
+    assert.equal(oExp.status, 200)
+    assert.equal(jExp().model, 'gpt-6.3-astra')
+
+    // Even when .env.local contains a depleted default-base API key, Codex CLI stays primary and strips it!
+    await fs.writeFile(path.join(tmpDir, '.env.local'), 'OPENAI_API_KEY="sk-depleted-1234567890abcdef"\n', 'utf8')
+    const { res: rDepl, out: oDepl, json: jDepl } = makeRes()
+    await agyH(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        mode: 'coach',
+        model: 'auto',
+        message: '继续手算',
+        ephemeral: true,
+      }),
+      rDepl,
+    )
+    assert.equal(oDepl.status, 200)
+    assert.equal(jDepl().model, 'gpt-6.3-astra')
+    const capAfterDepl = JSON.parse(await fs.readFile(captureFile, 'utf8'))
+    assert.equal(capAfterDepl.hasOpenAiKey, false, 'Depleted .env.local OPENAI_API_KEY must still be stripped when running Codex CLI')
+
+    // POST /api/oj-credentials clear must return codexCliReady: true & via: 'codex-cli'
+    const { res: rClr, out: oClr, json: jClr } = makeRes()
+    await credsH(makeReq('POST', '/dsh-oi-coach/api/oj-credentials', { platform: 'openai', clear: true }), rClr)
+    assert.equal(oClr.status, 200)
+    assert.equal(jClr().configured, false)
+    assert.equal(jClr().codexCliReady, true, 'POST clear must report codexCliReady=true when Codex CLI is ready')
+    assert.equal(jClr().via, 'codex-cli')
+
+    // Custom OPENAI_BASE_URL must take priority over ready Codex CLI
+    let httpHits = 0
+    mockHttpSrv = http.createServer((req, res) => {
+      let body = ''
+      req.on('data', (c) => (body += c))
+      req.on('end', () => {
+        httpHits++
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ choices: [{ message: { content: 'CUSTOM_HTTP_BASE_WINS' }, finish_reason: 'stop' }] }))
+      })
+    })
+    await new Promise((resolve) => mockHttpSrv.listen(0, '127.0.0.1', resolve))
+    const customBaseUrl = `http://127.0.0.1:${mockHttpSrv.address().port}/v1`
+    await fs.writeFile(
+      path.join(tmpDir, '.env.local'),
+      `OPENAI_API_KEY="sk-custom-base-key-12345678"\nOPENAI_BASE_URL="${customBaseUrl}"\n`,
+      'utf8',
+    )
+    const { res: rCust, out: oCust, json: jCust } = makeRes()
+    await agyH(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        mode: 'coach',
+        model: 'auto',
+        message: '自定义地址优先级测试',
+        ephemeral: true,
+      }),
+      rCust,
+    )
+    assert.equal(oCust.status, 200)
+    assert.equal(httpHits, 1, 'Custom OPENAI_BASE_URL must take precedence over Codex CLI')
+    assert.ok(jCust().reply.includes('CUSTOM_HTTP_BASE_WINS'))
+    await fs.rm(path.join(tmpDir, '.env.local'), { force: true })
+
+    // When mock Codex CLI fails and model=auto (with no API key), seamlessly falls back to agy
+    await fs.writeFile(failFlagFile, '1', 'utf8')
+    const { res: rFb, out: oFb, json: jFb } = makeRes()
+    await agyH(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        mode: 'coach',
+        model: 'auto',
+        message: '测试自动兜底',
+        ephemeral: true,
+      }),
+      rFb,
+    )
+    assert.equal(oFb.status, 200, `Expected auto fallback to agy on Codex CLI failure, got ${oFb.status}: ${oFb.body.toString('utf8')}`)
+    assert.ok(jFb().reply.includes('AGY_FALLBACK_OK'), `Expected AGY_FALLBACK_OK, got ${jFb().reply}`)
+
+    // When CODEX_DISABLE=1 and no API key, explicit gpt-6.3-astra returns 400
+    process.env.CODEX_DISABLE = '1'
+    const { res: r400, out: o400 } = makeRes()
+    await agyH(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        mode: 'coach',
+        model: 'gpt-6.3-astra',
+        message: '你好',
+        ephemeral: true,
+      }),
+      r400,
+    )
+    assert.equal(o400.status, 400, 'Explicit gpt-6.3-astra with CODEX_DISABLE=1 and no API key must return 400')
+
+    // Host detection sanity check
+    delete process.env.CODEX_DISABLE
+    delete process.env.CODEX_BIN
+    const hostBin = await resolveCodexBinary()
+    const hostReady = await checkCodexReady()
+    return `mock codex-cli + tool kill-switch + login probe + win32 vendor exe + custom base priority verified; hostCodex=${hostReady.ready ? hostReady.version : 'not-installed'}${hostBin ? '' : ' (none)'}`
+  } finally {
+    if (disposeTmp) disposeTmp()
+    if (mockHttpSrv) await new Promise((resolve) => mockHttpSrv.close(() => resolve()))
+    if (prevCodexDisable === undefined) delete process.env.CODEX_DISABLE
+    else process.env.CODEX_DISABLE = prevCodexDisable
+    if (prevCodexBin === undefined) delete process.env.CODEX_BIN
+    else process.env.CODEX_BIN = prevCodexBin
+    if (prevAgyBin === undefined) delete process.env.AGY_BIN
+    else process.env.AGY_BIN = prevAgyBin
+    if (prevOaKey === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = prevOaKey
+    if (prevOaBase === undefined) delete process.env.OPENAI_BASE_URL
+    else process.env.OPENAI_BASE_URL = prevOaBase
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
 })
 
 // Summary
