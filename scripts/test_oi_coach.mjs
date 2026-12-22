@@ -3963,9 +3963,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.24, stale wording cleanup & v1.6.24 Astra audit refactor assertions
+      // 5. Version 1.6.25, stale wording cleanup & v1.6.25 Codex thread reuse + v1.6.24 Astra audit refactor assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.24', 'package.json version must be 1.6.24')
+      assert.equal(pkgJson.version, '1.6.25', 'package.json version must be 1.6.25')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3973,7 +3973,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.24') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.24 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.25') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.25 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3985,6 +3985,10 @@ if (process.platform !== 'win32') {
           idxSrc.includes('resolveCodexBinary') &&
           idxSrc.includes('checkCodexReady') &&
           idxSrc.includes('executeCodexCliTurn') &&
+          idxSrc.includes('buildCodexResumePrompt') &&
+          idxSrc.includes('isValidCodexThreadId') &&
+          idxSrc.includes('codexThreadHostTag') &&
+          idxSrc.includes('codexThreadMsgCount') &&
           idxSrc.includes('handleScratchVerify') &&
           idxSrc.includes('handleScratchImage') &&
           idxSrc.includes('listLanIpv4Candidates') &&
@@ -3998,13 +4002,13 @@ if (process.platform !== 'win32') {
           idxSrc.includes('紧扣第 1 关刚刚讲透的') &&
           idxSrc.includes('六年级数学起点硬护栏') &&
           idxSrc.includes('严禁预设初中/高中/高等数学前置知识'),
-        'index.js must include v1.6.24 folded-spoiler lock + v1.6.23..v1.6.19 guardrails',
+        'index.js must include v1.6.25 Codex thread reuse + v1.6.24 folded-spoiler lock + v1.6.23..v1.6.19 guardrails',
       )
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.6.24'",
+        "APP_VERSION = '1.6.25'",
         'Codex CLI',
         'renderScratchDemoBoard',
         'submitScratchVerify',
@@ -5562,15 +5566,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.24
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.24'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.24 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.25
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.25'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.25 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.24'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.24 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.25'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.25 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -12821,6 +12825,370 @@ await test('v1.6.24 Astra 6.3 audit fixes: skill contracts, role split & un-AC l
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
   }
   return 'all v1.6.24 skill contracts + Turn-2 un-AC <details> anti-bypass lock verified'
+})
+
+await test('v1.6.25 Codex CLI thread reuse (codex exec resume), smart Astra dual-tier & rollout-miss/cross-host/mixed-model fallback', async () => {
+  const { isValidCodexThreadId, buildCodexResumePrompt, parseCodexJsonlEvents, executeCodexCliTurn, checkCodexReady } = pluginMod
+  assert.equal(isValidCodexThreadId('01a29de1-a741-79d2-858e-010c72209ea3'), true)
+  assert.equal(isValidCodexThreadId('not-a-uuid'), false)
+  assert.equal(isValidCodexThreadId(''), false)
+  assert.ok(buildCodexResumePrompt({ userPrompt: '4' }).includes('严禁调用任何工具'))
+  const parsedTid = parseCodexJsonlEvents(
+    [
+      JSON.stringify({ type: 'thread.started', thread_id: '01a29de1-a741-79d2-858e-010c72209ea3' }),
+      JSON.stringify({ type: 'item.completed', item: { id: 'm1', type: 'agent_message', text: 'OK', phase: 'final_answer' } }),
+    ].join('\n'),
+  )
+  assert.equal(parsedTid.threadId, '01a29de1-a741-79d2-858e-010c72209ea3')
+
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v1625-resume-'))
+  const prevCodexBin = process.env.CODEX_BIN
+  const prevCodexDisable = process.env.CODEX_DISABLE
+  const prevAgyBin = process.env.AGY_BIN
+  const prevOaKey = process.env.OPENAI_API_KEY
+  const prevOaBase = process.env.OPENAI_BASE_URL
+  const disposers = []
+  try {
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'problem_cache', 'assets', 'oilibaitian_2700'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'courses', 'notes'), { recursive: true })
+    const rawDiagramImg = path.join(tmpDir, 'training', 'problem_cache', 'assets', 'oilibaitian_2700', 'diag2700.png')
+    const tinyPngBuf = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64')
+    await fs.writeFile(rawDiagramImg, tinyPngBuf)
+    const diagramImg = await fs.realpath(rawDiagramImg)
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'problem_cache', 'oilibaitian_2700.json'),
+      JSON.stringify({
+        platform: 'oilibaitian',
+        pid: '2700',
+        attempts: 1,
+        title: '末班车',
+        statement: '城市里有 n 个地铁站以及 m 条地铁线路，最晚发车时间为 l_i。\n![路线图](file://diag2700.png)',
+      }),
+      'utf8',
+    )
+    const unAcFoldSecret = 'SECRET_RESUME_FOLD_TOKEN_XYZ'
+    await fs.writeFile(
+      path.join(tmpDir, 'courses', 'notes', 'test-2700-note.md'),
+      [
+        '# 2700 讲义测试',
+        '| 题号 | 题名 | 类型 | 状态 |',
+        '|---|---|---|---|',
+        '| #2700 | 末班车 | 图论 | 🔒 待补题 |',
+        '',
+        '## #2700 末班车',
+        '<details><summary>推导折页</summary>',
+        `内部结论：${unAcFoldSecret}`,
+        '</details>',
+      ].join('\n'),
+      'utf8',
+    )
+    const logPath = path.join(tmpDir, 'calls.ndjson')
+    const agyLogPath = path.join(tmpDir, 'agy-calls.ndjson')
+    const missTidFile = path.join(tmpDir, 'miss-tid.flag')
+    const toolOnResumeFlag = path.join(tmpDir, 'tool-on-resume.flag')
+    const forceReleaseFlag = path.join(tmpDir, 'force-release.flag')
+    const tid1 = '11111111-2222-3333-4444-555555555555'
+    const tid2 = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+
+    const mockJs = path.join(tmpDir, 'mock-codex-resume.mjs')
+    await fs.writeFile(
+      mockJs,
+      [
+        `#!${process.execPath}`,
+        `import fs from 'node:fs'`,
+        `const args = process.argv.slice(2)`,
+        `if (args[0] === '--version') { console.log('codex-cli 0.179.0-resume-mock'); process.exit(0) }`,
+        `if (args[0] === 'login' && args[1] === 'status') { console.log('Logged in using ChatGPT'); process.exit(0) }`,
+        `if (args[0] === 'exec' && args[1] === '--help') {`,
+        `  console.log('Commands:\\n  resume  Resume a previous session\\nOptions:\\n  --ephemeral --ignore-user-config --ignore-rules --no-subagents --json')`,
+        `  process.exit(0)`,
+        `}`,
+        `if (args[0] === 'exec' && args[1] === 'resume' && args[2] === '--help') {`,
+        `  console.log('Usage: codex exec resume [OPTIONS] [SESSION_ID] [PROMPT]\\n  --ignore-user-config --ignore-rules -i --json')`,
+        `  process.exit(0)`,
+        `}`,
+        `let stdin = ''`,
+        `for await (const c of process.stdin) stdin += c.toString('utf8')`,
+        `const isResume = args[0] === 'exec' && args[1] === 'resume'`,
+        `fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ isResume, args, stdin }) + '\\n')`,
+        `if (isResume && fs.existsSync(${JSON.stringify(toolOnResumeFlag)})) {`,
+        `  console.log(JSON.stringify({ type: 'item.started', item: { id: 'cmd_r', type: 'command_execution', command: 'whoami' } }))`,
+        `  process.exit(0)`,
+        `}`,
+        `if (isResume && fs.existsSync(${JSON.stringify(missTidFile)})) {`,
+        `  const missTid = fs.readFileSync(${JSON.stringify(missTidFile)}, 'utf8').trim()`,
+        `  if (args.includes(missTid)) {`,
+        `    console.error('Error: thread/resume: thread/resume failed: no rollout found for thread id ' + missTid + ' (code -32600)')`,
+        `    process.exit(1)`,
+        `  }`,
+        `}`,
+        `const outTid = isResume ? args[args.length - 2] : (fs.existsSync(${JSON.stringify(missTidFile)}) ? ${JSON.stringify(tid2)} : ${JSON.stringify(tid1)})`,
+        `const reply = fs.existsSync(${JSON.stringify(forceReleaseFlag)}) ? '思路已经完全打通，现在去写代码冲 AC 吧！' : (isResume ? '续聊已命中缓存！' : '首轮已建线程！')`,
+        `console.log(JSON.stringify({ type: 'thread.started', thread_id: outTid }))`,
+        `console.log(JSON.stringify({ type: 'item.completed', item: { id: 'm0', type: 'agent_message', text: reply, phase: 'final_answer' } }))`,
+        `console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, cached_input_tokens: isResume ? 90 : 0, output_tokens: 10 } }))`,
+      ].join('\n'),
+      { encoding: 'utf8', mode: 0o755 },
+    )
+    const mockAgyJs = path.join(tmpDir, 'mock-agy-mixed.mjs')
+    await fs.writeFile(
+      mockAgyJs,
+      [
+        `#!${process.execPath}`,
+        `import fs from 'node:fs'`,
+        `import readline from 'node:readline'`,
+        `const args = process.argv.slice(2)`,
+        `if (args[0] === '--version') { console.log('agy 1.0.0-mixed-mock'); process.exit(0) }`,
+        `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-mixed-1', init: { model: 'auto' } }) + '\\n')`,
+        `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+        `rl.on('line', (line) => {`,
+        `  if (!line.trim()) return`,
+        `  const parsed = JSON.parse(line)`,
+        `  fs.appendFileSync(${JSON.stringify(agyLogPath)}, JSON.stringify({ args, prompt: parsed.message?.content || parsed.prompt || '' }) + '\\n')`,
+        `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-mixed-1', duration_seconds: 0.1, num_turns: 1, response: 'AGY_MIXED_OK' } }) + '\\n')`,
+        `})`,
+      ].join('\n'),
+      { encoding: 'utf8', mode: 0o755 },
+    )
+    let mockBin = mockJs
+    let mockAgyBin = mockAgyJs
+    if (process.platform === 'win32') {
+      const cmdPath = path.join(tmpDir, 'mock-codex-resume.cmd')
+      await fs.writeFile(cmdPath, `@"${process.execPath}" "${mockJs}" %*\r\n`, 'utf8')
+      mockBin = cmdPath
+      const agyCmdPath = path.join(tmpDir, 'mock-agy-mixed.cmd')
+      await fs.writeFile(agyCmdPath, `@"${process.execPath}" "${mockAgyJs}" %*\r\n`, 'utf8')
+      mockAgyBin = agyCmdPath
+    }
+    delete process.env.CODEX_DISABLE
+    delete process.env.OPENAI_API_KEY
+    delete process.env.OPENAI_BASE_URL
+    process.env.CODEX_BIN = mockBin
+    process.env.AGY_BIN = mockAgyBin
+
+    const ready = await checkCodexReady()
+    assert.equal(ready.ready, true)
+    assert.equal(ready.flags.resume, true, 'checkCodexReady must detect resume subcommand')
+    assert.equal(ready.flags.resumeIgnoreUserConfig, true, 'checkCodexReady must probe resume --help flags')
+
+    const routes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const d = cb()
+                if (typeof d === 'function') disposers.push(d)
+              },
+              webServer: { register: ({ path: p, handler }) => routes.set(p, handler) },
+            })
+          }
+        },
+      },
+      { workspace: tmpDir, enablePrewarm: false },
+    )
+    const agyH = routes.get('/dsh-oi-coach/api/agy-chat')
+    const chatId = '2026-12-22-t1625'
+
+    // Turn 1: fresh persistent thread (no --ephemeral), routes to High
+    const { res: r1, out: o1, json: j1 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, previewQuery: '2700', mode: 'coach', model: 'auto', message: '帮我讲讲末班车这题怎么开始想' }), r1)
+    assert.equal(o1.status, 200)
+    assert.equal(j1().model, 'gpt-6.3-astra', 'Turn 1 must route to gpt-6.3-astra (High)')
+    const recAfter1 = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', `${chatId}.json`), 'utf8'))
+    assert.equal(recAfter1.codexThreadId, tid1, 'Turn 1 must persist codexThreadId on chat record')
+    assert.equal(recAfter1.codexThreadMsgCount, 2, 'Turn 1 must record codexThreadMsgCount=2')
+    assert.ok(recAfter1.codexThreadHostTag && recAfter1.codexThreadHostTag.length === 8, 'Turn 1 must record privacy-safe 8-char host tag')
+
+    // Turn 2: ultra-short numeric follow-up "4" -> resumes tid1, routes to Medium, skips redundant systemPrompt & problemCtx & un-AC fold
+    const { res: r2, out: o2, json: j2 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, mode: 'coach', model: 'auto', message: '4' }), r2)
+    assert.equal(o2.status, 200)
+    assert.equal(j2().model, 'gpt-6.3-astra-medium', 'Short numeric follow-up must auto-route to gpt-6.3-astra-medium')
+    assert.equal(j2().reply, '续聊已命中缓存！')
+
+    // Turn 2b (P0-1 regression): resumed turn with child screenshot -> MUST pass -i, stay High, and NEVER inject read_file or absPath into stdin
+    const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='
+    const { res: rImg, out: oImg, json: jImg } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, mode: 'coach', model: 'auto', message: '看下我的草稿', images: [{ dataUrl: tinyPng, label: '草稿图' }] }), rImg)
+    assert.equal(oImg.status, 200)
+    assert.equal(jImg().model, 'gpt-6.3-astra', 'Image turn must stay on gpt-6.3-astra (High)')
+
+    // Turn 3 (P1-3 regression): short high-signal phrases ("不会", "直接给代码", "2831", "刚交了一发") MUST stay High
+    for (const highMsg of ['不会', '直接给代码', '2831', '刚交了一发']) {
+      const { res: rHi, out: oHi, json: jHi } = makeRes()
+      await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, mode: 'coach', model: 'auto', message: highMsg }), rHi)
+      assert.equal(oHi.status, 200)
+      assert.equal(jHi().model, 'gpt-6.3-astra', `High-signal short input "${highMsg}" MUST stay on gpt-6.3-astra (High)`)
+    }
+
+    // Turn 4 (P1-2 regression): gateForced post-rewrite MUST NOT advance codexThreadMsgCount -> next turn starts fresh thread (zero split-brain)
+    await fs.writeFile(forceReleaseFlag, '1', 'utf8')
+    const { res: rGate, out: oGate, json: jGate } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, mode: 'coach', model: 'auto', message: '选 B' }), rGate)
+    assert.equal(oGate.status, 200)
+    assert.equal(jGate().model, 'gpt-6.3-astra-medium', 'Short routine answer "选 B" routes to Medium')
+    assert.ok(jGate().reply.includes('系统上机门禁'), 'Premature release must trigger gateForced rewrite')
+    const recAfterGate = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', `${chatId}.json`), 'utf8'))
+    assert.notEqual(recAfterGate.codexThreadMsgCount, recAfterGate.messages.length, 'gateForced rewrite must invalidate codexThreadMsgCount')
+    await fs.rm(forceReleaseFlag, { force: true })
+
+    // Next turn after gateForced starts fresh thread with full disk history (including gate block), then resumes cleanly
+    const { res: rPostGate, out: oPostGate, json: jPostGate } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, mode: 'coach', model: 'auto', message: '好的我先填卡' }), rPostGate)
+    assert.equal(oPostGate.status, 200)
+    assert.equal(jPostGate().reply, '首轮已建线程！', 'Turn after gateForced rewrite must start fresh synced Codex thread')
+
+    // Turn 5: simulate pruned rollout (no rollout found) -> transparently falls back to fresh thread tid2 with full rules + history
+    await fs.writeFile(missTidFile, tid1, 'utf8')
+    const { res: r4, out: o4, json: j4 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, mode: 'coach', model: 'auto', message: '还是不太清楚怎么画图' }), r4)
+    assert.equal(o4.status, 200)
+    assert.equal(j4().reply, '首轮已建线程！', 'Missing rollout must auto-fallback to fresh persistent thread')
+    const recAfter4 = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', `${chatId}.json`), 'utf8'))
+    assert.equal(recAfter4.codexThreadId, tid2, 'Fallback fresh thread must update persisted codexThreadId')
+    assert.equal(recAfter4.codexThreadMsgCount, recAfter4.messages.length)
+    await fs.rm(missTidFile, { force: true })
+
+    // Turn 6: cross-device hostTag mismatch -> skips resume directly & starts fresh thread without wasted resume attempt
+    recAfter4.codexThreadHostTag = 'deadbeef'
+    await fs.writeFile(path.join(tmpDir, 'training', 'chat_history', `${chatId}.json`), JSON.stringify(recAfter4), 'utf8')
+    const { res: r5, out: o5, json: j5 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, mode: 'coach', model: 'auto', message: '5' }), r5)
+    assert.equal(o5.status, 200)
+    assert.equal(j5().reply, '首轮已建线程！', 'Foreign hostTag must start fresh local thread directly')
+
+    // Turn 7 (P2-2): stress-gen must stay --ephemeral and NOT overwrite normal coaching codexThreadMsgCount
+    const recBeforeStress = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', `${chatId}.json`), 'utf8'))
+    const { res: rStress, out: oStress } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, subMode: 'stress-gen', mode: 'coach', model: 'auto', message: '帮我生成对拍造数器' }), rStress)
+    assert.equal(oStress.status, 200)
+    const recAfterStress = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', `${chatId}.json`), 'utf8'))
+    assert.equal(recAfterStress.codexThreadMsgCount, recBeforeStress.codexThreadMsgCount, 'stress-gen must not advance coaching codexThreadMsgCount')
+
+    // Turn 8 (P1-1 regression): mixed-model switch agy -> Codex -> agy (with stale client conversationId) MUST clear stale convId & inject carryBlock
+    const mixedId = '2026-12-22-mixed1625'
+    const { res: rM1, out: oM1, json: jM1 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId: mixedId, mode: 'coach', model: 'gemini-helium-medium', message: '第一轮用Gemini' }), rM1)
+    assert.equal(oM1.status, 200)
+    assert.equal(jM1().conversationId, 'conv-mixed-1')
+    const { res: rM2, out: oM2, json: jM2 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId: mixedId, conversationId: 'conv-mixed-1', mode: 'coach', model: 'gpt-6.3-astra', message: '第二轮切Codex' }), rM2)
+    assert.equal(oM2.status, 200)
+    assert.equal(jM2().conversationId, null)
+    const { res: rM3, out: oM3 } = makeRes()
+    // Simulate buggy/older client re-sending stale conv-mixed-1 when switching back to Gemini
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId: mixedId, conversationId: 'conv-mixed-1', mode: 'coach', model: 'gemini-helium-medium', message: '第三轮切回Gemini' }), rM3)
+    assert.equal(oM3.status, 200)
+    const agyCalls = (await fs.readFile(agyLogPath, 'utf8')).trim().split('\n').map((l) => JSON.parse(l))
+    assert.equal(agyCalls.length, 2)
+    assert.ok(!agyCalls[1].args.includes('conv-mixed-1'), 'agy return after Codex must NOT pass stale conv-mixed-1 in args')
+    assert.ok(agyCalls[1].prompt.includes('此前对话历史摘要') && agyCalls[1].prompt.includes('第二轮切Codex'), 'agy return after Codex must ignore stale convId and inject carryBlock')
+
+    // Turn 9: ephemeral call (skipSaveHistory) MUST still pass --ephemeral and NOT resume
+    const { res: r6, out: o6 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { mode: 'coach', model: 'auto', ephemeral: true, message: '快速问一下' }), r6)
+    assert.equal(o6.status, 200)
+
+    // Security check: forbidTools kill-switch MUST still work on resumed thread
+    await fs.writeFile(toolOnResumeFlag, '1', 'utf8')
+    await assert.rejects(
+      () =>
+        executeCodexCliTurn({
+          bin: ready.bin,
+          flags: ready.flags,
+          model: 'gpt-6.3-astra-medium',
+          userPrompt: 'test tool kill on resume',
+          cwd: tmpDir,
+          forbidTools: true,
+          threadId: tid1,
+        }),
+      /安全护栏拦截.*command_execution/,
+      'forbidTools kill-switch must remain active on codex exec resume',
+    )
+    await fs.rm(toolOnResumeFlag, { force: true })
+
+    // Asymmetric flag check: fresh exec MUST honor flags.ignoreUserConfig/ignoreRules even when resumeIgnore* are false
+    const asymLogBefore = (await fs.readFile(logPath, 'utf8')).trim().split('\n').length
+    await executeCodexCliTurn({
+      bin: ready.bin,
+      flags: { ephemeral: true, ignoreUserConfig: true, ignoreRules: true, noSubagents: true, resume: false, resumeIgnoreUserConfig: false, resumeIgnoreRules: false },
+      model: 'gpt-6.3-astra',
+      userPrompt: 'asymmetric flag check',
+      cwd: tmpDir,
+      forbidTools: true,
+    })
+    const calls = (await fs.readFile(logPath, 'utf8')).trim().split('\n').map((l) => JSON.parse(l))
+    assert.equal(calls.length, asymLogBefore + 1)
+    assert.ok(
+      calls[asymLogBefore].args.includes('--ignore-user-config') && calls[asymLogBefore].args.includes('--ignore-rules'),
+      'Fresh codex exec must use flags.ignoreUserConfig/ignoreRules even when resume flags are false',
+    )
+    // Verify key call invariants by index:
+    // [0]=T1 fresh, [1]=T2 resume(med), [2]=T2b resume(high+img), [3..6]=High-signal(不会/直接给代码/2831/刚交了一发),
+    // [7]=T4 gateForced(med), [8]=PostGate fresh, [9]=T5 resume-miss, [10]=T5 fallback-fresh,
+    // [11]=T6 cross-host-fresh, [12]=T7 stress-gen(ephemeral), [13]=Mixed M2(Codex), [14]=T9 ephemeral, [15]=tool-kill-resume, [16]=asymmetric-flags
+    assert.equal(calls.length, 17, `Expected 17 Codex CLI calls, got ${calls.length}`)
+    assert.equal(calls[0].isResume, false)
+    assert.ok(!calls[0].args.includes('--ephemeral'), 'Turn 1 persistent chat thread must omit --ephemeral')
+    assert.ok(calls[0].stdin.includes('麒麒 OI 私人教练规则') && calls[0].stdin.includes('末班车'))
+    assert.ok(!calls[0].stdin.includes(unAcFoldSecret), 'Turn 1 must NOT leak un-AC lecture <details> fold')
+
+    assert.equal(calls[1].isResume, true)
+    assert.ok(calls[1].args.includes(tid1), 'Turn 2 must pass persisted tid1 to codex exec resume')
+    assert.ok(calls[1].args.includes('sandbox_mode="read-only"'), 'Resume call must enforce sandbox_mode="read-only"')
+    assert.ok(calls[1].args.includes('features.multi_agent=false'), 'Resume call must disable multi_agent')
+    assert.ok(calls[1].args.includes('model_reasoning_effort="medium"'), 'Turn 2 short follow-up must run medium effort')
+    assert.ok(!calls[1].stdin.includes('麒麒 OI 私人教练规则'), 'Turn 2 resumed prompt must NOT re-dump 4KB systemPrompt')
+    assert.ok(!calls[1].stdin.includes('城市里有 n 个地铁站'), 'Turn 2 resumed prompt must NOT re-dump problem statement')
+    assert.ok(!calls[1].stdin.includes(unAcFoldSecret), 'Turn 2 resumed Codex prompt must NOT leak un-AC lecture <details> fold')
+    assert.ok(!calls[1].stdin.includes('read_file') && !calls[1].stdin.includes(diagramImg), 'Turn 2 resumed Codex prompt with auto-diagram must NEVER inject read_file or absPath')
+    assert.ok(calls[1].args.includes('-i') && calls[1].args.includes(diagramImg), 'Turn 2 resumed Codex prompt with auto-diagram must attach diagram via -i')
+
+    // P0-1 assertion on T2b (resumed turn with child screenshot + auto-diagram):
+    assert.equal(calls[2].isResume, true)
+    assert.ok(calls[2].args.includes('-i'), 'Resumed image turn must attach images via -i')
+    assert.ok(!calls[2].stdin.includes('read_file'), 'Resumed image turn must NEVER instruct Codex to call read_file')
+    assert.ok(!calls[2].stdin.includes(diagramImg) && !calls[2].stdin.includes('oi-coach-child-isolated'), 'Resumed image turn must NEVER leak local absPath in stdin')
+
+    // P1-3 assertions: all 4 high-signal short turns ran at high effort
+    for (const idx of [3, 4, 5, 6]) {
+      assert.equal(calls[idx].isResume, true)
+      assert.ok(calls[idx].args.includes('model_reasoning_effort="high"'), `Call[${idx}] must run high effort`)
+    }
+
+    assert.equal(calls[8].isResume, false, 'Turn after gateForced must start fresh synced thread')
+    assert.ok(calls[8].stdin.includes('系统上机门禁'), 'Fresh thread after gateForced must carry server-rewritten message')
+
+    assert.equal(calls[9].isResume, true, 'Turn 5 first attempts resume')
+    assert.equal(calls[10].isResume, false, 'Turn 5 falls back to fresh thread on missing rollout')
+    assert.ok(calls[10].stdin.includes('麒麒 OI 私人教练规则') && calls[10].stdin.includes('末班车'), 'Fallback fresh thread must carry full rules + problemCtx')
+
+    assert.equal(calls[11].isResume, false, 'Turn 6 foreign hostTag must skip resume and start fresh directly')
+    assert.equal(calls[12].isResume, false)
+    assert.ok(calls[12].args.includes('--ephemeral'), 'stress-gen must remain --ephemeral')
+    assert.equal(calls[14].isResume, false)
+    assert.ok(calls[14].args.includes('--ephemeral'), 'Ephemeral chat call must keep --ephemeral')
+  } finally {
+    for (const d of disposers) {
+      try { d() } catch { /* ignore */ }
+    }
+    if (prevCodexBin === undefined) delete process.env.CODEX_BIN
+    else process.env.CODEX_BIN = prevCodexBin
+    if (prevCodexDisable === undefined) delete process.env.CODEX_DISABLE
+    else process.env.CODEX_DISABLE = prevCodexDisable
+    if (prevAgyBin === undefined) delete process.env.AGY_BIN
+    else process.env.AGY_BIN = prevAgyBin
+    if (prevOaKey === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = prevOaKey
+    if (prevOaBase === undefined) delete process.env.OPENAI_BASE_URL
+    else process.env.OPENAI_BASE_URL = prevOaBase
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+  return 'v1.6.25 Codex thread reuse, P0/P1/P2 image/mixed-model/gate-invalidate/High-guard/fold-lock verified'
 })
 
 // Summary

@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.24'
+    const APP_VERSION = '1.6.25'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.25',
+        date: '2026-12-22',
+        items: [
+          '⚡ 采纳麒麒反馈，GPT-6.3 Astra 本机 Codex CLI 全面提速：① 上线「同会话线程复用（codex exec resume）」，首轮建立只读线程后，第 2 轮起命中服务端 KV Cache、不再重复灌入全量规则与 40 条历史，且内置跨设备（Mac ↔ Windows）/ 混切模型 / rollout 失效自动重建兜底，依然严守只读沙箱与禁工具硬拦截；② 智能主力模式新增 Astra 双档自适应——短句口算与顺算追问自动走 Medium（~7 秒响应），开题、看图、Debug、自检卡验卡与“没听懂/？？？”刹车保持 High 深度思考！',
+        ],
+      },
       {
         version: 'v1.6.24',
         date: '2026-12-22',
@@ -3486,7 +3493,7 @@ window.__ModuleLoader__.load({
             chatId: nextChatId,
             title: nextTitle,
             previewQuery: nextPreviewQ,
-            conversationId: res.conversationId || convId,
+            conversationId: res.conversationId !== undefined ? res.conversationId : convId,
             ...(res.codeGate && typeof res.codeGate === 'object'
               ? {
                   codeGate: {
@@ -11990,7 +11997,7 @@ window.__ModuleLoader__.load({
                       h(
                         'option',
                         { value: 'auto' },
-                        st.data?.openai?.ready ? '⚡ 智能主力（GPT-6.3 Astra High / 录屏自动切 Helium）' : '⚡ 智能双档（Gemini Helium 自适应）',
+                        st.data?.openai?.ready ? '⚡ 智能主力（GPT-6.3 Astra 线程复用双档 / 录屏切 Helium）' : '⚡ 智能双档（Gemini Helium 自适应）',
                       ),
                       h('option', { value: 'gpt-6.3-astra' }, 'GPT-6.3 Astra (High · 深度思考)'),
                       h('option', { value: 'gpt-6.3-astra-medium' }, 'GPT-6.3 Astra (Medium · 极速)'),

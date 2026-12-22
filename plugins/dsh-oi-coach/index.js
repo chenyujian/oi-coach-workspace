@@ -279,7 +279,19 @@ export function decideCodeGateOutcome({ applicable, status, key, isCardSubmit, b
   return { status: status || 'locked', forced: false }
 }
 
-function resolveEffectiveAgyModel({ reqModel, mode = 'coach', subMode = '', intakeMode = '', userMsg = '', isGateCardVerify = false, hasOpenAiKey = false, hasVideo = false }) {
+function resolveEffectiveAgyModel({
+  reqModel,
+  mode = 'coach',
+  subMode = '',
+  intakeMode = '',
+  userMsg = '',
+  isGateCardVerify = false,
+  hasOpenAiKey = false,
+  hasVideo = false,
+  hasImages = false,
+  priorMessageCount = 0,
+  brakeActive = false,
+}) {
   const cleanReq = String(reqModel || '').trim()
   if (hasVideo) {
     if (cleanReq && cleanReq !== 'auto' && ALLOWED_AGY_MODELS.has(cleanReq) && !isOpenAiModel(cleanReq)) {
@@ -293,16 +305,6 @@ function resolveEffectiveAgyModel({ reqModel, mode = 'coach', subMode = '', inta
   if (mode === 'parent') {
     return PARENT_DEFAULT_AGY_MODEL
   }
-  if (hasOpenAiKey) {
-    return OPENAI_COACH_MODEL
-  }
-  if (isGateCardVerify) {
-    // 验卡轮决定是否放行上机，默认走更强模型严格判卡
-    return DEEP_BUG_AGY_MODEL
-  }
-  if (subMode === 'gesp8-quiz-drill') {
-    return QUICK_DRILL_AGY_MODEL
-  }
   const msg = String(userMsg || '')
   const msgNoTrajectory = msg.replace(/轨迹[:：][^\n）)]*/g, '')
   const asksStep1Warmup = /从第\s*1\s*步|手算破冰/.test(msg)
@@ -311,6 +313,36 @@ function resolveEffectiveAgyModel({ reqModel, mode = 'coach', subMode = '', inta
     /^(?:wa|tle|re)$/i.test(String(intakeMode || '').trim()) ||
     /#include\s*<|\bint\s+main\s*\(|```(?:cpp|c\+\+)/i.test(msg) ||
     (!asksStep1Warmup && /(?:\b(?:WA|TLE|RE|MLE|CE)\b|超时|运行错误|爆内存|编译报错|哪里错了|过不了)/.test(msgNoTrajectory))
+  if (hasOpenAiKey) {
+    const trimmedMsg = msg.trim()
+    const isHighSignalInput =
+      /(?:不会|忘了|卡住|卡壳|没思路|想不出|想不通|没看懂|看不出|怎么|为啥|为什么|啥意思|什么意思|提示|代码|答案|解法|思路|换题|对拍|秘籍|刚交|提交|交了|评测)/.test(trimmedMsg) ||
+      /^(?:#?\d{3,6}|[PBU]\d{3,6}|(?:abc|arc|agc)\d{3}_[a-h])$/i.test(trimmedMsg) ||
+      /https?:\/\//i.test(trimmedMsg)
+    const isShortRoutineFollowUp =
+      priorMessageCount >= 2 &&
+      !isGateCardVerify &&
+      !hasImages &&
+      !brakeActive &&
+      !isCodeOrBug &&
+      !isHighSignalInput &&
+      subMode !== 'closed-book-retest' &&
+      subMode !== 'gesp8-code-audit' &&
+      subMode !== 'stress-gen' &&
+      subMode !== 'daily-modeling' &&
+      !COACH_CONFUSION_RE.test(trimmedMsg) &&
+      !/[?？]/.test(trimmedMsg) &&
+      trimmedMsg.length > 0 &&
+      trimmedMsg.length <= 14
+    return isShortRoutineFollowUp ? OPENAI_FAST_MODEL : OPENAI_COACH_MODEL
+  }
+  if (isGateCardVerify) {
+    // 验卡轮决定是否放行上机，默认走更强模型严格判卡
+    return DEEP_BUG_AGY_MODEL
+  }
+  if (subMode === 'gesp8-quiz-drill') {
+    return QUICK_DRILL_AGY_MODEL
+  }
   if (isCodeOrBug) {
     return DEEP_BUG_AGY_MODEL
   }
@@ -1306,11 +1338,27 @@ export async function checkCodexReady() {
     } catch {
       // ignore help probe errors
     }
+    const hasResumeSubcmd = /\bresume\b/.test(helpText)
+    let resumeHelpText = ''
+    if (hasResumeSubcmd) {
+      try {
+        const rHelpSpec = await resolveCodexSpawnSpec(bin, ['exec', 'resume', '--help'])
+        if (rHelpSpec) {
+          const rhRes = await runHiddenExecFile(rHelpSpec.cmd, rHelpSpec.args, probeOpts)
+          resumeHelpText = String(rhRes.stdout || '') + '\n' + String(rhRes.stderr || '')
+        }
+      } catch {
+        // ignore resume help probe errors
+      }
+    }
     const flags = {
       ephemeral: /--ephemeral\b/.test(helpText),
       ignoreUserConfig: /--ignore-user-config\b/.test(helpText),
       ignoreRules: /--ignore-rules\b/.test(helpText),
       noSubagents: /--no-subagents\b/.test(helpText),
+      resume: hasResumeSubcmd,
+      resumeIgnoreUserConfig: /--ignore-user-config\b/.test(resumeHelpText),
+      resumeIgnoreRules: /--ignore-rules\b/.test(resumeHelpText),
     }
     const val = { ready: true, bin, version, loggedIn: true, flags }
     cachedCodexReadyState = { key: envKey, value: val, at: Date.now() }
@@ -1320,6 +1368,20 @@ export async function checkCodexReady() {
     cachedCodexReadyState = { key: envKey, value: val, at: Date.now() }
     return val
   }
+}
+
+const CODEX_THREAD_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const LOCAL_HOST_TAG = createHash('sha256').update(String(os.hostname() || 'local')).digest('hex').slice(0, 8)
+
+export function isValidCodexThreadId(rawId) {
+  return CODEX_THREAD_ID_RE.test(String(rawId || '').trim())
+}
+
+export function buildCodexResumePrompt({ userPrompt = '' } = {}) {
+  return [
+    `【本轮输入】\n${String(userPrompt || '').trim()}`,
+    '（技术要求：延续本线程既有规则与历史上下文，仅直接输出回复文本，严禁调用任何工具、执行命令或读写文件。）',
+  ].join('\n\n')
 }
 
 export function buildCodexCliPrompt({ systemPrompt = '', priorMessages = [], userPrompt = '' } = {}) {
@@ -1365,6 +1427,7 @@ export function parseCodexJsonlEvents(stdoutText = '') {
   let deltaText = ''
   let errorMsg = ''
   let usage = null
+  let threadId = null
   for (const rawLine of String(stdoutText || '').split(/\r?\n/)) {
     const line = rawLine.trim()
     if (!line.startsWith('{')) continue
@@ -1375,7 +1438,9 @@ export function parseCodexJsonlEvents(stdoutText = '') {
       continue
     }
     if (!ev || typeof ev !== 'object') continue
-    if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && typeof ev.item.text === 'string') {
+    if (ev.type === 'thread.started' && isValidCodexThreadId(ev.thread_id)) {
+      threadId = String(ev.thread_id).trim()
+    } else if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && typeof ev.item.text === 'string') {
       lastAgentText = ev.item.text
       if (ev.item.phase === 'final_answer') {
         finalAnswerText = ev.item.text
@@ -1393,7 +1458,7 @@ export function parseCodexJsonlEvents(stdoutText = '') {
     }
   }
   const text = (finalAnswerText || lastAgentText || deltaText || '').trim()
-  return { text, errorMsg, usage }
+  return { text, errorMsg, usage, threadId }
 }
 
 const CODEX_FORBIDDEN_TOOL_ITEM_RE =
@@ -1413,6 +1478,8 @@ export async function executeCodexCliTurn({
   signal = null,
   timeoutMs = 150_000,
   forbidTools = false,
+  threadId = '',
+  persistThread = false,
   onDelta = null,
 }) {
   const startedAt = Date.now()
@@ -1428,9 +1495,13 @@ export async function executeCodexCliTurn({
     labeledNotes.length > 0
       ? `${String(userPrompt || '').trim()}\n\n（随本轮附带图片按顺序对应：${labeledNotes.join('、')}）`
       : userPrompt
-  const fullPrompt = buildCodexCliPrompt({ systemPrompt, priorMessages, userPrompt: effectiveUserPrompt })
+  const cleanThreadId = isValidCodexThreadId(threadId) ? String(threadId).trim() : ''
+  const isResume = Boolean(cleanThreadId && flags?.resume)
+  const fullPrompt = isResume
+    ? buildCodexResumePrompt({ userPrompt: effectiveUserPrompt })
+    : buildCodexCliPrompt({ systemPrompt, priorMessages, userPrompt: effectiveUserPrompt })
 
-  const cliArgs = ['exec', '-m', apiModel]
+  const cliArgs = isResume ? ['exec', 'resume', '-m', apiModel] : ['exec', '-m', apiModel]
   if (effectiveEffort) {
     cliArgs.push('-c', `model_reasoning_effort="${effectiveEffort}"`)
   }
@@ -1441,20 +1512,39 @@ export async function executeCodexCliTurn({
     'mcp_servers={}',
     '-c',
     'web_search="disabled"',
-    '-s',
-    'read-only',
-    '-C',
-    cwd,
-    '--skip-git-repo-check',
   )
-  if (flags?.ephemeral) cliArgs.push('--ephemeral')
-  if (flags?.ignoreUserConfig) cliArgs.push('--ignore-user-config')
-  if (flags?.ignoreRules) cliArgs.push('--ignore-rules')
-  if (flags?.noSubagents) cliArgs.push('--no-subagents')
-  for (const im of validImages) {
-    cliArgs.push('-i', im.absPath)
+  if (isResume) {
+    cliArgs.push(
+      '-c',
+      'sandbox_mode="read-only"',
+      '-c',
+      'features.multi_agent=false',
+      '--skip-git-repo-check',
+    )
+    if (flags?.resumeIgnoreUserConfig) cliArgs.push('--ignore-user-config')
+    if (flags?.resumeIgnoreRules) cliArgs.push('--ignore-rules')
+    for (const im of validImages) {
+      cliArgs.push('-i', im.absPath)
+    }
+    cliArgs.push('--json', cleanThreadId, '-')
+  } else {
+    cliArgs.push(
+      '-s',
+      'read-only',
+      '-C',
+      cwd,
+      '--skip-git-repo-check',
+    )
+    if (!persistThread && flags?.ephemeral) cliArgs.push('--ephemeral')
+    if (flags?.ignoreUserConfig) cliArgs.push('--ignore-user-config')
+    if (flags?.ignoreRules) cliArgs.push('--ignore-rules')
+    if (flags?.noSubagents) cliArgs.push('--no-subagents')
+    else cliArgs.push('-c', 'features.multi_agent=false')
+    for (const im of validImages) {
+      cliArgs.push('-i', im.absPath)
+    }
+    cliArgs.push('--json', '-')
   }
-  cliArgs.push('--json', '-')
 
   // 清除全部敏感凭据及大小写变体（含可能欠费的 OPENAI_API_KEY），强制走本机 Codex CLI 已登录的 ChatGPT 订阅账号
   const cleanEnv = buildCodexCleanEnv(env)
@@ -1480,6 +1570,7 @@ export async function executeCodexCliTurn({
     let deltaText = ''
     let errorMsg = ''
     let usage = null
+    let capturedThreadId = isResume ? cleanThreadId : null
     let emittedLiveDelta = false
     let settled = false
     let killTimer = null
@@ -1560,7 +1651,9 @@ export async function executeCodexCliTurn({
         return
       }
 
-      if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && typeof ev.item.text === 'string') {
+      if (ev.type === 'thread.started' && isValidCodexThreadId(ev.thread_id)) {
+        capturedThreadId = String(ev.thread_id).trim()
+      } else if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && typeof ev.item.text === 'string') {
         const txt = ev.item.text.slice(0, MAX_TEXT_CHARS)
         lastAgentText = txt
         if (ev.item.phase === 'final_answer') {
@@ -1616,6 +1709,8 @@ export async function executeCodexCliTurn({
           response: text,
           model,
           conversationId: null,
+          codexThreadId: capturedThreadId || null,
+          codexResumed: isResume,
           status: 'SUCCESS',
           durationSeconds: Math.round(((Date.now() - startedAt) / 1000) * 10) / 10,
           via: 'codex-cli',
@@ -10268,7 +10363,7 @@ export function apply(ctx, config) {
       const reqModel = String(body?.model || DEFAULT_AGY_MODEL).trim()
       const intakeMode = String(body?.intakeMode || '').trim()
       const wantStream = Boolean(body?.stream)
-      const convId = String(body?.conversationId || '').trim()
+      const rawConvId = String(body?.conversationId || '').trim()
       const reqChatId = sanitizeChatId(body?.chatId)
       const chatTitle = String(body?.title || '').trim()
       const displayUserMsg =
@@ -10313,6 +10408,11 @@ export function apply(ctx, config) {
         'stress-gen',
       ])
       const existingRec = reqChatId ? await readChatRecord(workspace, reqChatId) : null
+      // 防止前端混切模型（agy -> Codex -> agy）时携带已失效的旧 conversationId 导致跳过 carryBlock 失忆
+      const convId =
+        existingRec && !existingRec.conversationId && isOpenAiModel(existingRec.model)
+          ? ''
+          : rawConvId
       const effectiveDailyModelingId = reqDailyModelingId || String(existingRec?.dailyModelingId || '')
       const effectiveComboLabId = reqComboLabId || String(existingRec?.comboLabId || '')
       const effectiveGeoQuadCardId = reqGeoQuadCardId || String(existingRec?.geoQuadCardId || '')
@@ -10368,6 +10468,7 @@ export function apply(ctx, config) {
       const hasCustomOaBase = Boolean(hasOpenAiKey && openAiCfg.baseUrl !== DEFAULT_OPENAI_BASE_URL)
       const preferCodexCli = Boolean(hasCodexCli && !hasCustomOaBase && String(process.env.OPENAI_PREFER_API || '').trim() !== '1')
       const hasOpenAiChannel = Boolean(hasOpenAiKey || hasCodexCli)
+      const existingMsgCount = Array.isArray(existingRec?.messages) ? existingRec.messages.length : 0
       let chosenModel = resolveEffectiveAgyModel({
         reqModel,
         mode,
@@ -10377,6 +10478,9 @@ export function apply(ctx, config) {
         isGateCardVerify: isGateCardSubmit,
         hasOpenAiKey: hasOpenAiChannel,
         hasVideo: savedVideos.length > 0,
+        hasImages: savedImages.length > 0,
+        priorMessageCount: existingMsgCount,
+        brakeActive,
       })
       if (savedVideos.length > 0 && isOpenAiModel(chosenModel)) {
         chosenModel = VIDEO_COACH_AGY_MODEL
@@ -10391,6 +10495,9 @@ export function apply(ctx, config) {
             userMsg,
             isGateCardVerify: isGateCardSubmit,
             hasOpenAiKey: false,
+            hasImages: savedImages.length > 0,
+            priorMessageCount: existingMsgCount,
+            brakeActive,
           })
         } else {
           return sendJson(
@@ -10445,9 +10552,9 @@ export function apply(ctx, config) {
       let gateRecordPatch = null
       let brakeRecordPatch = null
       let resolvedAutoProblemImages = []
-      const buildFinalPrompt = async (carryHistory = false, { statelessOpenAi = false } = {}) => {
+      const buildFinalPrompt = async (carryHistory = false, { statelessOpenAi = false, hasActiveCodexThread = false } = {}) => {
         const carryBlock =
-          carryHistory && !statelessOpenAi && Array.isArray(existingRec?.messages) && existingRec.messages.length > 0
+          carryHistory && !statelessOpenAi && !hasActiveCodexThread && Array.isArray(existingRec?.messages) && existingRec.messages.length > 0
             ? [
                 '【此前对话历史摘要（跨设备续聊恢复，请自然承接不要重头开始）】',
                 ...existingRec.messages.slice(-6).map((m) => {
@@ -10460,7 +10567,8 @@ export function apply(ctx, config) {
               ]
             : []
         if (mode === 'coach') {
-          const isFirstTurnOfChat = !convId && !carryHistory
+          const hasActiveSession = Boolean(convId || hasActiveCodexThread)
+          const isFirstTurnOfChat = !hasActiveSession && !carryHistory
           let effectiveQuery = ''
           const candidateNew = isGateCardSubmit ? '' : isFirstTurnOfChat ? cleanReqPreview || userMsg : userMsg
           const turnUrlInfo = parseAllowedOjProblemUrl(isGateCardSubmit ? '' : candidateNew || userMsg)
@@ -10499,10 +10607,10 @@ export function apply(ctx, config) {
           const alreadyInjectedFullNote = Boolean(resolvedProbKey && existingRec?.noteFullInjectedFor?.[resolvedProbKey])
 
           const studentSummary =
-            subMode !== 'closed-book-retest' && (!convId || carryHistory || statelessOpenAi)
+            subMode !== 'closed-book-retest' && (!hasActiveSession || carryHistory || statelessOpenAi)
               ? await buildDynamicStudentSummary(resolvedProbKey || existingRec?.activeProbKey || '')
               : ''
-          // 仅在会话首轮、跨设备恢复（carryHistory）、OpenAI 无状态续聊、中途切换到新题或粘贴了白名单 OJ 链接时注入题面，避免 agy 重复灌入 4KB+ 上下文
+          // 仅在会话首轮、跨设备恢复（carryHistory）、OpenAI 无状态续聊、中途切换到新题或粘贴了白名单 OJ 链接时注入题面，避免 agy/Codex 复用线程重复灌入 4KB+ 上下文
           const shouldSendProbCtx = !skipProblemContext && Boolean(effectiveQuery) && (isFirstTurnForProb || carryHistory || statelessOpenAi || Boolean(turnUrlInfo.allowed))
           let problemCtx = shouldSendProbCtx ? await resolveProblemContextBlock(effectiveQuery, subMode) : ''
           if (!problemCtx && turnUrlInfo.blockedUrl) {
@@ -10694,8 +10802,9 @@ export function apply(ctx, config) {
                   '- 请用六年级能听懂的大白话 + 极小具体数字，把老师这段话里最容易卡住的那 1~2 步慢放讲透；严禁直接输出具体 OJ 作业题的完整 C++ AC 代码或未交卷客观题答案。',
                 ]
               : []
+          const usesNativeImageAttach = Boolean(statelessOpenAi || hasActiveCodexThread)
           const imageCtxLines = hasAnyVisionFiles
-            ? statelessOpenAi
+            ? usesNativeImageAttach
               ? [
                   ...(savedImages.length > 0
                     ? [
@@ -10898,7 +11007,7 @@ export function apply(ctx, config) {
                   '- 严禁输出 `$...$` / `\\le` 等原始 LaTeX；不设晚间时间限制。',
                 ]
           const toolRuleLine =
-            (savedImages.length > 0 || savedVideos.length > 0 || resolvedAutoProblemImages.length > 0) && !statelessOpenAi
+            (savedImages.length > 0 || savedVideos.length > 0 || resolvedAutoProblemImages.length > 0) && !usesNativeImageAttach
               ? '③ 除读取上述指定附件图片/录屏视频（read_file）外，严禁调用其他任何文件/搜索/命令工具；'
               : '③ 严禁调用任何文件/搜索/命令工具，直接输出简短纯文本回复。'
           const secondRuleLine = isConceptMode
@@ -10933,7 +11042,7 @@ export function apply(ctx, config) {
         }
         return [
           '【技术约束】严禁调用 ask_question 或写文件，请直接用纯文本 Markdown 回复家长教研问题。',
-          ...(!statelessOpenAi && savedImages.length > 0
+          ...(!statelessOpenAi && !hasActiveCodexThread && savedImages.length > 0
             ? [
                 '【附件截图（仅可对以下路径调用 read_file）】',
                 ...savedImages.map((img, idx) => `- 图 ${idx + 1}（${img.label}）：${img.absPath}`),
@@ -10986,6 +11095,15 @@ export function apply(ctx, config) {
           ...(effectiveGeoQuadCardId ? { geoQuadCardId: effectiveGeoQuadCardId } : {}),
           model: chosenModel,
           conversationId: convId || existingRec?.conversationId || null,
+          ...(existingRec?.codexThreadId
+            ? {
+                codexThreadId: existingRec.codexThreadId,
+                ...(existingRec.codexThreadHostTag ? { codexThreadHostTag: existingRec.codexThreadHostTag } : {}),
+                ...(Number.isFinite(Number(existingRec.codexThreadMsgCount))
+                  ? { codexThreadMsgCount: Number(existingRec.codexThreadMsgCount) }
+                  : {}),
+              }
+            : {}),
           previewQuery: computeFinalPreviewQuery(),
           activeProbKey: resolvedProbKey || existingRec?.activeProbKey || '',
           noteFullInjectedFor: {
@@ -11034,7 +11152,7 @@ export function apply(ctx, config) {
         res.write(JSON.stringify({ type: 'meta', model: chosenModel, chatId: resolvedChatId }) + '\n')
       }
 
-      const finishRecordOnDisk = async ({ replyText = '', nextConvId = null, durationSeconds = null } = {}) => {
+      const finishRecordOnDisk = async ({ replyText = '', nextConvId = null, nextCodexThreadId = null, usedCodexCli = false, durationSeconds = null } = {}) => {
         if (!replyText) {
           gateRecordPatch = null
           brakeRecordPatch = null
@@ -11076,6 +11194,19 @@ export function apply(ctx, config) {
             ...(effectiveGeoQuadCardId || diskRec?.geoQuadCardId ? { geoQuadCardId: effectiveGeoQuadCardId || diskRec?.geoQuadCardId } : {}),
             model: chosenModel,
             conversationId: isOpenAiModel(chosenModel) ? null : nextConvId || diskRec?.conversationId || null,
+            ...(usedCodexCli && isValidCodexThreadId(nextCodexThreadId)
+              ? {
+                  codexThreadId: nextCodexThreadId,
+                  codexThreadHostTag: LOCAL_HOST_TAG,
+                  codexThreadMsgCount: nextMsgs.length,
+                }
+              : diskRec?.codexThreadId
+                ? {
+                    codexThreadId: diskRec.codexThreadId,
+                    ...(diskRec.codexThreadHostTag ? { codexThreadHostTag: diskRec.codexThreadHostTag } : {}),
+                    ...(Number.isFinite(Number(diskRec.codexThreadMsgCount)) ? { codexThreadMsgCount: Number(diskRec.codexThreadMsgCount) } : {}),
+                  }
+                : {}),
             previewQuery: finalPreviewQuery || diskRec?.previewQuery || '',
             activeProbKey: resolvedProbKey || diskRec?.activeProbKey || '',
             noteFullInjectedFor: {
@@ -11125,10 +11256,25 @@ export function apply(ctx, config) {
       }
 
       let turnOut = null
+      const persistCodexThread = Boolean(!skipSaveHistory && codexStatus?.flags?.resume && subMode !== 'stress-gen')
       try {
         const useOpenAiFirst = isOpenAiModel(chosenModel) && hasOpenAiChannel
         const hasPriorMessagesWithoutConv = !convId && Array.isArray(existingRec?.messages) && existingRec.messages.length > 0
-        const finalPrompt = await buildFinalPrompt(hasPriorMessagesWithoutConv, { statelessOpenAi: useOpenAiFirst })
+        const canResumeCodexThread = Boolean(
+          useOpenAiFirst &&
+            preferCodexCli &&
+            persistCodexThread &&
+            baseMsgs.length > 0 &&
+            (existingRec?.mode || 'coach') === mode &&
+            (existingRec?.subMode || '') === subMode &&
+            isValidCodexThreadId(existingRec?.codexThreadId) &&
+            existingRec.codexThreadHostTag === LOCAL_HOST_TAG &&
+            Number(existingRec.codexThreadMsgCount) === baseMsgs.length,
+        )
+        const finalPrompt = await buildFinalPrompt(hasPriorMessagesWithoutConv && !canResumeCodexThread, {
+          statelessOpenAi: useOpenAiFirst && !canResumeCodexThread,
+          hasActiveCodexThread: canResumeCodexThread,
+        })
         if (existingRec?.title && isGenericGreetingTitle(existingRec.title) && !isGenericGreetingTitle(displayUserMsg)) {
           resolvedTitle = persistedPreviewQuery && !isGenericGreetingTitle(persistedPreviewQuery)
             ? String(persistedPreviewQuery).replace(/\s+/g, ' ').slice(0, 26)
@@ -11213,35 +11359,79 @@ export function apply(ctx, config) {
             timeoutMs: 120_000,
             onDelta: onStreamDelta,
           })
-        const runViaCodexCli = async (targetModel, targetPrompt) => {
+        const isCodexResumeMissErr = (msg) =>
+          /no rollout found|thread\/resume|thread.*not found|session.*not found|rollout.*not found|does not exist|lock|busy|in use|unexpected argument|unrecognized|unknown option/i.test(
+            String(msg || ''),
+          )
+        const runViaCodexCli = async (targetModel, targetPrompt, { allowResume = false } = {}) => {
           const runCwd = mode === 'coach' ? await ensureChildIsolatedCwd() : workspace
-          return await executeCodexCliTurn({
-            bin: codexStatus.bin,
-            flags: codexStatus.flags || {},
-            model: targetModel,
-            systemPrompt: mode === 'coach' ? buildSelfContainedChildRules() : '',
-            priorMessages: Array.isArray(existingRec?.messages) ? existingRec.messages : [],
-            userPrompt: targetPrompt,
-            images: [...savedImages, ...resolvedAutoProblemImages],
-            cwd: runCwd,
-            env: agyEnv,
-            signal: ac.signal,
-            timeoutMs: 150_000,
-            forbidTools: mode === 'coach',
-            onDelta: onStreamDelta,
-          })
+          const resumeTid = allowResume && canResumeCodexThread ? String(existingRec.codexThreadId).trim() : ''
+          try {
+            return await executeCodexCliTurn({
+              bin: codexStatus.bin,
+              flags: codexStatus.flags || {},
+              model: targetModel,
+              systemPrompt: mode === 'coach' ? buildSelfContainedChildRules() : '',
+              priorMessages: Array.isArray(existingRec?.messages) ? existingRec.messages : [],
+              userPrompt: targetPrompt,
+              images: [...savedImages, ...resolvedAutoProblemImages],
+              cwd: runCwd,
+              env: agyEnv,
+              signal: ac.signal,
+              timeoutMs: 150_000,
+              forbidTools: mode === 'coach',
+              threadId: resumeTid,
+              persistThread: persistCodexThread,
+              onDelta: onStreamDelta,
+            })
+          } catch (codexFirstErr) {
+            const errMsg = String(codexFirstErr?.message || codexFirstErr || '')
+            if (
+              resumeTid &&
+              !emittedDelta &&
+              !ac.signal.aborted &&
+              !CODEX_QUOTA_ERR_RE.test(errMsg) &&
+              !/安全护栏拦截/.test(errMsg) &&
+              isCodexResumeMissErr(errMsg)
+            ) {
+              // 本机 rollout 已被清理或损坏：自动降级为携带全量规则+历史开启全新 Codex 线程
+              const freshPrompt = await buildFinalPrompt(false, { statelessOpenAi: true, hasActiveCodexThread: false })
+              return await executeCodexCliTurn({
+                bin: codexStatus.bin,
+                flags: codexStatus.flags || {},
+                model: targetModel,
+                systemPrompt: mode === 'coach' ? buildSelfContainedChildRules() : '',
+                priorMessages: Array.isArray(existingRec?.messages) ? existingRec.messages : [],
+                userPrompt: freshPrompt,
+                images: [...savedImages, ...resolvedAutoProblemImages],
+                cwd: runCwd,
+                env: agyEnv,
+                signal: ac.signal,
+                timeoutMs: 150_000,
+                forbidTools: mode === 'coach',
+                threadId: '',
+                persistThread: persistCodexThread,
+                onDelta: onStreamDelta,
+              })
+            }
+            throw codexFirstErr
+          }
         }
-        const runViaOpenAi = async (targetModel, targetPrompt) => {
+        const runViaOpenAi = async (targetModel, targetPrompt, { allowCodexResume = false } = {}) => {
           if (preferCodexCli) {
             try {
-              return await runViaCodexCli(targetModel, targetPrompt)
+              return await runViaCodexCli(targetModel, targetPrompt, { allowResume: allowCodexResume })
             } catch (codexErr) {
               if (codexStatus?.bin && CODEX_QUOTA_ERR_RE.test(String(codexErr?.message || codexErr))) {
                 codexQuotaCooldownByBin.set(codexStatus.bin, Date.now() + QUOTA_COOLDOWN_MS)
               }
               if (hasOpenAiKey && !emittedDelta && !ac.signal.aborted) {
                 try {
-                  return await runViaOpenAiHttp(targetModel, targetPrompt)
+                  const httpPrompt =
+                    allowCodexResume && canResumeCodexThread
+                      ? await buildFinalPrompt(false, { statelessOpenAi: true, hasActiveCodexThread: false })
+                      : targetPrompt
+                  return await runViaOpenAiHttp(targetModel, httpPrompt)
                 } catch (httpErr) {
                   if (oaKeySig && OPENAI_QUOTA_ERR_RE.test(String(httpErr?.message || httpErr))) {
                     openAiQuotaCooldownByKey.set(oaKeySig, Date.now() + QUOTA_COOLDOWN_MS)
@@ -11260,7 +11450,7 @@ export function apply(ctx, config) {
             }
             if (hasCodexCli && !emittedDelta && !ac.signal.aborted && !hasCustomOaBase) {
               try {
-                return await runViaCodexCli(targetModel, targetPrompt)
+                return await runViaCodexCli(targetModel, targetPrompt, { allowResume: false })
               } catch (codexErr) {
                 if (codexStatus?.bin && CODEX_QUOTA_ERR_RE.test(String(codexErr?.message || codexErr))) {
                   codexQuotaCooldownByBin.set(codexStatus.bin, Date.now() + QUOTA_COOLDOWN_MS)
@@ -11281,7 +11471,7 @@ export function apply(ctx, config) {
 
         if (useOpenAiFirst) {
           try {
-            turnOut = await runViaOpenAi(chosenModel, finalPrompt)
+            turnOut = await runViaOpenAi(chosenModel, finalPrompt, { allowCodexResume: canResumeCodexThread })
           } catch (oaErr) {
             if (reqModel === 'auto' && !emittedDelta && !ac.signal.aborted) {
               const agyFallbackModel = resolveEffectiveAgyModel({
@@ -11381,6 +11571,8 @@ export function apply(ctx, config) {
       }
 
       const nextConvId = isOpenAiModel(chosenModel) ? null : turnOut?.conversationId || convId || null
+      const nextCodexThreadId = turnOut?.via === 'codex-cli' && isValidCodexThreadId(turnOut?.codexThreadId) ? turnOut.codexThreadId : null
+      const usedCodexCli = turnOut?.via === 'codex-cli'
       const durationSeconds = turnOut?.durationSeconds ?? null
       let comboUnlockedId = ''
       if (
@@ -11435,9 +11627,16 @@ export function apply(ctx, config) {
       }
       const objGuard = enforceObjVariantReasonGuard({ mode, subMode, userMsg, replyText: finalReplyText })
       finalReplyText = objGuard.replyText
+      const codexOutputRewritten = Boolean(objGuard.blocked || gateForced)
       gateRecordPatch = gateResult
       brakeRecordPatch = gateEligible ? nextBrakeLeft : null
-      const savedMeta = await finishRecordOnDisk({ replyText: finalReplyText, nextConvId, durationSeconds })
+      const savedMeta = await finishRecordOnDisk({
+        replyText: finalReplyText,
+        nextConvId,
+        nextCodexThreadId: codexOutputRewritten || !persistCodexThread ? null : nextCodexThreadId,
+        usedCodexCli: usedCodexCli && persistCodexThread && !codexOutputRewritten,
+        durationSeconds,
+      })
       scheduleJobCleanup()
       const doneBody = {
         ok: true,

@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.24",
+  "version": "1.6.25",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.24：全量采纳 GPT-6.3 Astra (High) 规则与技能架构审计——正交排错零提示、复盘防泄题与权限对齐、未 AC 讲义折页第 2 轮物理防旁路、S1~S5 状态机与双端身份边界重构，内置扫码拍草稿与 Codex CLI 通道。",
+  "description": "麒麒 OI 学习台 v1.6.25：GPT-6.3 Astra 本机 Codex CLI 同会话线程复用（codex exec resume KV Cache 提速 + 跨设备/混切/缺失 rollout 自动重建兜底）与智能双档自适应（短句口算 Medium / 开题与排错刹车 High）。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",
