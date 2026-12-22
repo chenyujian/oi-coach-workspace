@@ -3,7 +3,7 @@
   "title": "探索建模 · # 末班车 ## 描述 城市里有",
   "mode": "coach",
   "subMode": "",
-  "model": "gpt-6.3-astra",
+  "model": "gpt-6.3-astra-medium",
   "conversationId": null,
   "previewQuery": "2700",
   "activeProbKey": "2700",
@@ -26,7 +26,7 @@
   },
   "pending": false,
   "createdAt": "2026-12-21T13:52:00.136Z",
-  "updatedAt": "2026-12-22T13:09:35.711Z",
+  "updatedAt": "2026-12-22T13:11:53.621Z",
   "messages": [
     {
       "role": "user",
@@ -303,6 +303,18 @@
       "model": "gpt-6.3-astra",
       "duration": 24.6,
       "ts": "2026-12-22T13:09:35.711Z"
+    },
+    {
+      "role": "user",
+      "text": "五",
+      "ts": "2026-12-22T13:11:31.792Z"
+    },
+    {
+      "role": "assistant",
+      "text": "对，先确定记录为 5 的 2 号站！\n\n想一想，每坐一段地铁至少要花 1 分钟。\n\n如果第 5 分钟之后才从 2 号站出发，还有可能赶上去 3 号站的车吗？",
+      "model": "gpt-6.3-astra-medium",
+      "duration": 21.4,
+      "ts": "2026-12-22T13:11:53.621Z"
     }
   ]
 }
