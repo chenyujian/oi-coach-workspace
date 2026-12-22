@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.25",
+  "version": "1.6.26",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.25：GPT-6.3 Astra 本机 Codex CLI 同会话线程复用（codex exec resume KV Cache 提速 + 跨设备/混切/缺失 rollout 自动重建兜底）与智能双档自适应（短句口算 Medium / 开题与排错刹车 High）。",
+  "description": "麒麒 OI 学习台 v1.6.26：Windows 端 Gemini Helium（agy）全面启用 --no-server 嵌入式模式 + 原生 .exe 直连解包彻底消灭黑窗口，配合 v1.6.25 GPT-6.3 Astra 线程复用双档提速。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

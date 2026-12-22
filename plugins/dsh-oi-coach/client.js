@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.25'
+    const APP_VERSION = '1.6.26'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.26',
+        date: '2026-12-22',
+        items: [
+          '🪟 采纳麒麒反馈，彻底消灭 Windows 端切换 Gemini Helium（agy）时弹出黑窗口的问题：自动探测并启用 `--no-server` 嵌入式无服务进程模式（阻止 agy.exe 在后台额外拉起独立的 console 守护进程），同时扩展原生 `agy.exe` 搜索路径并支持解包无引号 `.cmd` 垫片，现在 Astra 和 Helium 全程零黑窗！',
+        ],
+      },
       {
         version: 'v1.6.25',
         date: '2026-12-22',

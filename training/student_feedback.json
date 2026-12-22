@@ -9,7 +9,8 @@
       "pageTab": "coach",
       "activeTitle": "探索建模 · # 末班车 ## 描述 城市里有",
       "platform": "win32",
-      "status": "new"
+      "status": "adopted",
+      "reply": "抓得太准啦！已经在 v1.6.25～v1.6.26 一次连修三个问题：① 给 Gemini Helium（agy）启用了 `--no-server` 嵌入式模式，不再在后台额外拉起独立的控制台服务进程，并优先直连原生 `agy.exe`，彻底消灭 Helium 弹黑窗；② 顺手把你 21:14 切模型后 Helium 突然失忆的那次 Bug 也修好了；③ Astra 上线了同会话线程复用提速，以后回答会快很多！点右上角同步刷新到 v1.6.26 就能生效~"
     },
     {
       "id": "fb-1797861558578-34a75f",

@@ -3963,9 +3963,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.25, stale wording cleanup & v1.6.25 Codex thread reuse + v1.6.24 Astra audit refactor assertions
+      // 5. Version 1.6.26, stale wording cleanup & v1.6.26 agy --no-server + v1.6.25 Codex thread reuse + v1.6.24 Astra audit refactor assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.25', 'package.json version must be 1.6.25')
+      assert.equal(pkgJson.version, '1.6.26', 'package.json version must be 1.6.26')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3973,7 +3973,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.25') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.25 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.26') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.26 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4008,7 +4008,7 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.6.25'",
+        "APP_VERSION = '1.6.26'",
         'Codex CLI',
         'renderScratchDemoBoard',
         'submitScratchVerify',
@@ -5566,15 +5566,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.25
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.25'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.25 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.26
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.26'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.26 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.25'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.25 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.26'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.26 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -13189,6 +13189,100 @@ await test('v1.6.25 Codex CLI thread reuse (codex exec resume), smart Astra dual
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
   }
   return 'v1.6.25 Codex thread reuse, P0/P1/P2 image/mixed-model/gate-invalidate/High-guard/fold-lock verified'
+})
+
+await test('v1.6.26 Windows Helium (agy) zero-black-window: --no-server flag probe/injection & unquoted .cmd shim unwrap', async () => {
+  const { checkAgyReady, unwrapWindowsCmdShim } = pluginMod
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v1626-agy-'))
+  const prevAgyBin = process.env.AGY_BIN
+  const prevCodexDisable = process.env.CODEX_DISABLE
+  const disposers = []
+  try {
+    // 1. Unquoted .exe inside Windows .cmd shim must unwrap cleanly without cmd.exe
+    const fakeExe = path.join(tmpDir, 'agy-native.exe')
+    const fakeCmd = path.join(tmpDir, 'agy-wrapper.cmd')
+    await fs.writeFile(fakeExe, 'MZ-mock')
+    await fs.writeFile(fakeCmd, '@echo off\r\n%~dp0agy-native.exe %*\r\n', 'utf8')
+    const unwrapped = await unwrapWindowsCmdShim(fakeCmd, { forceWin32: true })
+    assert.ok(unwrapped && unwrapped.cmd === fakeExe, `Expected unquoted .exe unwrap to ${fakeExe}, got ${JSON.stringify(unwrapped)}`)
+
+    // 2. Mock agy advertising --no-server in --help -> spawnWarmAgyWorker MUST pass --no-server
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    const agyArgsLog = path.join(tmpDir, 'agy-args.ndjson')
+    const mockAgyNoSrv = path.join(tmpDir, 'mock-agy-nosrv.mjs')
+    await fs.writeFile(
+      mockAgyNoSrv,
+      [
+        `#!${process.execPath}`,
+        `import fs from 'node:fs'`,
+        `import readline from 'node:readline'`,
+        `const args = process.argv.slice(2)`,
+        `if (args[0] === '--version') { console.log('agy 2.0.0-mock'); process.exit(0) }`,
+        `if (args[0] === '--help') { console.log('Usage of agy:\\n  --no-server  Run with an embedded language server'); process.exit(0) }`,
+        `fs.appendFileSync(${JSON.stringify(agyArgsLog)}, JSON.stringify(args) + '\\n')`,
+        `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-nosrv-1', init: { model: 'gemini-helium-medium' } }) + '\\n')`,
+        `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+        `rl.on('line', (line) => {`,
+        `  if (!line.trim()) return`,
+        `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-nosrv-1', duration_seconds: 0.1, num_turns: 1, response: 'NO_SERVER_OK' } }) + '\\n')`,
+        `})`,
+      ].join('\n'),
+      { encoding: 'utf8', mode: 0o755 },
+    )
+    let agyBin = mockAgyNoSrv
+    if (process.platform === 'win32') {
+      const cmdP = path.join(tmpDir, 'mock-agy-nosrv.cmd')
+      await fs.writeFile(cmdP, `@"${process.execPath}" "${mockAgyNoSrv}" %*\r\n`, 'utf8')
+      agyBin = cmdP
+    }
+    process.env.AGY_BIN = agyBin
+    process.env.CODEX_DISABLE = '1'
+    const info = await checkAgyReady()
+    assert.equal(info.ready, true)
+    assert.equal(info.flags?.noServer, true, 'checkAgyReady must detect --no-server support')
+
+    const routes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const d = cb()
+                if (typeof d === 'function') disposers.push(d)
+              },
+              webServer: { register: ({ path: p, handler }) => routes.set(p, handler) },
+            })
+          }
+        },
+      },
+      { workspace: tmpDir, enablePrewarm: false },
+    )
+    const agyH = routes.get('/dsh-oi-coach/api/agy-chat')
+    const { res: r1, out: o1, json: j1 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { mode: 'coach', model: 'gemini-helium-medium', message: '测试无黑窗' }), r1)
+    assert.equal(o1.status, 200)
+    assert.equal(j1().reply, 'NO_SERVER_OK')
+    const loggedArgs = (await fs.readFile(agyArgsLog, 'utf8')).trim().split('\n').map((l) => JSON.parse(l))
+    assert.equal(loggedArgs.length, 1)
+    assert.ok(loggedArgs[0].includes('--no-server'), `Expected --no-server in agy worker args, got ${JSON.stringify(loggedArgs[0])}`)
+
+    // 3. Feedback reply JSON check
+    const fbDoc = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training', 'student_feedback.json'), 'utf8'))
+    const fbItem = (fbDoc.items || []).find((x) => x.id === 'fb-1797945243663-4452cc')
+    assert.ok(fbItem && fbItem.status === 'adopted' && fbItem.reply.includes('--no-server'), 'Helium black-window feedback must be adopted with reply')
+  } finally {
+    for (const d of disposers) {
+      try { d() } catch { /* ignore */ }
+    }
+    if (prevAgyBin === undefined) delete process.env.AGY_BIN
+    else process.env.AGY_BIN = prevAgyBin
+    if (prevCodexDisable === undefined) delete process.env.CODEX_DISABLE
+    else process.env.CODEX_DISABLE = prevCodexDisable
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+  return 'v1.6.26 agy --no-server probe/injection, unquoted .cmd unwrap & feedback reply verified'
 })
 
 // Summary

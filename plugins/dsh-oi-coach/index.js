@@ -375,8 +375,13 @@ async function resolveAgyBinary() {
           path.join(os.homedir(), '.local', 'bin', 'agy.exe'),
           path.join(localAppData, 'Programs', 'antigravity', 'agy.exe'),
           path.join(localAppData, 'Programs', 'Antigravity', 'agy.exe'),
+          path.join(localAppData, 'Programs', 'Antigravity', 'bin', 'agy.exe'),
+          path.join(localAppData, 'Programs', 'antigravity', 'bin', 'agy.exe'),
+          path.join(localAppData, 'Programs', 'Antigravity', 'resources', 'app', 'extensions', 'antigravity', 'bin', 'agy.exe'),
           path.join(localAppData, 'antigravity', 'bin', 'agy.exe'),
           path.join(os.homedir(), '.antigravity', 'bin', 'agy.exe'),
+          path.join(localAppData, 'Microsoft', 'WinGet', 'Links', 'agy.exe'),
+          path.join(os.homedir(), 'scoop', 'shims', 'agy.exe'),
           path.join(appData, 'npm', 'agy.cmd'),
         ]
       : [
@@ -652,7 +657,9 @@ export async function unwrapWindowsCmdShim(binPath, { forceWin32 = false } = {})
       }
     }
 
-    const exeMatch = /"([^"]+\.exe)"/i.exec(activeLines)
+    const exeMatch =
+      /"([^"]+\.exe)"/i.exec(activeLines) ||
+      /(?:^|[\s=])((?:%~dp0|%dp0%|[A-Za-z]:\\)[^\s"]+\.exe)(?=\s|$)/i.exec(activeLines)
     if (exeMatch) {
       const exeTarget = path.resolve(dirClean, resolveDp0(exeMatch[1]))
       if (path.basename(exeTarget).toLowerCase() !== 'node.exe' && existsSync(exeTarget)) {
@@ -1240,7 +1247,7 @@ export async function executeOpenAiStreamTurn({
 
 let cachedAgyReadyState = { key: '', value: null, at: 0 }
 
-async function checkAgyReady() {
+export async function checkAgyReady() {
   const envKey = String(process.env.AGY_BIN || '').trim()
   const now = Date.now()
   if (
@@ -1253,11 +1260,21 @@ async function checkAgyReady() {
   const bin = await resolveAgyBinary()
   try {
     const { stdout } = await execAgy(bin, ['--version'], { timeout: 5000 })
-    const val = { ready: true, bin, version: String(stdout || '').trim(), defaultModel: DEFAULT_AGY_MODEL }
+    let helpText = ''
+    try {
+      const hRes = await execAgy(bin, ['--help'], { timeout: 2500 })
+      helpText = `${String(hRes.stdout || '')}\n${String(hRes.stderr || '')}`
+    } catch {
+      // ignore help probe errors on legacy/mock agy binaries
+    }
+    const flags = {
+      noServer: /--no-server\b/.test(helpText),
+    }
+    const val = { ready: true, bin, version: String(stdout || '').trim(), defaultModel: DEFAULT_AGY_MODEL, flags }
     cachedAgyReadyState = { key: envKey, value: val, at: Date.now() }
     return val
   } catch {
-    const val = { ready: false, bin: null, version: null, defaultModel: DEFAULT_AGY_MODEL }
+    const val = { ready: false, bin: null, version: null, defaultModel: DEFAULT_AGY_MODEL, flags: { noServer: false } }
     cachedAgyReadyState = { key: envKey, value: val, at: Date.now() }
     return val
   }
@@ -6341,8 +6358,9 @@ export function apply(ctx, config) {
 
   process.once('exit', destroyAllWarmWorkers)
 
-  async function spawnWarmAgyWorker({ bin, model, cwd, env, resumeConvId = '' }) {
+  async function spawnWarmAgyWorker({ bin, model, cwd, env, resumeConvId = '', noServer = false }) {
     const cliArgs = [
+      ...(noServer ? ['--no-server'] : []),
       '--input-format',
       'stream-json',
       '--output-format',
@@ -6601,10 +6619,11 @@ export function apply(ctx, config) {
       if (prewarmInFlight || (prewarmedChildWorker?.alive && !prewarmedChildWorker.busy)) return
       prewarmInFlight = true
       try {
-        const [bin, cwd, env] = await Promise.all([
+        const [bin, cwd, env, agyInfo] = await Promise.all([
           resolveAgyBinary(),
           ensureChildIsolatedCwd(),
           buildAgyEnv(),
+          checkAgyReady().catch(() => ({ flags: { noServer: false } })),
         ])
         const w = await spawnWarmAgyWorker({
           bin,
@@ -6612,6 +6631,7 @@ export function apply(ctx, config) {
           cwd,
           env,
           resumeConvId: '',
+          noServer: Boolean(agyInfo?.flags?.noServer),
         })
         if (!prewarmedChildWorker || !prewarmedChildWorker.alive) {
           prewarmedChildWorker = w
@@ -6674,7 +6694,15 @@ export function apply(ctx, config) {
     }
 
     if (!worker) {
-      worker = await spawnWarmAgyWorker({ bin, model, cwd, env, resumeConvId: convId })
+      const agyInfo = await checkAgyReady().catch(() => ({ flags: { noServer: false } }))
+      worker = await spawnWarmAgyWorker({
+        bin,
+        model,
+        cwd,
+        env,
+        resumeConvId: convId,
+        noServer: Boolean(agyInfo?.flags?.noServer),
+      })
     }
 
     if (!convId && model === FAST_COACH_AGY_MODEL) {
@@ -14367,8 +14395,12 @@ export function apply(ctx, config) {
                   ].join('\n')
                 : rawPrompt
 
-              const bin = await resolveAgyBinary()
+              const [bin, agyInfo] = await Promise.all([
+                resolveAgyBinary(),
+                checkAgyReady().catch(() => ({ flags: { noServer: false } })),
+              ])
               const cliArgs = [
+                ...(agyInfo?.flags?.noServer ? ['--no-server'] : []),
                 '-p',
                 finalPrompt + '\n（技术约束：严禁调用 ask_question 或写文件，直接纯文本输出。）',
                 '--model',
