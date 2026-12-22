@@ -4,7 +4,7 @@
   "mode": "coach",
   "subMode": "",
   "model": "gpt-6.3-astra",
-  "conversationId": null,
+  "conversationId": "498f8241-5b8e-4ecf-bd05-863bbf23ceac",
   "previewQuery": "2700",
   "activeProbKey": "2700",
   "noteFullInjectedFor": {},
@@ -24,9 +24,9 @@
   "coachBrake": {
     "turnsLeft": 1
   },
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-21T13:52:00.136Z",
-  "updatedAt": "2026-12-22T13:01:39.589Z",
+  "updatedAt": "2026-12-22T13:04:24.142Z",
   "messages": [
     {
       "role": "user",
@@ -255,6 +255,23 @@
       "model": "gpt-6.3-astra",
       "duration": 40.1,
       "ts": "2026-12-22T13:01:39.589Z"
+    },
+    {
+      "role": "user",
+      "text": "✏️ 没听懂，撤掉字母退回小数字/画图",
+      "ts": "2026-12-22T13:03:16.553Z"
+    },
+    {
+      "role": "assistant",
+      "text": "麒麒，咱们就看最开始的图，不换数字。\n\n🚇 1号站 ──（坐3分钟，末班第3分钟）──→ 2号站 ──（末班第5分钟）──→ 3号站  \n🚇 1号站 ──（末班第0分钟）──→ 3号站\n\n现在你第2分钟从1号站出发，直达车已经开走了。  \n如果走上面那条换乘路线，你到2号站是第几分钟？",
+      "model": "gpt-6.3-astra",
+      "duration": 40.6,
+      "ts": "2026-12-22T13:03:57.579Z"
+    },
+    {
+      "role": "user",
+      "text": "4",
+      "ts": "2026-12-22T13:04:24.142Z"
     }
   ]
 }
