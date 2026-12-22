@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "asOfDate": "2026-12-21",
-  "updatedAt": "2026-12-21T23:20:03",
+  "asOfDate": "2026-12-22",
+  "updatedAt": "2026-12-22T18:03:29",
   "totals": {
-    "totalSubmissions": 2859,
-    "solvedEntries": 814,
-    "deduplicatedAc": 776,
+    "totalSubmissions": 2867,
+    "solvedEntries": 817,
+    "deduplicatedAc": 779,
     "trueUnsolved": 96
   },
   "atcoder": {
@@ -16,8 +16,8 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-15",
-    "endDate": "2026-12-21",
+    "startDate": "2026-12-16",
+    "endDate": "2026-12-22",
     "progSubmissions": 23,
     "progAttempted": 9,
     "activeAttempted": 9,
@@ -31,25 +31,25 @@
     "reCount": 4
   },
   "window30d": {
-    "startDate": "2026-11-22",
-    "endDate": "2026-12-21",
-    "progSubmissions": 136,
-    "progAttempted": 46,
-    "activeAttempted": 46,
-    "progFirstAcCount": 46,
-    "firstTryAcCount": 20,
+    "startDate": "2026-11-23",
+    "endDate": "2026-12-22",
+    "progSubmissions": 144,
+    "progAttempted": 49,
+    "activeAttempted": 49,
+    "progFirstAcCount": 49,
+    "firstTryAcCount": 21,
     "firstTryAcRate": 43,
-    "runawayProbs": 16,
+    "runawayProbs": 17,
     "runawayRate": 35,
     "ceCount": 3,
     "tleCount": 5,
-    "reCount": 23
+    "reCount": 24
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-08",
-    "endDate": "2026-12-21",
+    "startDate": "2026-12-09",
+    "endDate": "2026-12-22",
     "counts": {
-      "independent": 9,
+      "independent": 12,
       "light_guided": 0,
       "heavy_guided": 3
     },
@@ -202,6 +202,51 @@
         "needsDelayedRetest": false
       },
       {
+        "platform": "AtCoder",
+        "pid": "abc488_c",
+        "title": "abc488_c",
+        "acDate": "2026-12-12",
+        "attemptsBeforeAc": 4,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
+        "platform": "AtCoder",
+        "pid": "abc488_b",
+        "title": "abc488_b",
+        "acDate": "2026-12-12",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
+        "platform": "AtCoder",
+        "pid": "abc488_a",
+        "title": "abc488_a",
+        "acDate": "2026-12-12",
+        "attemptsBeforeAc": 3,
+        "matchedUserTurns": 0,
+        "matchedChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "independent",
+        "label": "独立 AC",
+        "needsDelayedRetest": false
+      },
+      {
         "platform": "好吧(cpptrain)",
         "pid": "5382",
         "title": "图案匹配",
@@ -276,11 +321,11 @@
   "fourDimensions": {
     "coding": {
       "status": "improving",
-      "summary": "近30天编程提交 136 次，CE 3 次、TLE 5 次、RE 23 次；近7天1A率 56%（5/9）。"
+      "summary": "近30天编程提交 144 次，CE 3 次、TLE 5 次、RE 24 次；近7天1A率 56%（5/9）。"
     },
     "algorithm": {
       "status": "improving",
-      "summary": "近14天新过编程题：独立 AC 9 题、轻启发 0 题、重度引导 3 题，待隔3~5天闭卷复测 4 题。"
+      "summary": "近14天新过编程题：独立 AC 12 题、轻启发 0 题、重度引导 3 题，待隔3~5天闭卷复测 4 题。"
     },
     "math": {
       "status": "improving",
@@ -288,8 +333,8 @@
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 35%（16/46）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 35%（17/49）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 9 题（1A 5 题；近14天零求助独立AC 9 题、引导后AC 3 题），近30天失控连交率 35%（CE 3 次 / TLE 5 次）；八级客观卷近3套均分 36.7/50，排列组合 20/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
+  "coachBrief": "近7天编程新过 9 题（1A 5 题；近14天零求助独立AC 12 题、引导后AC 3 题），近30天失控连交率 35%（CE 3 次 / TLE 5 次）；八级客观卷近3套均分 36.7/50，排列组合 20/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
 }
