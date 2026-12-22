@@ -4,7 +4,7 @@
   "mode": "coach",
   "subMode": "",
   "model": "gpt-6.3-astra",
-  "conversationId": null,
+  "conversationId": "498f8241-5b8e-4ecf-bd05-863bbf23ceac",
   "previewQuery": "2700",
   "activeProbKey": "2700",
   "noteFullInjectedFor": {},
@@ -24,9 +24,9 @@
   "coachBrake": {
     "turnsLeft": 0
   },
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-21T13:52:00.136Z",
-  "updatedAt": "2026-12-22T13:04:59.954Z",
+  "updatedAt": "2026-12-22T13:09:10.616Z",
   "messages": [
     {
       "role": "user",
@@ -279,6 +279,23 @@
       "model": "gpt-6.3-astra",
       "duration": 35.4,
       "ts": "2026-12-22T13:04:59.954Z"
+    },
+    {
+      "role": "user",
+      "text": "5",
+      "ts": "2026-12-22T13:07:21.608Z"
+    },
+    {
+      "role": "assistant",
+      "text": "对！第 2 分钟出发，坐 3 分钟，第 5 分钟到站，刚好赶上！\n\n直达路线最晚第 0 分钟出发，换乘路线却能第 2 分钟出发。\n\n那为什么不能一看到直达路线，就把 1 号站的最晚出发时间定死为 0 呢？",
+      "model": "gpt-6.3-astra",
+      "duration": 31.6,
+      "ts": "2026-12-22T13:07:53.709Z"
+    },
+    {
+      "role": "user",
+      "text": "因为还会有换乘路线。",
+      "ts": "2026-12-22T13:09:10.616Z"
     }
   ]
 }
