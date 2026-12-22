@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.23",
+  "version": "1.6.24",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.23：教学提示词通用公理化重构（四大建模跃迁禁问句偷渡 + A/B/C 思维撞墙与写码解耦 + 单锚点防撞数与锁锚排惑禁来回换样例 + 未 AC 题考点标签脱敏），内置手机扫码拍草稿与 Codex CLI GPT-6.3 Astra 通道。",
+  "description": "麒麒 OI 学习台 v1.6.24：全量采纳 GPT-6.3 Astra (High) 规则与技能架构审计——正交排错零提示、复盘防泄题与权限对齐、未 AC 讲义折页第 2 轮物理防旁路、S1~S5 状态机与双端身份边界重构，内置扫码拍草稿与 Codex CLI 通道。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

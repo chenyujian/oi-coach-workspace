@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.23'
+    const APP_VERSION = '1.6.24'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.24',
+        date: '2026-12-22',
+        items: [
+          '🛡️ 全量采纳 GPT-6.3 Astra (High) 规则与技能深度审查：① 排错正交分流——纯实现笔误无论连交几次均坚持零提示自主 Debug，40% 暴力阶次 TLE 直切 S3 瓶颈诊断不重走 S1；② 防泄题复盘与权限对齐——未攻克卡题仅记卡点快照绝不借复盘泄正解，Web 端存卡如实引导点击「💾 存秘籍卡」绝不虚报已入库，B 型简单保底暴力可先交、升满分前必过「上机前自检卡」；③ 讲义未 AC 折页物理防旁路——普通做题模式第 2 轮也不再注入未 AC 讲义 `<details>` 推导折页，彻底杜绝教练被标准答案诱发偷渡提示！',
+        ],
+      },
       {
         version: 'v1.6.23',
         date: '2026-12-21',

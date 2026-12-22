@@ -850,7 +850,7 @@ await test('POST /api/open-math-lab rejects GET (405)', async () => {
   assert.equal(out.status, 405)
 })
 
-await test('POST /api/sync validates method (405), unknown action (400), and runs timeline rebuild', async () => {
+await test('POST /api/sync validates method (405), unknown action (400), and runs timeline rebuild in isolated tmp workspace (zero main-repo mutation)', async () => {
   const { res: r1, out: o1 } = makeRes()
   await routes.get('/dsh-oi-coach/api/sync')(makeReq('GET', '/dsh-oi-coach/api/sync'), r1)
   assert.equal(o1.status, 405)
@@ -859,17 +859,57 @@ await test('POST /api/sync validates method (405), unknown action (400), and run
   await routes.get('/dsh-oi-coach/api/sync')(makeReq('POST', '/dsh-oi-coach/api/sync', { action: 'evil_cmd' }), r2)
   assert.equal(o2.status, 400)
 
-  const { res: r3, out: o3, json: j3 } = makeRes()
-  await routes.get('/dsh-oi-coach/api/sync')(makeReq('POST', '/dsh-oi-coach/api/sync', { action: 'timeline' }), r3)
-  assert.equal(o3.status, 200, `timeline sync failed: ${o3.body.toString('utf8')}`)
-  assert.equal(j3().ok, true)
+  // Isolate timeline rebuild inside a temp workspace copy so running tests NEVER mutates tracked profile/*_timeline.md!
+  const tmpSyncDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-sync-iso-'))
+  const syncDisposers = []
+  try {
+    await fs.mkdir(path.join(tmpSyncDir, 'scripts'), { recursive: true })
+    await fs.mkdir(path.join(tmpSyncDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpSyncDir, 'training', 'sync_logs'), { recursive: true })
+    await fs.copyFile(path.join(REPO_ROOT, 'scripts', 'build_timeline.py'), path.join(tmpSyncDir, 'scripts', 'build_timeline.py'))
+    const syncFiles = await fs.readdir(path.join(REPO_ROOT, 'training', 'sync_logs'))
+    for (const f of syncFiles) {
+      if (f.endsWith('.json')) {
+        await fs.copyFile(path.join(REPO_ROOT, 'training', 'sync_logs', f), path.join(tmpSyncDir, 'training', 'sync_logs', f))
+      }
+    }
+    const isoRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const ret = cb()
+                if (typeof ret === 'function') syncDisposers.push(ret)
+              },
+              webServer: { register: ({ path: p, handler }) => isoRoutes.set(p, handler) },
+            })
+          }
+        },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpSyncDir, enablePrewarm: false },
+    )
+    const { res: r3, out: o3, json: j3 } = makeRes()
+    await isoRoutes.get('/dsh-oi-coach/api/sync')(makeReq('POST', '/dsh-oi-coach/api/sync', { action: 'timeline' }), r3)
+    assert.equal(o3.status, 200, `timeline sync failed: ${o3.body.toString('utf8')}`)
+    assert.equal(j3().ok, true)
+    assert.ok(existsSync(path.join(tmpSyncDir, 'profile', 'activity_timeline.md')), 'Isolated timeline rebuild must generate activity_timeline.md in tmpDir')
+    assert.ok(existsSync(path.join(tmpSyncDir, 'profile', 'solved_timeline.md')), 'Isolated timeline rebuild must generate solved_timeline.md in tmpDir')
 
-  const { res: r4, out: o4, json: j4 } = makeRes()
-  await routes.get('/dsh-oi-coach/api/sync-status')(makeReq('GET', '/dsh-oi-coach/api/sync-status'), r4)
-  assert.equal(o4.status, 200)
-  assert.equal(j4().ok, true)
-  assert.equal(typeof j4().sync?.lastMessage, 'string')
-  return 'timeline rebuild + sync-status succeeded'
+    const { res: r4, out: o4, json: j4 } = makeRes()
+    await isoRoutes.get('/dsh-oi-coach/api/sync-status')(makeReq('GET', '/dsh-oi-coach/api/sync-status'), r4)
+    assert.equal(o4.status, 200)
+    assert.equal(j4().ok, true)
+    assert.equal(typeof j4().sync?.lastMessage, 'string')
+  } finally {
+    for (const d of syncDisposers) {
+      try { d() } catch { /* ignore */ }
+    }
+    await fs.rm(tmpSyncDir, { recursive: true, force: true }).catch(() => {})
+  }
+  return 'isolated timeline rebuild + sync-status succeeded with zero main-repo mutation'
 })
 
 await test('index.js has no undefined helper calls or hardcoded PIN / static AC numbers', async () => {
@@ -3923,9 +3963,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.23, stale wording cleanup & v1.6.23 generalized pedagogical axioms assertions
+      // 5. Version 1.6.24, stale wording cleanup & v1.6.24 Astra audit refactor assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.23', 'package.json version must be 1.6.23')
+      assert.equal(pkgJson.version, '1.6.24', 'package.json version must be 1.6.24')
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3933,7 +3973,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.23') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.23 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.24') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.24 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -3951,19 +3991,20 @@ if (process.platform !== 'win32') {
           idxSrc.includes('handleQrUploadSession') &&
           idxSrc.includes('四大建模跃迁禁预设公理') &&
           idxSrc.includes('思维与写码严格解耦') &&
+          idxSrc.includes('hasFoldedSpoiler') &&
           !idxSrc.includes('拿小图帮孩子看穿唯一的建图/起点机关') &&
           idxSrc.includes('排列组合 / 小规模计数防机械缩数护栏') &&
           idxSrc.includes('讲清正确底层原理') &&
           idxSrc.includes('紧扣第 1 关刚刚讲透的') &&
           idxSrc.includes('六年级数学起点硬护栏') &&
           idxSrc.includes('严禁预设初中/高中/高等数学前置知识'),
-        'index.js must include v1.6.23 generalized pedagogical axioms + v1.6.22..v1.6.19 guardrails',
+        'index.js must include v1.6.24 folded-spoiler lock + v1.6.23..v1.6.19 guardrails',
       )
 
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.6.23'",
+        "APP_VERSION = '1.6.24'",
         'Codex CLI',
         'renderScratchDemoBoard',
         'submitScratchVerify',
@@ -5521,15 +5562,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.23
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.23'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.23 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.24
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.24'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.24 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.23'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.23 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.24'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.24 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -12618,6 +12659,168 @@ await test('v1.6.22 new objective submission opens fresh review chat (not stale 
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
   }
   return 'objSubmissionKey in /api/chats + new submission auto-opens fresh review chat verified'
+})
+
+await test('v1.6.24 Astra 6.3 audit fixes: skill contracts, role split & un-AC lecture <details> fold never bypasses into Turn 2 normal coaching', async () => {
+  // 1. Verify all refactored rules & skills obey Astra P0/P1 contracts
+  const agentsText = await fs.readFile(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8')
+  assert.ok(
+    agentsText.includes('运行身份与权限边界') &&
+      agentsText.includes('S1') &&
+      agentsText.includes('S5') &&
+      agentsText.includes('仅限 Mac 家长端技能') &&
+      agentsText.includes('严禁宣称“已入库'),
+    'AGENTS.md missing v1.6.24 role split / S1~S5 state machine / receipt-only save contract',
+  )
+  const bugClinicText = await fs.readFile(path.join(REPO_ROOT, '.dsh/skills/bug-clinic/SKILL.md'), 'utf8')
+  assert.ok(
+    bugClinicText.includes('连交次数绝不升级提示权限') &&
+      bugClinicText.includes('暂停盲交，仍坚持零提示'),
+    'bug-clinic missing orthogonal zero-hint pure-typo contract under >=2 WAs',
+  )
+  const postMortemText = await fs.readFile(path.join(REPO_ROOT, '.dsh/skills/post-mortem/SKILL.md'), 'utf8')
+  assert.ok(
+    postMortemText.includes('stuck') &&
+      postMortemText.includes('guided_ac') &&
+      postMortemText.includes('严禁尝试直接新建 `mistakes/*.md`') &&
+      postMortemText.includes('严禁在孩子回复 `1` 后假装'),
+    'post-mortem missing completion-state split or physical read-only alignment',
+  )
+  const parentDiagText = await fs.readFile(path.join(REPO_ROOT, '.dsh/skills/parent-diagnosis/SKILL.md'), 'utf8')
+  assert.ok(
+    parentDiagText.includes('profile/thinking_profile.md') &&
+      parentDiagText.includes('profile/capability_snapshot.json') &&
+      parentDiagText.includes('training/scratch_rewards.json') &&
+      parentDiagText.includes('证据不足 / 待核验'),
+    'parent-diagnosis missing updated data sources or unverified-evidence fallback',
+  )
+  const courseIngestText = await fs.readFile(path.join(REPO_ROOT, '.dsh/skills/course-ingest/SKILL.md'), 'utf8')
+  assert.ok(
+    courseIngestText.includes('SPOILER_RE') &&
+      courseIngestText.includes('🔒 待补题') &&
+      courseIngestText.includes('node scripts/test_oi_coach.mjs --skip-live-agy'),
+    'course-ingest missing machine gate checklist',
+  )
+  const releaseSkillText = await fs.readFile(path.join(REPO_ROOT, '.agents/skills/dsh-oi-coach-release/SKILL.md'), 'utf8')
+  assert.ok(
+    releaseSkillText.includes('CHANGELOG_ENTRIES') &&
+      releaseSkillText.includes('教学规则四处一致性核对') &&
+      releaseSkillText.includes('草稿拍照、扫码上传与临时端口生命周期') &&
+      !releaseSkillText.includes('git checkout -- profile/activity_timeline.md'),
+    'dsh-oi-coach-release missing v1.6.24 updated checklist or still contains blind git checkout',
+  )
+
+  // 2. Runtime verification: un-AC lecture <details> fold MUST NOT leak into Turn 1 OR Turn 2 normal coaching prompt, yet MUST work in lecture-digest mode
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-coach-v1624-fold-'))
+  const prevAgyBin = process.env.AGY_BIN
+  const prevCodexDisable = process.env.CODEX_DISABLE
+  const foldDisposers = []
+  try {
+    process.env.CODEX_DISABLE = '1'
+    await fs.mkdir(path.join(tmpDir, 'courses', 'notes'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    const secretToken = 'SECRET_UNAC_FOLD_TOKEN_1624'
+    const aliasSecretToken = 'SECRET_ALIAS_LOCK_TOKEN_1624'
+    await fs.writeFile(
+      path.join(tmpDir, 'courses', 'notes', '2026-12-22-test-lecture.md'),
+      [
+        '# 测试讲义防折页泄露',
+        '',
+        '| 题号 | 题名 | 题面抽象 | 学习状态 |',
+        '| :--- | :--- | :--- | :--- |',
+        '| T1 | `9988` / `P9988` 神秘列车 | 给定若干站点与时刻，问能否到达终点 | 🔒 待补题 |',
+        '',
+        '### T1 · `9988` 神秘列车',
+        '- **适用信号**：多组询问判断时刻可达性',
+        '<details open>',
+        '<summary>🔒 待补题思路折页（9988）</summary>',
+        `内部推导结论：${secretToken}`,
+        '</details>',
+        '',
+        '## 关键模板要点与易错坑',
+        '<details>',
+        `<summary>🔒 折页坑点</summary>`,
+        `- **T1 \`P9988\`**：${aliasSecretToken}`,
+        '</details>',
+        '',
+        '- [ ] `9988` 神秘列车',
+      ].join('\n'),
+      'utf8',
+    )
+
+    const capturePath = path.join(tmpDir, 'captured-prompts.jsonl')
+    const fakeAgy = path.join(tmpDir, 'fake-agy-fold.mjs')
+    await fs.writeFile(
+      fakeAgy,
+      [
+        `#!${process.execPath}`,
+        `import fs from 'node:fs'`,
+        `import readline from 'node:readline'`,
+        `if (process.argv.includes('--version')) { console.log('agy 1.0.0-fold'); process.exit(0) }`,
+        `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-fold', init: { model: 'auto' } }) + '\\n')`,
+        `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+        `rl.on('line', (line) => {`,
+        `  if (!line.trim()) return`,
+        `  const msg = JSON.parse(line)`,
+        `  fs.appendFileSync(${JSON.stringify(capturePath)}, JSON.stringify(String(msg?.message?.content || '')) + '\\n')`,
+        `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-fold', duration_seconds: 0.1, num_turns: 1, response: '先拿小图顺算一步试试！' } }) + '\\n')`,
+        `})`,
+      ].join('\n') + '\n',
+      { encoding: 'utf8', mode: 0o755 },
+    )
+    await fs.chmod(fakeAgy, 0o755)
+    process.env.AGY_BIN = fakeAgy
+
+    const tmpRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const ret = cb()
+                if (typeof ret === 'function') foldDisposers.push(ret)
+              },
+              webServer: { register: ({ path: p, handler }) => tmpRoutes.set(p, handler) },
+            })
+          }
+        },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpDir, enablePrewarm: false },
+    )
+    const agyH = tmpRoutes.get('/dsh-oi-coach/api/agy-chat')
+
+    // Turn 1 normal coaching (via alias PID P9988 to also verify tableLocked + <details open> + pitSec fold lock!)
+    const { res: r1, out: o1, json: j1 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId: '2026-12-22-foldnorm', previewQuery: 'P9988', mode: 'coach', model: 'auto', message: '帮我看看 P9988 神秘列车' }), r1)
+    assert.equal(o1.status, 200)
+    // Turn 2 normal coaching (previously leaked <details> fold!)
+    const { res: r2, out: o2 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId: '2026-12-22-foldnorm', conversationId: j1().conversationId, mode: 'coach', model: 'auto', message: '小例子我算完了，下一步怎么看？' }), r2)
+    assert.equal(o2.status, 200)
+    // Explicit lecture-digest mode (authorized to read fold for step-by-step translation)
+    const { res: r3, out: o3 } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId: '2026-12-22-folddig', previewQuery: '9988', subMode: 'lecture-digest', mode: 'coach', model: 'auto', message: '课上没听懂 9988 的推导' }), r3)
+    assert.equal(o3.status, 200)
+
+    const rawLines = (await fs.readFile(capturePath, 'utf8')).trim().split('\n').map((l) => JSON.parse(l))
+    assert.equal(rawLines.length, 3, `Expected 3 captured prompts, got ${rawLines.length}`)
+    assert.ok(!rawLines[0].includes(secretToken) && !rawLines[0].includes(aliasSecretToken), 'Normal Turn 1 leaked un-AC <details> fold!')
+    assert.ok(!rawLines[1].includes(secretToken) && !rawLines[1].includes(aliasSecretToken), 'Normal Turn 2 MUST NOT leak un-AC <details open> / tableLocked / pitSec fold!')
+    assert.ok(rawLines[2].includes(secretToken), 'Explicit lecture-digest mode should still receive internal slow-digest script')
+  } finally {
+    for (const d of foldDisposers) {
+      try { d() } catch { /* ignore */ }
+    }
+    if (prevAgyBin === undefined) delete process.env.AGY_BIN
+    else process.env.AGY_BIN = prevAgyBin
+    if (prevCodexDisable === undefined) delete process.env.CODEX_DISABLE
+    else process.env.CODEX_DISABLE = prevCodexDisable
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+  return 'all v1.6.24 skill contracts + Turn-2 un-AC <details> anti-bypass lock verified'
 })
 
 // Summary
