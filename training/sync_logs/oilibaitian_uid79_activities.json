@@ -4364,5 +4364,53 @@
         "verdicts": []
       }
     ]
+  },
+  {
+    "tid": "6b2b9ca9cf964ec376749948",
+    "kind": "homework",
+    "title": "1223_1620_1800_陈彦旭",
+    "rule": "homework",
+    "beginAt": "2026-12-22T16:00:00.000Z",
+    "endAt": "2027-01-01T16:00:00.000Z",
+    "startAt": null,
+    "dateSort": "2026-12-22T16:00:00.000Z",
+    "problems": [
+      {
+        "pid": "1568",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "1852",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "2700",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "801",
+        "title": "",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
   }
 ]

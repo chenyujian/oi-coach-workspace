@@ -10,10 +10,12 @@
   ],
   "is_objective": false,
   "statement": "# 生成树计数\n\n## 描述\n\n给定一张有 $n$ 个顶点 $m$ 条边的无向连通图 $G$，顶点依次以 $1, 2, \\ldots, n$ 编号。$G$ 有以下特殊的性质：\n\n- $G$ 中的每条边至多属于一个简单环。\n- $G$ 中没有重边与自环。\n\n简单环是指环中顶点互不相同，且不经过重复边的回路。\n\n请你求出 $G$ 的不同生成树的数量。两棵生成树不同，当且仅当存在一条边在其中一棵生成树中出现，而不在另一棵生成树中出现。\n\n由于答案可能很大，你只要求出答案对 $998244353$ 取模的结果。\n\n## 输入格式\n\n第一行，两个正整数 $n, m$，分别表示 $G$ 的顶点数与边数。\n\n接下来 $m$ 行，每行两个整数 $u_i, v_i$，表示一条连接顶点 $u_i, v_i$ 的无向边。\n\n## 输出格式\n\n输出一行，一个整数，表示 $G$ 的不同生成树的数量对 $998244353$ 取模的结果。\n\n## 样例 #1\n\n### 样例输入 #1\n\n```input1\n7 8\n1 2\n2 3\n3 1\n3 4\n4 5\n5 6\n6 7\n7 4\n```\n\n### 样例输出 #1\n\n```output1\n12\n```\n\n## 样例 #2\n\n### 样例输入 #2\n\n```input2\n5 4\n1 2\n1 3\n2 4\n2 5\n```\n\n### 样例输出 #2\n\n```output2\n1\n```\n\n## 提示\n\n对于 40% 的测试点，保证 $1 \\le n \\le 8$，$1 \\le m \\le 10$。\n\n对于 60% 的测试点，保证 $1 \\le n \\le 2000$，$1 \\le m \\le 2000$。\n\n对于所有测试点，保证 $1 \\le n \\le 10^5$，$1 \\le m \\le 10^5$，$1 \\le u_i, v_i \\le n$。\n",
-  "attempts": 0,
-  "best_score": 0,
-  "trajectory": "",
-  "latest_verdict": "",
-  "latest_score": null,
-  "latest_code": ""
+  "attempts": 1,
+  "best_score": 100,
+  "trajectory": "AC",
+  "latest_verdict": "AC",
+  "latest_score": 100,
+  "latest_record_id": "6b2b90e3cf964ec37674978b",
+  "latest_judge_at": "2026-12-23T09:14:14.138Z",
+  "latest_code": "#include<bits/stdc++.h>\r\n#define int long long\r\nusing namespace std;\r\nstruct node{\r\n\tint x,y;\r\n};\r\nvector<int>v[111111];\r\nint vis[111111],s[111111];\r\nint ans=1,mod=998244353;\r\nvoid dfs(int p,int f){\r\n\tfor(int i=0;i<v[p].size();i++){\r\n\t\tif(v[p][i]==f){\r\n\t\t\tcontinue;\r\n\t\t}\r\n\t\tif(vis[v[p][i]]==0){\r\n\t\t\ts[v[p][i]]=s[p]+1;\r\n\t\t\tvis[v[p][i]]=2;\r\n\t\t\tdfs(v[p][i],p);\r\n\t\t\tvis[v[p][i]]=1;\r\n\t\t}else if(vis[v[p][i]]==2){\r\n\t\t\tint g=s[p]-s[v[p][i]]+1;\r\n//\t\t\tcout<<p<<\" \"<<v[p][i]<<\" \"<<g<<endl;\r\n\t\t\tans=(ans*g)%mod;\r\n\t\t}\r\n\t}\r\n}\r\nsigned main(){\r\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\r\n\tint n,m;\r\n\tcin>>n>>m;\r\n\tfor(int i=1;i<=m;i++){\r\n\t\tint x,y;\r\n\t\tcin>>x>>y;\r\n\t\tv[x].push_back(y);\r\n\t\tv[y].push_back(x);\r\n\t} \r\n\ts[1]=1;\r\n\tvis[1]=2;\r\n\tdfs(1,0);\r\n\tcout<<ans;\r\n\treturn 0;\r\n}\r\n"
 }
