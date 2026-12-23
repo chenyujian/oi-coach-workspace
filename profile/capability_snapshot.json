@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "asOfDate": "2026-12-22",
-  "updatedAt": "2026-12-22T18:03:29",
+  "asOfDate": "2026-12-23",
+  "updatedAt": "2026-12-23T13:52:42",
   "totals": {
     "totalSubmissions": 2867,
     "solvedEntries": 817,
@@ -16,42 +16,44 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-16",
-    "endDate": "2026-12-22",
-    "progSubmissions": 23,
-    "progAttempted": 9,
-    "activeAttempted": 9,
-    "progFirstAcCount": 9,
-    "firstTryAcCount": 5,
-    "firstTryAcRate": 56,
+    "startDate": "2026-12-17",
+    "endDate": "2026-12-23",
+    "progSubmissions": 21,
+    "progAttempted": 8,
+    "activeAttempted": 8,
+    "progFirstAcCount": 8,
+    "firstTryAcCount": 4,
+    "firstTryAcRate": 50,
     "runawayProbs": 2,
-    "runawayRate": 22,
+    "runawayRate": 25,
     "ceCount": 1,
     "tleCount": 0,
-    "reCount": 4
+    "reCount": 3
   },
   "window30d": {
-    "startDate": "2026-11-23",
-    "endDate": "2026-12-22",
-    "progSubmissions": 144,
-    "progAttempted": 49,
-    "activeAttempted": 49,
-    "progFirstAcCount": 49,
+    "startDate": "2026-11-24",
+    "endDate": "2026-12-23",
+    "progSubmissions": 143,
+    "progAttempted": 48,
+    "activeAttempted": 48,
+    "progFirstAcCount": 48,
     "firstTryAcCount": 21,
-    "firstTryAcRate": 43,
-    "runawayProbs": 17,
-    "runawayRate": 35,
+    "firstTryAcRate": 44,
+    "runawayProbs": 16,
+    "runawayRate": 33,
     "ceCount": 3,
     "tleCount": 5,
     "reCount": 24
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-09",
-    "endDate": "2026-12-22",
+    "startDate": "2026-12-10",
+    "endDate": "2026-12-23",
     "counts": {
-      "independent": 12,
+      "confirmed_independent": 0,
+      "unverified": 11,
       "light_guided": 0,
-      "heavy_guided": 3
+      "heavy_guided": 3,
+      "subsequent_retest_passed": 0
     },
     "retestIds": [
       "1800",
@@ -65,237 +67,380 @@
         "pid": "1800",
         "title": "[GESP202603 八级] 消息查找",
         "acDate": "2026-12-21",
+        "firstAcAt": "2026-12-21T19:40:27.838000+08:00",
         "attemptsBeforeAc": 5,
-        "matchedUserTurns": 29,
+        "matchedUserTurns": 25,
+        "preAcUserTurns": 25,
+        "postAcReviewTurns": 4,
         "matchedChatIds": [
           "2026-12-10-91039e18"
         ],
-        "maxCardAttempts": 1,
+        "postAcChatIds": [
+          "2026-12-10-91039e18"
+        ],
+        "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
         "classification": "heavy_guided",
-        "label": "重度引导/待复测",
-        "needsDelayedRetest": true
+        "evidenceLevel": "L3_L4_provisional",
+        "label": "多轮引导/待闭卷复测",
+        "retestRequiredInitially": true,
+        "needsDelayedRetest": true,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "信奥李拜天",
         "pid": "786",
         "title": "[GESP样题 八级] 区间",
         "acDate": "2026-12-20",
+        "firstAcAt": "2026-12-20T19:37:13.779000+08:00",
         "attemptsBeforeAc": 3,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "好吧(cpptrain)",
         "pid": "5403",
         "title": "最长连续 X",
         "acDate": "2026-12-19",
+        "firstAcAt": "2026-12-19T20:48:43.582000+08:00",
         "attemptsBeforeAc": 1,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "好吧(cpptrain)",
         "pid": "5402",
         "title": "第 K 个排列",
         "acDate": "2026-12-19",
+        "firstAcAt": "2026-12-19T20:00:31.237000+08:00",
         "attemptsBeforeAc": 1,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "好吧(cpptrain)",
         "pid": "5401",
         "title": "国际象棋的初始摆法",
         "acDate": "2026-12-19",
+        "firstAcAt": "2026-12-19T19:57:08.509000+08:00",
         "attemptsBeforeAc": 1,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "好吧(cpptrain)",
         "pid": "5383",
         "title": "消除",
         "acDate": "2026-12-19",
+        "firstAcAt": "2026-12-19T14:55:48.371000+08:00",
         "attemptsBeforeAc": 1,
         "matchedUserTurns": 25,
+        "preAcUserTurns": 25,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [
           "2026-12-19-cc00de8f"
         ],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
         "classification": "heavy_guided",
-        "label": "重度引导/待复测",
-        "needsDelayedRetest": true
+        "evidenceLevel": "L3_L4_provisional",
+        "label": "多轮引导/待闭卷复测",
+        "retestRequiredInitially": true,
+        "needsDelayedRetest": true,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "信奥李拜天",
         "pid": "1562",
         "title": "[ABC375F] Road Blocked",
         "acDate": "2026-12-19",
+        "firstAcAt": "2026-12-19T11:35:21.684000+08:00",
         "attemptsBeforeAc": 3,
-        "matchedUserTurns": 35,
+        "matchedUserTurns": 34,
+        "preAcUserTurns": 34,
+        "postAcReviewTurns": 1,
         "matchedChatIds": [
+          "2026-12-14-d12df337"
+        ],
+        "postAcChatIds": [
           "2026-12-14-d12df337"
         ],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
         "classification": "heavy_guided",
-        "label": "重度引导/待复测",
-        "needsDelayedRetest": true
+        "evidenceLevel": "L3_L4_provisional",
+        "label": "多轮引导/待闭卷复测",
+        "retestRequiredInitially": true,
+        "needsDelayedRetest": true,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "信奥李拜天",
         "pid": "1777",
         "title": "CF1196F K-th Path",
         "acDate": "2026-12-17",
+        "firstAcAt": "2026-12-17T21:50:05.795000+08:00",
         "attemptsBeforeAc": 10,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": true
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": true,
+        "needsDelayedRetest": true,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "信奥李拜天",
         "pid": "792",
         "title": "[GESP202406 八级] 最远点对",
         "acDate": "2026-12-16",
+        "firstAcAt": "2026-12-16T17:52:15.443000+08:00",
         "attemptsBeforeAc": 1,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "AtCoder",
         "pid": "abc488_c",
         "title": "abc488_c",
         "acDate": "2026-12-12",
+        "firstAcAt": "2026-12-12T21:37:30+08:00",
         "attemptsBeforeAc": 4,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "AtCoder",
         "pid": "abc488_b",
         "title": "abc488_b",
         "acDate": "2026-12-12",
+        "firstAcAt": "2026-12-12T20:09:56+08:00",
         "attemptsBeforeAc": 1,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "AtCoder",
         "pid": "abc488_a",
         "title": "abc488_a",
         "acDate": "2026-12-12",
+        "firstAcAt": "2026-12-12T20:06:39+08:00",
         "attemptsBeforeAc": 3,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "好吧(cpptrain)",
         "pid": "5382",
         "title": "图案匹配",
         "acDate": "2026-12-12",
+        "firstAcAt": "2026-12-12T14:44:32.228000+08:00",
         "attemptsBeforeAc": 1,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       },
       {
         "platform": "信奥李拜天",
         "pid": "2831",
         "title": "[ABC156D] Bouquet",
         "acDate": "2026-12-10",
+        "firstAcAt": "2026-12-10T18:42:28.430000+08:00",
         "attemptsBeforeAc": 5,
         "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
         "matchedChatIds": [],
+        "postAcChatIds": [],
         "maxCardAttempts": 0,
         "forcedCount": 0,
         "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
-      },
-      {
-        "platform": "信奥李拜天",
-        "pid": "1801",
-        "title": "[GESP202603 八级] 子图最短路",
-        "acDate": "2026-12-09",
-        "attemptsBeforeAc": 2,
-        "matchedUserTurns": 0,
-        "matchedChatIds": [],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "independent",
-        "label": "独立 AC",
-        "needsDelayedRetest": false
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
       }
     ]
   },
   "habits14d": {
     "modelingSessions": 6,
-    "objReviewSessions": 10,
+    "objReviewSessions": 8,
     "dailyModelingSessions": 2,
     "comboDrillSessions": 16,
     "gateRequestedCount": 3,
@@ -310,31 +455,39 @@
     "objPapersAttempted": 10,
     "objPapersTotal": 11,
     "objRecent3Avg50": 36.7,
-    "objClearedPapersCount": 11,
+    "objRecent3AvgBasis": "regular_latest_3",
+    "objMockAttempted": 1,
+    "objClearedPapersCount": 10,
+    "objHistClearedPapersCount": 10,
+    "objLatestBatchFullyClearedCount": 9,
+    "objLatestBatchRemainingWrongTotal": 4,
+    "objRetestPassedCount": 1,
     "combinatoricsPassed": 20,
     "combinatoricsTotal": 24,
     "combinatoricsLocked": 0,
     "combinatoricsExamPassed": false,
     "geoQuadStage1Done": true,
+    "geoQuadRetestPassed": 0,
+    "geoQuadRetestTotal": 3,
     "geoQuadRetestDone": false
   },
   "fourDimensions": {
     "coding": {
       "status": "improving",
-      "summary": "近30天编程提交 144 次，CE 3 次、TLE 5 次、RE 24 次；近7天1A率 56%（5/9）。"
+      "summary": "近30天编程提交 143 次，CE 3 次、TLE 5 次、RE 24 次；近7天1A率 50%（4/8）。"
     },
     "algorithm": {
-      "status": "improving",
-      "summary": "近14天新过编程题：独立 AC 12 题、轻启发 0 题、重度引导 3 题，待隔3~5天闭卷复测 4 题。"
+      "status": "watch",
+      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 11 题、少量辅导 0 题、多轮引导 3 题（后续闭卷复测通过 0 题，待复测 4 题）。"
     },
     "math": {
       "status": "improving",
-      "summary": "八级客观卷已刷 10/11 套、近3套均分 36.7/50；排列组合 20/24 关，看图几何第1关已完成。"
+      "summary": "八级普通客观卷已刷 10/11 套、近3套最新均分 36.7/50（当前批次错题全清 9 套，历史订正≥5题 10 套）；排列组合 20/24 关，几何第1关已完成、隔天复测 0/3 张。"
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 35%（17/49）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 33%（16/48）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 9 题（1A 5 题；近14天零求助独立AC 12 题、引导后AC 3 题），近30天失控连交率 35%（CE 3 次 / TLE 5 次）；八级客观卷近3套均分 36.7/50，排列组合 20/24；草稿章拍照过卡 0 次（高摩擦卡壳 1 次）——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
+  "coachBrief": "近7天编程新过 8 题（1A 4 题；近14天已核验L1独立 0 题、未匹配辅导待核验 11 题、辅导后AC 3 题、闭卷复测通过 0 题），近30天失控连交率 33%（CE 3 / TLE 5）；八级普通客观卷近3套最新均分 36.7/50，排列组合 20/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }

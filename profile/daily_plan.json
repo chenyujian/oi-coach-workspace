@@ -450,21 +450,32 @@
     },
     {
       "date": "2026-12-24",
-      "title": "周四 GESP 八级全真黑盒模考夜（限时 120~150 分钟）",
+      "title": "周四 GESP 八级全真黑盒模考夜（限时 150 分钟）",
       "subtitle": "唯一 1 套 100% 未见过的合卷实战：开考前在模考台把 T1 替补切换为未做过的 #1345（搭配 T2 #2700），全程禁问 AI、演草纸留痕",
       "timeWindow": "放学后整块模考时段",
       "targetNote": "上半场客观卷 #2269 冲 ≥ 42/50 + 下半场两道编程题按「先各拿稳子任务保底分、再冲 AC」策略合卷冲 80~85+",
+      "mockConfig": {
+        "mockId": "mock-202603",
+        "durationMinutes": 150,
+        "objSuggestedMinutes": 35,
+        "reservedSlots": {
+          "t1": "1345",
+          "t2": "2700"
+        }
+      },
       "items": [
         {
           "id": "2026-12-24-mock-obj2269",
           "order": 1,
-          "title": "全真模考上半场：客观卷 #2269 首刷（限时 35 分钟 · 目标 ≥ 40~42/50）",
-          "subtitle": "点右侧按钮进全真模考台启动计时；每道计算与图论模拟题必须在演草纸标号画图，交卷前查一遍判断题",
+          "title": "全真模考上半场：客观卷 #2269 首刷（建议配速 35 分钟 · 目标 ≥ 40~42/50）",
+          "subtitle": "点右侧按钮进全真模考台启动计时（仅计入本场限时窗口内的有效交卷，历史/场外提交不计分）；每道计算与图论模拟题必须在演草纸标号画图",
           "category": "objective",
           "estMinutes": 35,
           "required": true,
           "check": {
-            "type": "obj_paper_score",
+            "type": "mock_slot_score",
+            "mockId": "mock-202603",
+            "slot": "obj",
             "pid": "2269",
             "targetScore": 40
           },

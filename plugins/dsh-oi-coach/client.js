@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.26'
+    const APP_VERSION = '1.6.27'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.27',
+        date: '2026-12-23',
+        items: [
+          '🛡️ 采纳 Codex v1.6.26 独立复审 6 项修复：① 模考预留题彻底隔离日常推荐——先读取已选与计划预留槽位再生成无冲突替补、新增「⇄ 互换 T1/T2」，且普通题池为空时绝不再把模考题塞回推荐；② 开考即锁定三道题与计时——前后端均禁止进行中/到期后换题，重置作废自动留档；③ 每日任务模考项（`mock_slot_score`）与模考舱同源限时验分，并按计划配置统一计时时长；④ 后台能力画像严格落实 L1–L4 证据标准——未匹配到辅导标为「独立性待核验」绝不推定零求助独立 AC，按消息实际时间戳截断到首次通过时刻，分开记录首次过关与后续闭卷复测；⑤ 统一普通客观卷近 3 套最新均分、共享 100 分卷折算表并修复几何复测 3 张全过判定；⑥ 手排考前计划页保留长期周复习到期轻量提醒与家长明确延期入口，不堆积今日必做！',
+        ],
+      },
       {
         version: 'v1.6.26',
         date: '2026-12-22',
@@ -9370,6 +9377,77 @@ window.__ModuleLoader__.load({
                 )
               : null,
           ),
+          // 长期周复习到期轻量入口（手排考前计划不丢失到期复习，且绝不额外堆积孩子今日必做）
+          dp?.dueReviewReminder
+            ? h(
+                'div',
+                {
+                  className: 'oi-card',
+                  style: {
+                    padding: '11px 15px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                    borderColor: C.warn,
+                    background: C.layer,
+                  },
+                },
+                h(
+                  'div',
+                  { style: { display: 'grid', gap: 2, minWidth: 220, flex: 1 } },
+                  h(
+                    'div',
+                    { style: { fontSize: 13, fontWeight: 800, color: C.text } },
+                    `🔁 长期周复习到期提醒：${dp.dueReviewReminder.stepLabel} ${dp.dueReviewReminder.pid}`,
+                  ),
+                  h(
+                    'div',
+                    { style: { fontSize: 12, color: C.sub } },
+                    `原定 ${dp.dueReviewReminder.due} 到期${dp.dueReviewReminder.overdueDays > 0 ? `（已逾期 ${dp.dueReviewReminder.overdueDays} 天）` : ''}${dp.dueReviewReminder.manualPlanActive ? ' · 当前手排计划优先，不计入今日必做项；可随时查看或明确延期至考后' : ' · 可随时进入复习中心处理或由家长明确延期至考后'}`,
+                  ),
+                ),
+                h(
+                  'div',
+                  { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn',
+                      style: { fontSize: 12, padding: '5px 10px' },
+                      onClick: () => openReview('list'),
+                    },
+                    '🔁 去复习中心 →',
+                  ),
+                  !data?.isWindows && dp.dueReviewReminder.canSchedule !== false && dp.dueReviewReminder.suggestedPostExamDate
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-btn',
+                          style: { fontSize: 12, padding: '5px 10px' },
+                          disabled: Boolean(st.reviewBusy || st.busy),
+                          onClick: async () => {
+                            try {
+                              await reviewDo(
+                                'schedule',
+                                { id: dp.dueReviewReminder.itemId, contest: dp.dueReviewReminder.contest },
+                                { day: dp.dueReviewReminder.suggestedPostExamDate },
+                              )
+                              await loadOverview()
+                            } catch {
+                              // handled by reviewDo
+                            }
+                          },
+                        },
+                        `📅 延期至 ${dp.dueReviewReminder.suggestedPostExamDate}`,
+                      )
+                    : null,
+                ),
+              )
+            : null,
 
           // 演草纸奖励账本轻量入口条
           data?.rewards
@@ -11060,7 +11138,39 @@ window.__ModuleLoader__.load({
                           ),
                         ),
                       )
-                    : quickProblems.length > 0
+                    : !examPassed && g?.summary?.allRemainingReservedForMock
+                      ? h(
+                          'div',
+                          {
+                            className: 'oi-card',
+                            style: {
+                              width: '100%',
+                              padding: '12px 16px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              flexWrap: 'wrap',
+                              borderColor: C.accent,
+                            },
+                          },
+                          h(
+                            'div',
+                            { style: { display: 'grid', gap: 4 } },
+                            h('div', { style: { fontSize: 13.5, fontWeight: 700, color: C.text } }, '🔒 剩余八级编程真题已全部预留给全真模考（不提前剧透）'),
+                            h('div', { style: { fontSize: 12, color: C.sub } }, '今天无需另开新编程题，建议去「📅 今日任务」做复习巩固，或好好休息养足精神！'),
+                          ),
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'oi-btn oi-btn-primary',
+                              onClick: () => setState({ tab: 'daily' }),
+                            },
+                            '📅 看今日任务 →',
+                          ),
+                        )
+                      : quickProblems.length > 0
                       ? h(
                           'div',
                           { style: { width: '100%', display: 'grid', gap: 10 } },
@@ -14616,7 +14726,7 @@ window.__ModuleLoader__.load({
                 },
                 s.objRecentAvg50 !== null ? `${s.objRecentAvg50} / 50 分` : '待首卷摸底',
               ),
-              h('div', { style: { fontSize: 12.5, color: C.sub } }, `平时真题卷 ${s.objRegularDone}/${s.objRegularTotal} 套 · 扫盲微卡已通 ${blindDone}/${allBlindIds.length} 题（答对 ${blindCorrect}）`),
+              h('div', { style: { fontSize: 12.5, color: C.sub } }, `平时普通卷 ${s.objRegularDone}/${s.objRegularTotal} 套（近 3 套最新折算均分，不含模考卷） · 扫盲微卡已通 ${blindDone}/${allBlindIds.length} 题（答对 ${blindCorrect}）`),
             ),
             h(
               'div',
@@ -15654,8 +15764,15 @@ window.__ModuleLoader__.load({
                             h(
                               'div',
                               { style: { fontSize: 12.5, color: C.sub } },
-                              `${m.week} · 本场限时仅统计开考窗口内有效提交（平时旧题与场外提交不计入）`,
+                              `${m.week} · 计划总时长 ${Number(m.plannedDurationMinutes || m.defaultDurationMinutes || 180)} 分钟${m.objSuggestedMinutes ? `（建议上半场客观卷 ${m.objSuggestedMinutes} 分钟配速，不单独截断）` : ''} · 仅统计开考窗口内有效提交`,
                             ),
+                            hasSess && m.session?.expired && m.session?.status === 'active'
+                              ? h(
+                                  'div',
+                                  { style: { fontSize: 12, color: C.warn, fontWeight: 700 } },
+                                  '⌛ 本场限时窗口已到期，请点击右侧「🏁 结束本场模考」正式封存成绩（超时后的提交不会计入）',
+                                )
+                              : null,
                             m.historicalTotalScore !== null && m.historicalTotalScore !== undefined
                               ? h(
                                   'div',
@@ -15692,13 +15809,15 @@ window.__ModuleLoader__.load({
                                       type: 'button',
                                       className: 'oi-btn oi-btn-primary',
                                       disabled: !!st.busy,
-                                      onClick: () =>
+                                      onClick: () => {
+                                        const durMin = Number(m.plannedDurationMinutes || m.defaultDurationMinutes || 180)
                                         void runMockSessionAction(
-                                          { action: 'start', mockId: m.id, durationMinutes: 180 },
-                                          `已开启【${m.title}】180 分钟限时计分窗口`,
-                                        ),
+                                          { action: 'start', mockId: m.id, durationMinutes: durMin },
+                                          `已开启【${m.title}】${durMin} 分钟限时计分窗口`,
+                                        )
+                                      },
                                     },
-                                    '🎯 开启 180 分钟本场模考',
+                                    `🎯 开启 ${Number(m.plannedDurationMinutes || m.defaultDurationMinutes || 180)} 分钟本场模考`,
                                   )
                                 : h(
                                     'button',
@@ -15709,7 +15828,7 @@ window.__ModuleLoader__.load({
                                       onClick: () =>
                                         void runMockSessionAction(
                                           { action: m.session.status === 'finished' ? 'reset' : 'finish', mockId: m.id },
-                                          m.session.status === 'finished' ? '已重置本场模考记录' : '已封存本场模考成绩',
+                                          m.session.status === 'finished' ? '已重置本场模考记录（旧场次已归档作废）' : '已封存本场模考成绩',
                                         ),
                                     },
                                     m.session.status === 'finished' ? '↩ 重置本场' : '🏁 结束本场模考',
@@ -15717,6 +15836,17 @@ window.__ModuleLoader__.load({
                             ),
                           ),
                         ),
+                        hasSess && !((m.hasFamiliarConflict || m.hasEarlySolvedConflict) && familiarSlots.length > 0)
+                          ? h(
+                              'div',
+                              { style: { display: 'flex', justifyContent: 'flex-end' } },
+                              h(
+                                'span',
+                                { className: 'oi-pill', style: { fontSize: 12, color: C.warn, borderColor: C.warn, fontWeight: 700 } },
+                                '🔒 已开考锁定三题与计时（不可中途换题）',
+                              ),
+                            )
+                          : null,
                         (m.hasFamiliarConflict || m.hasEarlySolvedConflict) && familiarSlots.length > 0
                           ? h(
                               'div',
@@ -15745,48 +15875,73 @@ window.__ModuleLoader__.load({
                               ),
                               h(
                                 'div',
-                                { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                                ...familiarSlots
-                                  .filter(({ sl }) => sl?.substitute)
-                                  .flatMap(({ slotKey, sl }) => {
-                                    const usingSub = m.selectedSubstitutes?.[slotKey] === sl.substitute.pid
-                                    return [
-                                      h(
-                                        'button',
-                                        {
-                                          key: `pick-sub-${slotKey}-${sl.substitute.pid}`,
-                                          type: 'button',
-                                          className: usingSub ? 'oi-btn oi-btn-primary' : 'oi-btn',
-                                          disabled: !!st.busy,
-                                          onClick: () =>
-                                            void runMockSessionAction(
+                                { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+                                hasSess
+                                  ? h(
+                                      'span',
+                                      { className: 'oi-pill', style: { fontSize: 12, color: C.warn, borderColor: C.warn, fontWeight: 700 } },
+                                      '🔒 已开考锁定三题与计时（不可中途换题）',
+                                    )
+                                  : [
+                                      ...familiarSlots
+                                        .filter(({ sl }) => sl?.substitute)
+                                        .flatMap(({ slotKey, sl }) => {
+                                          const usingSub = m.selectedSubstitutes?.[slotKey] === sl.substitute.pid
+                                          return [
+                                            h(
+                                              'button',
                                               {
-                                                action: 'select_substitute',
-                                                mockId: m.id,
-                                                slot: slotKey,
-                                                pid: usingSub ? null : sl.substitute.pid,
+                                                key: `pick-sub-${slotKey}-${sl.substitute.pid}`,
+                                                type: 'button',
+                                                className: usingSub ? 'oi-btn oi-btn-primary' : 'oi-btn',
+                                                disabled: !!st.busy || hasSess,
+                                                onClick: () =>
+                                                  void runMockSessionAction(
+                                                    {
+                                                      action: 'select_substitute',
+                                                      mockId: m.id,
+                                                      slot: slotKey,
+                                                      pid: usingSub ? null : sl.substitute.pid,
+                                                    },
+                                                    usingSub
+                                                      ? `已恢复原题 #${sl.originalPid || sl.pid}`
+                                                      : `已锁定替补真题 #${sl.substitute.pid} 计入本场模考`,
+                                                  ),
                                               },
                                               usingSub
-                                                ? `已恢复原题 #${sl.originalPid || sl.pid}`
-                                                : `已锁定替补真题 #${sl.substitute.pid} 计入本场模考`,
+                                                ? `✓ 本场已换替补 #${sl.substitute.pid}（点此恢复）`
+                                                : `🔁 选为本场替补 #${sl.substitute.pid}`,
                                             ),
-                                        },
-                                        usingSub
-                                          ? `✓ 本场已换替补 #${sl.substitute.pid}（点此恢复）`
-                                          : `🔁 选为本场替补 #${sl.substitute.pid}`,
-                                      ),
-                                      h(
-                                        'button',
-                                        {
-                                          key: `open-sub-${slotKey}-${sl.substitute.pid}`,
-                                          type: 'button',
-                                          className: 'oi-btn',
-                                          onClick: () => openOjUrl(sl.substitute.url, `${sl.substitute.pid} ${sl.substitute.title}`),
-                                        },
-                                        `🔗 打开替补 #${sl.substitute.pid} ${sl.substitute.title}`,
-                                      ),
-                                    ]
-                                  }),
+                                            h(
+                                              'button',
+                                              {
+                                                key: `open-sub-${slotKey}-${sl.substitute.pid}`,
+                                                type: 'button',
+                                                className: 'oi-btn',
+                                                onClick: () => openOjUrl(sl.substitute.url, `${sl.substitute.pid} ${sl.substitute.title}`),
+                                              },
+                                              `🔗 打开替补 #${sl.substitute.pid} ${sl.substitute.title}`,
+                                            ),
+                                          ]
+                                        }),
+                                      m.t1?.pid && m.t2?.pid && m.t1.pid !== m.t2.pid
+                                        ? h(
+                                            'button',
+                                            {
+                                              key: `swap-slots-${m.id}`,
+                                              type: 'button',
+                                              className: 'oi-btn',
+                                              disabled: !!st.busy || hasSess,
+                                              onClick: () =>
+                                                void runMockSessionAction(
+                                                  { action: 'swap_slots', mockId: m.id },
+                                                  `已互换 T1（#${m.t2.pid}）与 T2（#${m.t1.pid}）顺序`,
+                                                ),
+                                            },
+                                            '⇄ 互换 T1/T2',
+                                          )
+                                        : null,
+                                    ],
                               ),
                             )
                           : null,

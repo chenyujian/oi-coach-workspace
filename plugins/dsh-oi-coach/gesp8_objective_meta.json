@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "platform": "oilibaitian",
+  "platformLabel": "信奥李拜天",
+  "objectivePapers": [
+    { "pid": "2718", "session": "2026.09", "isMock": false, "maxScore": 50 },
+    { "pid": "1734", "session": "2025.12", "isMock": false, "maxScore": 50 },
+    { "pid": "1717", "session": "2025.09", "isMock": false, "maxScore": 50 },
+    { "pid": "1726", "session": "2025.06", "isMock": false, "maxScore": 50 },
+    { "pid": "1709", "session": "2025.03", "isMock": false, "maxScore": 50 },
+    { "pid": "1702", "session": "2024.12", "isMock": false, "maxScore": 50 },
+    { "pid": "1694", "session": "2024.09", "isMock": false, "maxScore": 50 },
+    { "pid": "1686", "session": "2024.06", "isMock": false, "maxScore": 50 },
+    { "pid": "1677", "session": "2024.03", "isMock": false, "maxScore": 50 },
+    { "pid": "1761", "session": "2023.12", "isMock": false, "maxScore": 100 },
+    { "pid": "1760", "session": "样题", "isMock": false, "maxScore": 100 },
+    { "pid": "2269", "session": "2026.03", "isMock": true, "maxScore": 50, "mockId": "mock-202603" },
+    { "pid": "2632", "session": "2026.06", "isMock": true, "maxScore": 50, "mockId": "mock-202606" }
+  ]
+}

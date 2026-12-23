@@ -2490,6 +2490,19 @@ const GESP8_PROG_CATALOG = [
   { pid: '793', luoguPid: 'P10726', session: '2024.06', title: '空间跳跃', quadrant: 'doubling_tree_dp', tier: 'p1', week: '机动', archetype: 'B', tag: '线性 DP' },
 ]
 
+const GESP8_OBJ_META_SHARED = (() => {
+  try {
+    const parsed = JSON.parse(readFileSync(path.join(__dirname, 'gesp8_objective_meta.json'), 'utf8'))
+    const byPid = new Map()
+    for (const row of Array.isArray(parsed?.objectivePapers) ? parsed.objectivePapers : []) {
+      if (row?.pid) byPid.set(String(row.pid), row)
+    }
+    return byPid
+  } catch {
+    return new Map()
+  }
+})()
+
 const GESP8_OBJ_CATALOG = [
   { pid: '2718', session: '2026.09', title: '[GESP202609 八级] 客观题', week: 'W1', isMock: false, maxScore: 50, focus: '圆排列 · 杨辉三角从0编号 · 哈夫曼合并 · Prim/Kruskal' },
   { pid: '1734', session: '2025.12', title: '[GESP202512 八级] 客观题', week: 'W1', isMock: false, maxScore: 50, focus: '分治递推复杂度 · 排列组合 · 图论基础' },
@@ -2504,7 +2517,12 @@ const GESP8_OBJ_CATALOG = [
   { pid: '1760', session: '样题', title: '[GESP样题 八级] 客观题', week: '选刷', isMock: false, maxScore: 100, focus: '八级考纲基线样卷 · 概念全覆盖自测' },
   { pid: '2269', session: '2026.03', title: '[GESP202603 八级] 客观题', week: 'W3模考', isMock: true, maxScore: 50, mockId: 'mock-202603', focus: '全真黑盒模考卷一（上半场 50 分）' },
   { pid: '2632', session: '2026.06', title: '[GESP202606 八级] 客观题', week: 'W4模考', isMock: true, maxScore: 50, mockId: 'mock-202606', focus: '全真黑盒模考卷二（上半场 50 分）' },
-]
+].map((item) => {
+  const shared = GESP8_OBJ_META_SHARED.get(item.pid)
+  return shared
+    ? { ...item, isMock: Boolean(shared.isMock), maxScore: Number(shared.maxScore || item.maxScore || 50) }
+    : item
+})
 
 function scaleObjectiveTo50(rawScore, maxScore = 50) {
   if (rawScore === null || rawScore === undefined) return null
@@ -2553,6 +2571,7 @@ const GESP8_MOCK_DEFS = [
     id: 'mock-202603',
     title: '全真模考一 · GESP 2026年3月 八级合卷',
     week: 'W3 周末（建议 180 分钟限时）',
+    defaultDurationMinutes: 180,
     objPid: '2269',
     t1Pid: '1800',
     t2Pid: '1801',
@@ -2561,6 +2580,7 @@ const GESP8_MOCK_DEFS = [
     id: 'mock-202606',
     title: '全真模考二 · GESP 2026年6月 八级合卷',
     week: 'W4 周末（考前 85+ 终极检验）',
+    defaultDurationMinutes: 180,
     objPid: '2632',
     t1Pid: '2322',
     t2Pid: '2321',
@@ -3884,6 +3904,36 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
               : toLocalYmd(paper.latestAt)
         }
       }
+    } else if (checkType === 'mock_slot_score' || (checkType === 'obj_paper_score' && check.mockId)) {
+      const mockId = String(check.mockId || '').trim()
+      const slotKey = ['obj', 't1', 't2'].includes(String(check.slot || '').trim()) ? String(check.slot).trim() : 'obj'
+      const expectedPid = String(check.pid || '').trim()
+      const maxPts = slotKey === 'obj' ? 50 : 25
+      const targetScore = Number(check.targetScore || (slotKey === 'obj' ? 40 : 15))
+      const suite = (data?.gesp8?.mockSuites || []).find((m) => String(m?.id || '') === mockId) || null
+      const sess = suite?.session || null
+      const slotEval = sess?.slots?.[slotKey] || null
+      if (!sess || !slotEval) {
+        done = false
+        statusTag = 'todo'
+        progressText = `🔒 尚未开启本场限时模考（历史/场外提交不计入 · 目标 ≥ ${targetScore}/${maxPts}）`
+      } else if (expectedPid && String(slotEval.pid || '').trim() !== expectedPid) {
+        done = false
+        statusTag = 'in_progress'
+        progressText = `⚠️ 本场 ${slotKey.toUpperCase()} 槽位为 #${slotEval.pid || '?'}，未匹配计划题 #${expectedPid}（不计入本项达标）`
+      } else {
+        const pts = slotEval.points
+        done = pts !== null && pts !== undefined && Number(pts) >= targetScore
+        statusTag = done ? 'done' : 'in_progress'
+        progressText = done
+          ? `✓ 本场限时已达标（${pts}/${maxPts} ≥ ${targetScore}）`
+          : slotEval.completed
+            ? `本场限时得分 ${pts}/${maxPts}（目标 ≥ ${targetScore}/${maxPts}）`
+            : `⏱️ 本场限时已开考，等待窗内有效交卷（目标 ≥ ${targetScore}/${maxPts}）`
+        if (done) {
+          completedDate = toLocalYmd(slotEval.latestJudgeAt || sess.finishedAt || sess.startedAt)
+        }
+      }
     } else if (checkType === 'obj_paper_score') {
       const pid = String(check.pid || '').trim()
       const targetScore = Number(check.targetScore || 44) || 44
@@ -4188,7 +4238,11 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
           carriedFrom: recentPlan.date,
         })
         if (ev.checkType === 'daily_modeling' && rawIt?.required !== false) hasRequiredDm = true
-        if (ev.checkType === 'obj_paper_clear' || ev.checkType === 'obj_paper_score') {
+        if (
+          ev.checkType === 'obj_paper_clear' ||
+          ev.checkType === 'obj_paper_score' ||
+          (ev.checkType === 'mock_slot_score' && (!rawIt?.check?.slot || rawIt?.check?.slot === 'obj'))
+        ) {
           if (rawIt?.check?.pid) carriedObjPids.add(String(rawIt.check.pid).trim())
           if (rawIt?.required !== false) hasRequiredObj = true
         }
@@ -4588,10 +4642,12 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       const mainPriority = (it) => {
         const t = String(it?.check?.type || '')
         if (inGesp8FinalWeek) {
+          if (t === 'mock_slot_score') return 0.4
           if (t === 'obj_paper_score') return 0.5
           if (t === 'obj_paper_clear') return 0.8
         }
         if (t === 'review_center_item') return 1
+        if (t === 'mock_slot_score') return 1.5
         if (t === 'obj_paper_score') return 2
         if (t === 'obj_paper_clear') return 3
         if (t === 'oj_ac') return 4
@@ -4693,6 +4749,65 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
     }),
   }
 
+  const actionableDueReviewItem =
+    rcObj && rcObj.mainId
+      ? rcItems.find(
+          (i) =>
+            String(i?.id || '') === String(rcObj.mainId) &&
+            !['checking', 'told', 'transfer', 'done'].includes(String(i?.step || '')),
+        ) || null
+      : null
+  const activeAlreadyHasReviewItem = Boolean(
+    actionableDueReviewItem &&
+      Array.isArray(activePlan?.items) &&
+      activePlan.items.some(
+        (it) =>
+          it?.checkType === 'review_center_item' &&
+          String(it?.action?.itemId || it?.check?.itemId || '') === String(actionableDueReviewItem.id || ''),
+      ),
+  )
+  const rcStepLabelMap = {
+    oral: '闭卷口述',
+    rewrite: '独立重写',
+    variant: '换题口述',
+    learn: '重新理解',
+    told: '周复习',
+    checking: '周复习',
+    transfer: '周复习',
+    done: '周复习',
+  }
+  const dueReviewReminder =
+    actionableDueReviewItem && !activeAlreadyHasReviewItem
+      ? {
+          itemId: String(actionableDueReviewItem.id || ''),
+          contest: String(actionableDueReviewItem.contest || ''),
+          pid: String(actionableDueReviewItem.variant || actionableDueReviewItem.pid || '').toUpperCase(),
+          step: String(actionableDueReviewItem.step || ''),
+          stepLabel: rcStepLabelMap[actionableDueReviewItem.step] || '周复习',
+          due: String(actionableDueReviewItem.due || ''),
+          canSchedule: Array.isArray(actionableDueReviewItem.actions) && actionableDueReviewItem.actions.includes('schedule'),
+          overdueDays:
+            actionableDueReviewItem.due && todayStr && String(actionableDueReviewItem.due) < todayStr
+              ? Math.max(
+                  0,
+                  Math.round(
+                    (new Date(`${todayStr}T00:00:00Z`).getTime() - new Date(`${actionableDueReviewItem.due}T00:00:00Z`).getTime()) /
+                      86_400_000,
+                  ),
+                )
+              : 0,
+          suggestedPostExamDate: (() => {
+            const postExam = addLocalDays(GESP8_EXAM_DATE, 1)
+            const tomorrow = addLocalDays(todayStr, 1)
+            const base = postExam >= todayStr ? postExam : tomorrow
+            return actionableDueReviewItem.due && String(actionableDueReviewItem.due) > base
+              ? String(actionableDueReviewItem.due)
+              : base
+          })(),
+          manualPlanActive: Boolean(todayPlan),
+        }
+      : null
+
   return {
     today: todayStr,
     isTomorrow: Boolean(activePlan && activePlan.date === tomorrowStr),
@@ -4700,10 +4815,41 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
     modeLabel,
     activeDate: activePlan?.date || '',
     activePlan,
+    dueReviewReminder,
     upcomingPreview: upcomingPlan && activePlan?.date !== upcomingPlan.date ? upcomingPlan : null,
     paperDrills,
     plans: evaluatedPlans,
   }
+}
+
+export function extractPlannedMockConfigs(dailyPlanDoc) {
+  const byId = new Map()
+  const rawPlans = Array.isArray(dailyPlanDoc?.plans)
+    ? [...dailyPlanDoc.plans].sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')))
+    : []
+  for (const pl of rawPlans) {
+    const mc = pl && typeof pl === 'object' && pl.mockConfig && typeof pl.mockConfig === 'object' ? pl.mockConfig : null
+    if (!mc) continue
+    const mockId = String(mc.mockId || '').trim()
+    if (!mockId || !GESP8_MOCK_DEFS.some((d) => d.id === mockId)) continue
+    const prev = byId.get(mockId) || { mockId, durationMinutes: null, objSuggestedMinutes: null, reservedSlots: {}, reservedPids: [] }
+    const dur = Number(mc.durationMinutes)
+    if (Number.isFinite(dur) && dur >= 30 && dur <= 240) prev.durationMinutes = Math.round(dur)
+    const objMin = Number(mc.objSuggestedMinutes)
+    if (Number.isFinite(objMin) && objMin >= 10 && objMin <= 120) prev.objSuggestedMinutes = Math.round(objMin)
+    if (mc.reservedSlots && typeof mc.reservedSlots === 'object') {
+      for (const sl of ['t1', 't2']) {
+        const spid = String(mc.reservedSlots[sl] || '').trim()
+        if (spid) prev.reservedSlots[sl] = spid
+      }
+    }
+    const extraPids = Array.isArray(mc.reservedPids) ? mc.reservedPids.map((x) => String(x || '').trim()).filter(Boolean) : []
+    const mergedPids = new Set([...prev.reservedPids, ...extraPids, ...Object.values(prev.reservedSlots)])
+    prev.reservedPids = [...mergedPids]
+    if (pl.date) prev.planDate = String(pl.date)
+    byId.set(mockId, prev)
+  }
+  return byId
 }
 
 export function buildGesp8SprintStats(
@@ -4714,6 +4860,7 @@ export function buildGesp8SprintStats(
   objCacheByPid = new Map(),
   quizProgress = null,
   todayStr = localDateStamp(),
+  dailyPlanDoc = null,
 ) {
   const recsByPid = new Map()
   for (const r of Array.isArray(oiRecords) ? oiRecords : []) {
@@ -4819,28 +4966,118 @@ export function buildGesp8SprintStats(
     return enriched
   })
 
-  const pickSubstituteFor = (slotProb, usedSubPids) => {
-    if (!slotProb) return null
-    const cand =
-      problems.find(
-        (p) =>
-          !p.solved &&
-          p.attempts === 0 &&
-          p.tier !== 'mock' &&
-          p.quadrant === slotProb.quadrant &&
-          !usedSubPids.has(p.pid),
-      ) ||
-      problems.find((p) => !p.solved && p.attempts === 0 && p.tier !== 'mock' && !usedSubPids.has(p.pid))
-    if (!cand) return null
-    usedSubPids.add(cand.pid)
-    return {
-      pid: cand.pid,
-      luoguPid: cand.luoguPid,
-      session: cand.session,
-      title: cand.title,
-      tag: cand.tag,
-      url: cand.url,
+  const plannedMockById = extractPlannedMockConfigs(dailyPlanDoc)
+  const savedMockSessions =
+    quizProgress && typeof quizProgress.mockSessions === 'object' && quizProgress.mockSessions ? quizProgress.mockSessions : {}
+
+  // 先预读取各场次已选/锁定替补及计划预留题，按场次独立记录避免本场预留误挡本场替补
+  const preSelectedByMock = new Map()
+  const preLockedByMock = new Map()
+  const claimedSubPidsByMock = new Map()
+  for (const m of GESP8_MOCK_DEFS) {
+    const savedSess = savedMockSessions[m.id] && typeof savedMockSessions[m.id] === 'object' ? savedMockSessions[m.id] : null
+    const startedMs0 = parseIsoMs(savedSess?.startedAt)
+    const endsMs0 = parseIsoMs(savedSess?.endsAt)
+    const hasLockedSess = Number.isFinite(startedMs0) && Number.isFinite(endsMs0) && endsMs0 >= startedMs0
+    const subs = {}
+    if (savedSess?.selectedSubstitutes?.t1 && progByPid.has(String(savedSess.selectedSubstitutes.t1))) {
+      subs.t1 = String(savedSess.selectedSubstitutes.t1)
     }
+    if (savedSess?.selectedSubstitutes?.t2 && progByPid.has(String(savedSess.selectedSubstitutes.t2))) {
+      const t2p = String(savedSess.selectedSubstitutes.t2)
+      if (t2p !== subs.t1) subs.t2 = t2p
+    }
+    preSelectedByMock.set(m.id, subs)
+    const locked = hasLockedSess
+      ? {
+          obj: String(savedSess?.slots?.obj?.pid || m.objPid),
+          t1: String(savedSess?.slots?.t1?.pid || subs.t1 || m.t1Pid),
+          t2: String(savedSess?.slots?.t2?.pid || subs.t2 || m.t2Pid),
+        }
+      : null
+    preLockedByMock.set(m.id, locked)
+    const isFinished = hasLockedSess && savedSess.status === 'finished'
+    const ownSet = new Set()
+    if (!isFinished) {
+      for (const spid of [locked?.t1, locked?.t2, subs.t1, subs.t2]) {
+        if (spid && spid !== m.t1Pid && spid !== m.t2Pid) ownSet.add(spid)
+      }
+      const pm = plannedMockById.get(m.id)
+      for (const rpid of pm?.reservedPids || []) {
+        if (progByPid.has(rpid)) ownSet.add(rpid)
+      }
+    }
+    claimedSubPidsByMock.set(m.id, ownSet)
+  }
+
+  const getOtherMocksClaimedPids = (mockId) => {
+    const out = new Set()
+    for (const [mid, set] of claimedSubPidsByMock.entries()) {
+      if (mid === mockId) continue
+      for (const p of set) out.add(p)
+    }
+    return out
+  }
+
+  const pickSubstituteFor = (
+    slotProb,
+    {
+      ownActiveSubPid = '',
+      otherActivePid = '',
+      plannedPreferredPid = '',
+      ownPlannedReservedPids = [],
+      otherMocksClaimedPids = new Set(),
+      usedSubPids,
+    },
+  ) => {
+    if (!slotProb) return null
+    const toSubObj = (cand) => {
+      usedSubPids.add(cand.pid)
+      return {
+        pid: cand.pid,
+        luoguPid: cand.luoguPid,
+        session: cand.session,
+        title: cand.title,
+        tag: cand.tag,
+        url: cand.url,
+      }
+    }
+    // 1. 若当前槽位已选中一道未做过的有效替补题（且未与另一槽位冲突），保留该替补题以支持清晰回显与恢复
+    if (ownActiveSubPid && ownActiveSubPid !== slotProb.pid && ownActiveSubPid !== otherActivePid) {
+      const ownProb = progByPid.get(ownActiveSubPid)
+      if (ownProb && !ownProb.solved && Number(ownProb.attempts || 0) === 0 && ownProb.tier !== 'mock') {
+        return toSubObj(ownProb)
+      }
+    }
+    // 2a. 其次优先计划中明确预留给本槽位的未做过真题（且未与另一槽位冲突）
+    if (plannedPreferredPid && plannedPreferredPid !== otherActivePid && !usedSubPids.has(plannedPreferredPid)) {
+      const prefProb = progByPid.get(plannedPreferredPid)
+      if (prefProb && !prefProb.solved && Number(prefProb.attempts || 0) === 0 && prefProb.tier !== 'mock') {
+        return toSubObj(prefProb)
+      }
+    }
+    // 2b. 若本槽位预留题已被另一槽位临时占用，优先从本场自身其他预留真题中选一道未占用的
+    for (const rpid of ownPlannedReservedPids) {
+      if (!rpid || rpid === otherActivePid || usedSubPids.has(rpid)) continue
+      const rProb = progByPid.get(rpid)
+      if (rProb && !rProb.solved && Number(rProb.attempts || 0) === 0 && rProb.tier !== 'mock') {
+        return toSubObj(rProb)
+      }
+    }
+    // 3. 兜底自动筛选：同象限优先、绝不撞另一槽位、优先避开其他场次已预留/占用的替补题
+    const isEligible = (p, respectOtherMocks) =>
+      !p.solved &&
+      Number(p.attempts || 0) === 0 &&
+      p.tier !== 'mock' &&
+      p.pid !== otherActivePid &&
+      !usedSubPids.has(p.pid) &&
+      (!respectOtherMocks || !otherMocksClaimedPids.has(p.pid))
+    const cand =
+      problems.find((p) => p.quadrant === slotProb.quadrant && isEligible(p, true)) ||
+      problems.find((p) => isEligible(p, true)) ||
+      problems.find((p) => p.quadrant === slotProb.quadrant && isEligible(p, false)) ||
+      problems.find((p) => isEligible(p, false))
+    return cand ? toSubObj(cand) : null
   }
 
   const evalTimedSlot = (pid, isObjSlot, startedMs, endsMs) => {
@@ -4878,8 +5115,7 @@ export function buildGesp8SprintStats(
   }
 
   const usedSubPids = new Set()
-  const savedMockSessions =
-    quizProgress && typeof quizProgress.mockSessions === 'object' && quizProgress.mockSessions ? quizProgress.mockSessions : {}
+  const nowEvalMs = Date.now()
   const mockSuites = GESP8_MOCK_DEFS.map((m) => {
     const obj = objByPid.get(m.objPid)
     const t1 = progByPid.get(m.t1Pid)
@@ -4887,21 +5123,76 @@ export function buildGesp8SprintStats(
     const objPts = obj?.scaledBest ?? null
     const t1Pts = t1?.scaled25 ?? null
     const t2Pts = t2?.scaled25 ?? null
+    const savedSess = savedMockSessions[m.id] && typeof savedMockSessions[m.id] === 'object' ? savedMockSessions[m.id] : null
+    const selectedSubstitutes = preSelectedByMock.get(m.id) || {}
+    const lockedSlots = preLockedByMock.get(m.id) || null
+    const plannedCfg = plannedMockById.get(m.id) || null
+    const plannedDurationMinutes = Number(plannedCfg?.durationMinutes || m.defaultDurationMinutes || 180)
+    const objSuggestedMinutes = plannedCfg?.objSuggestedMinutes ?? null
+
+    const curT1Pid = lockedSlots?.t1 || selectedSubstitutes.t1 || m.t1Pid
+    const curT2Pid = lockedSlots?.t2 || selectedSubstitutes.t2 || m.t2Pid
+    const curT1Prob = progByPid.get(curT1Pid) || t1
+    const curT2Prob = progByPid.get(curT2Pid) || t2
+
     const t1Familiar = Boolean((t1?.attempts || 0) > 0 || t1?.solved)
     const t2Familiar = Boolean((t2?.attempts || 0) > 0 || t2?.solved)
     const t1EarlySolved = Boolean(t1?.solved)
     const t2EarlySolved = Boolean(t2?.solved)
-    const t1Substitute = t1Familiar ? pickSubstituteFor(t1, usedSubPids) : null
-    const t2Substitute = t2Familiar ? pickSubstituteFor(t2, usedSubPids) : null
-    const savedSess = savedMockSessions[m.id] && typeof savedMockSessions[m.id] === 'object' ? savedMockSessions[m.id] : null
-    const selectedSubstitutes = {
-      ...(savedSess?.selectedSubstitutes?.t1 && progByPid.has(String(savedSess.selectedSubstitutes.t1))
-        ? { t1: String(savedSess.selectedSubstitutes.t1) }
-        : {}),
-      ...(savedSess?.selectedSubstitutes?.t2 && progByPid.has(String(savedSess.selectedSubstitutes.t2))
-        ? { t2: String(savedSess.selectedSubstitutes.t2) }
-        : {}),
+    const t1ActiveFamiliar = Boolean((curT1Prob?.attempts || 0) > 0 || curT1Prob?.solved)
+    const t2ActiveFamiliar = Boolean((curT2Prob?.attempts || 0) > 0 || curT2Prob?.solved)
+
+    // 先为已持有有效未刷替补的槽位保留其替补编号，再为仍缺替补的槽位分配无冲突候选
+    const otherMocksClaimedPids = getOtherMocksClaimedPids(m.id)
+    const ownPlannedReservedPids = plannedCfg?.reservedPids || []
+    const t1HasUnseenSub = Boolean(selectedSubstitutes.t1 && curT1Prob && !curT1Prob.solved && Number(curT1Prob.attempts || 0) === 0)
+    const t2HasUnseenSub = Boolean(selectedSubstitutes.t2 && curT2Prob && !curT2Prob.solved && Number(curT2Prob.attempts || 0) === 0)
+    let t1Substitute = null
+    let t2Substitute = null
+    if (t2HasUnseenSub && !t1HasUnseenSub) {
+      t2Substitute = t2Familiar
+        ? pickSubstituteFor(t2, {
+            ownActiveSubPid: selectedSubstitutes.t2 || '',
+            otherActivePid: curT1Pid,
+            plannedPreferredPid: plannedCfg?.reservedSlots?.t2 || '',
+            ownPlannedReservedPids,
+            otherMocksClaimedPids,
+            usedSubPids,
+          })
+        : null
+      t1Substitute = t1Familiar
+        ? pickSubstituteFor(t1, {
+            ownActiveSubPid: selectedSubstitutes.t1 || '',
+            otherActivePid: curT2Pid,
+            plannedPreferredPid: plannedCfg?.reservedSlots?.t1 || '',
+            ownPlannedReservedPids,
+            otherMocksClaimedPids,
+            usedSubPids,
+          })
+        : null
+    } else {
+      t1Substitute = t1Familiar
+        ? pickSubstituteFor(t1, {
+            ownActiveSubPid: selectedSubstitutes.t1 || '',
+            otherActivePid: curT2Pid,
+            plannedPreferredPid: plannedCfg?.reservedSlots?.t1 || '',
+            ownPlannedReservedPids,
+            otherMocksClaimedPids,
+            usedSubPids,
+          })
+        : null
+      t2Substitute = t2Familiar
+        ? pickSubstituteFor(t2, {
+            ownActiveSubPid: selectedSubstitutes.t2 || '',
+            otherActivePid: curT1Pid,
+            plannedPreferredPid: plannedCfg?.reservedSlots?.t2 || '',
+            ownPlannedReservedPids,
+            otherMocksClaimedPids,
+            usedSubPids,
+          })
+        : null
     }
+
     const historicalStarted = Boolean((obj?.attempts || 0) + (t1?.attempts || 0) + (t2?.attempts || 0) > 0)
     const historicalCompletedAll3 = objPts !== null && t1Pts !== null && t2Pts !== null
     const historicalTotalScore = historicalStarted
@@ -4912,9 +5203,9 @@ export function buildGesp8SprintStats(
     const startedMs = parseIsoMs(savedSess?.startedAt)
     const endsMs = parseIsoMs(savedSess?.endsAt)
     if (Number.isFinite(startedMs) && Number.isFinite(endsMs) && endsMs >= startedMs) {
-      const slotObjPid = String(savedSess?.slots?.obj?.pid || m.objPid)
-      const slotT1Pid = String(savedSess?.slots?.t1?.pid || selectedSubstitutes.t1 || m.t1Pid)
-      const slotT2Pid = String(savedSess?.slots?.t2?.pid || selectedSubstitutes.t2 || m.t2Pid)
+      const slotObjPid = lockedSlots?.obj || m.objPid
+      const slotT1Pid = lockedSlots?.t1 || m.t1Pid
+      const slotT2Pid = lockedSlots?.t2 || m.t2Pid
       const objEval = evalTimedSlot(slotObjPid, true, startedMs, endsMs)
       const t1Eval = evalTimedSlot(slotT1Pid, false, startedMs, endsMs)
       const t2Eval = evalTimedSlot(slotT2Pid, false, startedMs, endsMs)
@@ -4926,10 +5217,14 @@ export function buildGesp8SprintStats(
           : null
       const t1Meta = progByPid.get(slotT1Pid) || t1
       const t2Meta = progByPid.get(slotT2Pid) || t2
+      const status = savedSess.status === 'finished' ? 'finished' : 'active'
       session = {
         startedAt: String(savedSess.startedAt),
         endsAt: String(savedSess.endsAt),
-        status: savedSess.status === 'finished' ? 'finished' : 'active',
+        durationMinutes: Number(savedSess.durationMinutes || Math.round((endsMs - startedMs) / 60_000) || plannedDurationMinutes),
+        status,
+        expired: status === 'active' && nowEvalMs > endsMs,
+        ...(savedSess.finishedAt ? { finishedAt: String(savedSess.finishedAt) } : {}),
         completedSlots,
         completedAll3,
         totalScore: sessionTotalScore,
@@ -4968,6 +5263,10 @@ export function buildGesp8SprintStats(
 
     return {
       ...m,
+      plannedDurationMinutes,
+      objSuggestedMinutes,
+      plannedReservedSlots: plannedCfg?.reservedSlots || {},
+      slotsLocked: Boolean(session),
       obj: {
         pid: m.objPid,
         title: obj?.title || '',
@@ -5001,6 +5300,7 @@ export function buildGesp8SprintStats(
         solved: session ? session.slots.t1.solved : Boolean(activeT1Prob?.solved),
         historicalSolved: Boolean(activeT1Prob?.solved),
         familiar: t1Familiar,
+        activeFamiliar: t1ActiveFamiliar,
         earlySolved: t1EarlySolved,
         substitute: t1Substitute,
       },
@@ -5022,6 +5322,7 @@ export function buildGesp8SprintStats(
         solved: session ? session.slots.t2.solved : Boolean(activeT2Prob?.solved),
         historicalSolved: Boolean(activeT2Prob?.solved),
         familiar: t2Familiar,
+        activeFamiliar: t2ActiveFamiliar,
         earlySolved: t2EarlySolved,
         substitute: t2Substitute,
       },
@@ -5071,29 +5372,42 @@ export function buildGesp8SprintStats(
 
   if (!examPassed) {
     for (const ms of mockSuites) {
-      if (ms.completedAll3) continue
+      if (ms.completedAll3 || ms.session?.status === 'finished') continue
+      const reservePids = new Set()
       for (const slot of [ms.t1, ms.t2]) {
-        const targetSubPid = slot?.isSubstitute ? slot?.pid : slot?.substitute?.pid
-        if ((slot?.familiar || slot?.earlySolved || slot?.isSubstitute) && targetSubPid) {
-          const subProb = problems.find((p) => String(p.pid) === String(targetSubPid))
-          if (subProb && !subProb.solved && Number(subProb.attempts || 0) === 0 && !subProb.assignedByTeacher) {
-            subProb.reservedForMock = ms.id
-            subProb.reservedForMockTitle = ms.title
-          }
+        if (slot?.isSubstitute && slot?.pid) reservePids.add(String(slot.pid))
+        if ((slot?.familiar || slot?.earlySolved || slot?.isSubstitute) && slot?.substitute?.pid) {
+          reservePids.add(String(slot.substitute.pid))
+        }
+      }
+      const pm = plannedMockById.get(ms.id)
+      for (const rpid of pm?.reservedPids || []) {
+        reservePids.add(String(rpid))
+      }
+      for (const targetSubPid of reservePids) {
+        const subProb = problems.find((p) => String(p.pid) === targetSubPid)
+        if (subProb && !subProb.solved && Number(subProb.attempts || 0) === 0 && !subProb.assignedByTeacher) {
+          subProb.reservedForMock = ms.id
+          subProb.reservedForMockTitle = ms.title
         }
       }
     }
   }
 
+  // 与后台能力画像统一口径：近 3 套均分仅统计普通客观卷（排除黑盒模考卷），每套取最后一次有效提交折算分（/50）
   const regularObjs = objectivePapers.filter((x) => !x.isMock)
-  const submittedObjs = objectivePapers
-    .filter((x) => x.scaledBest !== null)
+  const mockObjs = objectivePapers.filter((x) => x.isMock)
+  const submittedRegularObjs = regularObjs
+    .filter((x) => (x.latestScaled ?? x.scaledBest) !== null)
     .sort((a, b) => String(b.latestAt || '').localeCompare(String(a.latestAt || '')))
-  const recent3Objs = submittedObjs.slice(0, 3)
+  const recent3Objs = submittedRegularObjs.slice(0, 3)
   const objRecentAvg50 =
     recent3Objs.length > 0
-      ? Math.round((recent3Objs.reduce((s, x) => s + (x.scaledBest || 0), 0) / recent3Objs.length) * 10) / 10
+      ? Math.round(
+          (recent3Objs.reduce((s, x) => s + Number(x.latestScaled ?? x.scaledBest ?? 0), 0) / recent3Objs.length) * 10,
+        ) / 10
       : null
+  const submittedObjs = objectivePapers.filter((x) => x.scaledBest !== null)
 
   const p0List = problems.filter((p) => p.tier === 'p0')
   const quadrantDefs = [
@@ -5115,10 +5429,12 @@ export function buildGesp8SprintStats(
   const isLockedUnseenMock = (p) =>
     p.tier === 'mock' && !p.solved && Number(p.attempts || 0) === 0 && !p.assignedByTeacher
   const nonReservedPool = problems.filter((p) => !p.solved && !isLockedUnseenMock(p) && !p.reservedForMock)
-  const fallbackPool = problems.filter((p) => !p.solved && !isLockedUnseenMock(p))
-  const recommendedNext = (nonReservedPool.length > 0 ? nonReservedPool : fallbackPool)
+  // 普通推荐池为空时严禁把模考预留题塞回日常推荐，改由前端展示复习/休息提示
+  const recommendedNext = nonReservedPool
     .sort((a, b) => (a.archOrder || 2) - (b.archOrder || 2) || (a.tier === 'p0' ? -1 : 1))
     .slice(0, 4)
+  const allRemainingReservedForMock =
+    nonReservedPool.length === 0 && problems.some((p) => !p.solved && (Boolean(p.reservedForMock) || isLockedUnseenMock(p)))
 
   return {
     summary: {
@@ -5135,8 +5451,11 @@ export function buildGesp8SprintStats(
       p0Remaining: p0List.filter((p) => !p.solved).length,
       objRegularTotal: regularObjs.length,
       objRegularDone: regularObjs.filter((x) => x.attempts > 0).length,
+      objMockDone: mockObjs.filter((x) => x.attempts > 0).length,
       objTotalDone: submittedObjs.length,
       objRecentAvg50,
+      objRecentAvgBasis: 'regular_latest_3',
+      allRemainingReservedForMock,
     },
     quadrants,
     objectivePapers,
@@ -6149,6 +6468,7 @@ export function apply(ctx, config) {
         changed.some(
           (f) =>
             f === 'plugins/dsh-oi-coach/index.js' ||
+            f === 'plugins/dsh-oi-coach/gesp8_objective_meta.json' ||
             f === 'plugins/dsh-oi-coach/review-center.js' ||
             f === 'plugins/dsh-oi-coach/cordis.patch.yml' ||
             f === 'plugins/dsh-oi-coach/package.json',
@@ -7207,13 +7527,14 @@ export function apply(ctx, config) {
       await syncLocalStudyCatalog(false)
     }
     const syncDir = path.join(workspace, 'training/sync_logs')
-    const [allSubs, solved, oiRecords, oiActivities, atcoderHistory, quizProg, feedbackDoc, localCatalog, solvedMd, unsolvedCleaned, mistakeCards, courseNotes, mOi, mLg, mHb, mAc, agyStatus] = await Promise.all([
+    const [allSubs, solved, oiRecords, oiActivities, atcoderHistory, quizProg, dailyPlanRawDoc, feedbackDoc, localCatalog, solvedMd, unsolvedCleaned, mistakeCards, courseNotes, mOi, mLg, mHb, mAc, agyStatus] = await Promise.all([
       readJsonFile(path.join(syncDir, 'all_submissions_timeline.json')),
       readJsonFile(path.join(syncDir, 'solved_timeline.json')),
       readJsonFile(path.join(syncDir, 'oilibaitian_uid79_records.json')),
       readJsonFile(path.join(syncDir, 'oilibaitian_uid79_activities.json')),
       readJsonFile(path.join(syncDir, 'atcoder_chenyanxu_history.json')),
       readJsonFile(path.join(workspace, 'training', 'quiz_progress.json')),
+      readJsonFile(path.join(workspace, 'profile', 'daily_plan.json')),
       readJsonFile(path.join(workspace, 'training', 'student_feedback.json')),
       readJsonFile(localCatalogPath),
       fs.readFile(path.join(workspace, 'profile', 'solved_timeline.md'), 'utf8').catch(() => ''),
@@ -7275,7 +7596,16 @@ export function apply(ctx, config) {
       }),
     )
     data.courseNotes = courseNotes
-    data.gesp8 = buildGesp8SprintStats(oiRecords || [], solved || [], mistakeCards || [], assignedHomeworkPids, objCacheByPid, quizProg || null)
+    data.gesp8 = buildGesp8SprintStats(
+      oiRecords || [],
+      solved || [],
+      mistakeCards || [],
+      assignedHomeworkPids,
+      objCacheByPid,
+      quizProg || null,
+      localDateStamp(),
+      dailyPlanRawDoc || null,
+    )
     const hwInfo = await buildLatestOiliHomework(workspace, oiActivities || [], oiRecords || [], data.gesp8)
     data.latestHomework = hwInfo.latestHomework
     data.quizProgress = quizProg || null
@@ -12977,7 +13307,7 @@ export function apply(ctx, config) {
         }
         const mActName = String(mockAct.action || '').trim()
         const mId = String(mockAct.mockId || '').trim()
-        if (!['select_substitute', 'start', 'finish', 'reset'].includes(mActName)) {
+        if (!['select_substitute', 'swap_slots', 'start', 'finish', 'reset'].includes(mActName)) {
           return sendJson(res, { ok: false, error: '非法 mockSessionAction action' }, 400)
         }
         if (!GESP8_MOCK_DEFS.some((d) => d.id === mId)) {
@@ -13133,6 +13463,9 @@ export function apply(ctx, config) {
         }
 
         const cleanMockSessions = {}
+        const cleanMockArchive = Array.isArray(existing.mockSessionArchive)
+          ? existing.mockSessionArchive.filter((x) => isPlainObj(x) && x.mockId && x.startedAt).slice(-30)
+          : []
         const seedMocks = isPlainObj(existing.mockSessions) ? existing.mockSessions : {}
         for (const [mid, mVal] of Object.entries(seedMocks).slice(0, 20)) {
           if (PROTO_KEYS.has(mid) || !GESP8_MOCK_DEFS.some((d) => d.id === mid) || !isPlainObj(mVal)) continue
@@ -13148,6 +13481,9 @@ export function apply(ctx, config) {
           if (mVal.startedAt && mVal.endsAt && Number.isFinite(parseIsoMs(mVal.startedAt)) && Number.isFinite(parseIsoMs(mVal.endsAt))) {
             entry.startedAt = String(mVal.startedAt).slice(0, 40)
             entry.endsAt = String(mVal.endsAt).slice(0, 40)
+            if (Number.isFinite(Number(mVal.durationMinutes)) && Number(mVal.durationMinutes) >= 30 && Number(mVal.durationMinutes) <= 240) {
+              entry.durationMinutes = Math.round(Number(mVal.durationMinutes))
+            }
             entry.status = mVal.status === 'finished' ? 'finished' : 'active'
             if (mVal.finishedAt) entry.finishedAt = String(mVal.finishedAt).slice(0, 40)
             if (isPlainObj(mVal.slots)) {
@@ -13166,33 +13502,64 @@ export function apply(ctx, config) {
           const mActName = String(mockAct.action || '').trim()
           const mId = String(mockAct.mockId || '').trim()
           const def = GESP8_MOCK_DEFS.find((d) => d.id === mId)
+          const dailyPlanForMock = await readJsonFile(path.join(workspace, 'profile', 'daily_plan.json')).catch(() => null)
+          const plannedMockCfg = extractPlannedMockConfigs(dailyPlanForMock).get(mId) || null
           if (mActName === 'reset') {
+            const prev = cleanMockSessions[mId]
+            if (prev?.startedAt && prev?.endsAt) {
+              cleanMockArchive.push({
+                mockId: mId,
+                startedAt: prev.startedAt,
+                endsAt: prev.endsAt,
+                status: prev.status || 'active',
+                ...(prev.slots ? { slots: prev.slots } : {}),
+                voidedAt: nowIso,
+                reason: String(mockAct.reason || '手动重置重开').trim().slice(0, 120) || '手动重置重开',
+              })
+              if (cleanMockArchive.length > 30) {
+                cleanMockArchive.splice(0, cleanMockArchive.length - 30)
+              }
+            }
             delete cleanMockSessions[mId]
           } else if (mActName === 'select_substitute') {
             const slot = String(mockAct.slot || '').trim()
             const otherSlot = slot === 't1' ? 't2' : 't1'
             const pid = mockAct.pid === null || mockAct.pid === '' ? '' : String(mockAct.pid || '').trim()
             const cur = { ...(cleanMockSessions[mId] || {}) }
-            if (cur.status === 'finished') {
-              throw new Error('本场模考已封存，如需更换替补题请先点「重置本场」')
+            if (cur.startedAt && cur.endsAt) {
+              throw new Error('本场模考已开考锁定三道题与计时，不可中途更换题目；如需重开请先作废重置本场')
             }
             const nextSubs = { ...(cur.selectedSubstitutes || {}) }
             const origPid = slot === 't1' ? def.t1Pid : def.t2Pid
             const otherActivePid = nextSubs[otherSlot] || (otherSlot === 't1' ? def.t1Pid : def.t2Pid)
             if (pid && pid === otherActivePid) {
-              throw new Error(`替补题 #${pid} 已被另一道编程槽位占用，不能重复选择`)
+              throw new Error(`替补题 #${pid} 已被另一道编程槽位占用，不能重复选择（可先点「互换 T1/T2」）`)
             }
             if (!pid || pid === origPid) delete nextSubs[slot]
             else nextSubs[slot] = pid
             if (Object.keys(nextSubs).length > 0) cur.selectedSubstitutes = nextSubs
             else delete cur.selectedSubstitutes
-            if (cur.slots && cur.status === 'active') {
-              cur.slots = { ...cur.slots, [slot]: { pid: nextSubs[slot] || origPid } }
+            if (Object.keys(cur).length > 0) cleanMockSessions[mId] = cur
+            else delete cleanMockSessions[mId]
+          } else if (mActName === 'swap_slots') {
+            const cur = { ...(cleanMockSessions[mId] || {}) }
+            if (cur.startedAt && cur.endsAt) {
+              throw new Error('本场模考已开考锁定三道题与计时，不可中途互换槽位；如需重开请先作废重置本场')
             }
+            const curT1 = cur.selectedSubstitutes?.t1 || def.t1Pid
+            const curT2 = cur.selectedSubstitutes?.t2 || def.t2Pid
+            const nextSubs = {}
+            if (curT2 !== def.t1Pid) nextSubs.t1 = curT2
+            if (curT1 !== def.t2Pid) nextSubs.t2 = curT1
+            if (Object.keys(nextSubs).length > 0) cur.selectedSubstitutes = nextSubs
+            else delete cur.selectedSubstitutes
             if (Object.keys(cur).length > 0) cleanMockSessions[mId] = cur
             else delete cleanMockSessions[mId]
           } else if (mActName === 'start') {
             const cur = { ...(cleanMockSessions[mId] || {}) }
+            if (cur.startedAt && cur.endsAt) {
+              throw new Error('本场模考已开启，请先结束或重置后再重新开考')
+            }
             const subs = { ...(cur.selectedSubstitutes || {}) }
             if (mockAct.t1Pid && GESP8_PROG_PID_SET.has(String(mockAct.t1Pid))) {
               if (String(mockAct.t1Pid) === def.t1Pid) delete subs.t1
@@ -13202,7 +13569,14 @@ export function apply(ctx, config) {
               if (String(mockAct.t2Pid) === def.t2Pid) delete subs.t2
               else subs.t2 = String(mockAct.t2Pid)
             }
-            const durMin = Math.max(30, Math.min(240, Number(mockAct.durationMinutes || 180) || 180))
+            const finalT1 = subs.t1 || def.t1Pid
+            const finalT2 = subs.t2 || def.t2Pid
+            if (finalT1 === finalT2) {
+              throw new Error(`T1 与 T2 不可选择同一道题（#${finalT1}），请先调整槽位再开考`)
+            }
+            const defaultDur = Number(plannedMockCfg?.durationMinutes || def.defaultDurationMinutes || 180)
+            const rawDur = mockAct.durationMinutes !== undefined && mockAct.durationMinutes !== null ? Number(mockAct.durationMinutes) : defaultDur
+            const durMin = Math.max(30, Math.min(240, Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur) : defaultDur))
             const startMs = Date.now()
             const startedAt = new Date(startMs).toISOString()
             const endsAt = new Date(startMs + durMin * 60_000).toISOString()
@@ -13210,16 +13584,17 @@ export function apply(ctx, config) {
               ...(Object.keys(subs).length > 0 ? { selectedSubstitutes: subs } : {}),
               startedAt,
               endsAt,
+              durationMinutes: durMin,
               status: 'active',
               slots: {
                 obj: { pid: def.objPid },
-                t1: { pid: subs.t1 || def.t1Pid },
-                t2: { pid: subs.t2 || def.t2Pid },
+                t1: { pid: finalT1 },
+                t2: { pid: finalT2 },
               },
             }
           } else if (mActName === 'finish') {
             const cur = cleanMockSessions[mId]
-            if (cur && cur.startedAt) {
+            if (cur && cur.startedAt && cur.status !== 'finished') {
               const plannedEndMs = parseIsoMs(cur.endsAt)
               const nowMs = Date.now()
               cleanMockSessions[mId] = {
@@ -13340,11 +13715,14 @@ export function apply(ctx, config) {
           objCleared: cleanObjCleared,
           objClearedAttempts: cleanObjClearedAttempts,
           mockSessions: cleanMockSessions,
+          ...(cleanMockArchive.length > 0 ? { mockSessionArchive: cleanMockArchive } : {}),
           retestRecords: cleanRetestRecords,
           habitChecks: cleanHabitChecks,
           dailyModeling: cleanDailyModeling,
           ...(existing.combinatorics ? { combinatorics: sanitizeCombinatoricsProgress(existing.combinatorics) } : {}),
           ...(existing.geoQuadPilot ? { geoQuadPilot: sanitizeGeoQuadProgress(existing.geoQuadPilot) } : {}),
+          ...(isPlainObj(existing.independenceAudits) ? { independenceAudits: existing.independenceAudits } : {}),
+          ...(isPlainObj(existing.paperDrills) ? { paperDrills: existing.paperDrills } : {}),
         }
         await writeFileAtomic(progPath, JSON.stringify(nextDoc, null, 2) + '\n', { encoding: 'utf8' })
         scheduleAutoSync('quiz-progress', 60_000)
@@ -13354,6 +13732,7 @@ export function apply(ctx, config) {
           objCleared: cleanObjCleared,
           objClearedAttempts: cleanObjClearedAttempts,
           mockSessions: cleanMockSessions,
+          ...(cleanMockArchive.length > 0 ? { mockSessionArchive: cleanMockArchive } : {}),
           retestRecords: cleanRetestRecords,
           habitChecks: cleanHabitChecks,
           dailyModeling: cleanDailyModeling,

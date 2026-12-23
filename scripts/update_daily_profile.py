@@ -26,44 +26,67 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+# Windows 控制台 GBK 编码下防打印中文崩溃
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
     pass
 
-OBJECTIVE_PIDS = {
-    "1760",
-    "1761",
-    "1677",
-    "1686",
-    "1694",
-    "1702",
-    "1709",
-    "1726",
-    "1717",
-    "1734",
-    "2718",
-    "2269",
-    "2632",
+CST = timezone(timedelta(hours=8))
+
+DEFAULT_OBJECTIVE_PAPER_META: dict[str, dict[str, Any]] = {
+    "2718": {"isMock": False, "maxScore": 50},
+    "1734": {"isMock": False, "maxScore": 50},
+    "1717": {"isMock": False, "maxScore": 50},
+    "1726": {"isMock": False, "maxScore": 50},
+    "1709": {"isMock": False, "maxScore": 50},
+    "1702": {"isMock": False, "maxScore": 50},
+    "1694": {"isMock": False, "maxScore": 50},
+    "1686": {"isMock": False, "maxScore": 50},
+    "1677": {"isMock": False, "maxScore": 50},
+    "1761": {"isMock": False, "maxScore": 100},
+    "1760": {"isMock": False, "maxScore": 100},
+    "2269": {"isMock": True, "maxScore": 50},
+    "2632": {"isMock": True, "maxScore": 50},
 }
-REGULAR_OBJECTIVE_PIDS = {
-    "1760",
-    "1761",
-    "1677",
-    "1686",
-    "1694",
-    "1702",
-    "1709",
-    "1726",
-    "1717",
-    "1734",
-    "2718",
-}
+
+
+def _load_shared_objective_meta(repo_root: Path | None = None) -> dict[str, dict[str, Any]]:
+    candidates: list[Path] = []
+    if repo_root is not None:
+        candidates.append(repo_root / "plugins" / "dsh-oi-coach" / "gesp8_objective_meta.json")
+    candidates.append(Path(__file__).resolve().parent.parent / "plugins" / "dsh-oi-coach" / "gesp8_objective_meta.json")
+    for p in candidates:
+        if p.exists():
+            try:
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                papers = raw.get("objectivePapers") if isinstance(raw, dict) else None
+                if isinstance(papers, list) and papers:
+                    out: dict[str, dict[str, Any]] = {}
+                    for item in papers:
+                        if not isinstance(item, dict) or not item.get("pid"):
+                            continue
+                        pid = str(item["pid"]).strip().lstrip("#").lower()
+                        out[pid] = {
+                            "isMock": bool(item.get("isMock")),
+                            "maxScore": int(item.get("maxScore") or 50),
+                        }
+                    if out:
+                        return out
+            except Exception:
+                pass
+    return dict(DEFAULT_OBJECTIVE_PAPER_META)
+
+
+OBJECTIVE_PAPER_META = _load_shared_objective_meta()
+OBJECTIVE_PIDS = set(OBJECTIVE_PAPER_META.keys())
+REGULAR_OBJECTIVE_PIDS = {pid for pid, m in OBJECTIVE_PAPER_META.items() if not m.get("isMock")}
+MOCK_OBJECTIVE_PIDS = {pid for pid, m in OBJECTIVE_PAPER_META.items() if m.get("isMock")}
 
 AUTO_START = "<!-- AUTO-DAILY-SNAPSHOT:START -->"
 AUTO_END = "<!-- AUTO-DAILY-SNAPSHOT:END -->"
@@ -105,6 +128,9 @@ def _load_json(path: Path, default: Any) -> Any:
 
 
 def _parse_iso_date(val: Any) -> date | None:
+    dt = _parse_iso_dt(val)
+    if dt is not None:
+        return dt.astimezone(CST).date()
     s = str(val or "").strip()
     if len(s) < 10:
         return None
@@ -114,14 +140,64 @@ def _parse_iso_date(val: Any) -> date | None:
         return None
 
 
+def _parse_iso_dt(val: Any) -> datetime | None:
+    s = str(val or "").strip()
+    if not s:
+        return None
+    if len(s) == 10:
+        try:
+            d = date.fromisoformat(s)
+            return datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=CST)
+        except ValueError:
+            return None
+    try:
+        norm = s[:-1] + "+00:00" if s.endswith("Z") else s
+        dt = datetime.fromisoformat(norm)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=CST)
+        return dt
+    except ValueError:
+        return None
+
+
 def _norm_pid(pid: Any) -> str:
     return str(pid or "").strip().lstrip("#").lower()
 
 
-def _is_objective(pid: Any, title: Any) -> bool:
+def _is_oilibaitian(platform: Any, source: Any = "") -> bool:
+    plat = str(platform or "").strip().lower()
+    src = str(source or "").strip().lower()
+    if src == "oilibaitian":
+        return True
+    if "李拜天" in plat or "oilibaitian" in plat:
+        return True
+    return False
+
+
+def _scale_objective_to_50(raw_score: Any, max_score: int = 50) -> float | None:
+    if raw_score is None:
+        return None
+    try:
+        val = float(raw_score)
+    except (TypeError, ValueError):
+        return None
+    if int(max_score) == 100 or val > 50.0:
+        return round(val * 0.5, 1)
+    return round(val, 1)
+
+
+def _is_objective(pid: Any, title: Any, platform: Any = None, source: Any = None) -> bool:
     p = _norm_pid(pid)
     t = str(title or "")
-    return (p in OBJECTIVE_PIDS) or ("客观" in t)
+    if "客观" in t:
+        return True
+    if p in OBJECTIVE_PIDS:
+        if platform is None and source is None:
+            return True
+        if not str(platform or "").strip() and not str(source or "").strip():
+            return True
+        return _is_oilibaitian(platform, source)
+    return False
 
 
 def _strip_title_prefix(title: Any) -> str:
@@ -211,6 +287,165 @@ def _chat_user_turns(rec: dict[str, Any]) -> int:
     if not isinstance(msgs, list):
         return 0
     return sum(1 for m in msgs if isinstance(m, dict) and m.get("role") == "user")
+
+
+def _analyze_chat_by_cutoff(
+    rec: dict[str, Any],
+    win_start_dt: datetime,
+    cutoff_dt: datetime,
+    pid_norm: str = "",
+) -> dict[str, Any]:
+    """按消息实际发生时间戳截断统计：仅把 [win_start_dt, cutoff_dt] 内的对话算作首通前辅导，AC 后复盘单独计数。"""
+    msgs = rec.get("messages")
+    fallback_dt = _parse_iso_dt(rec.get("createdAt")) or _parse_iso_dt(rec.get("updatedAt"))
+    if fallback_dt is None:
+        cid = str(rec.get("id") or "")
+        fallback_dt = _parse_iso_dt(cid[:10])
+    pre_turns = 0
+    post_turns = 0
+    if isinstance(msgs, list):
+        for m in msgs:
+            if not isinstance(m, dict) or m.get("role") != "user":
+                continue
+            m_dt = _parse_iso_dt(m.get("ts") or m.get("timestamp")) or fallback_dt
+            if m_dt is None:
+                continue
+            if m_dt <= cutoff_dt:
+                if m_dt >= win_start_dt:
+                    pre_turns += 1
+            else:
+                post_turns += 1
+
+    cg = rec.get("codeGate")
+    pre_max_attempts = 0
+    pre_forced_count = 0
+    pre_photo_passed = False
+    if isinstance(cg, dict) and pre_turns > 0:
+        matched_entries: list[dict[str, Any]] = []
+        if pid_norm:
+            pid_pat = re.compile(r"(?<![a-z0-9])" + re.escape(pid_norm) + r"(?![a-z0-9])")
+            for k, entry in cg.items():
+                if isinstance(entry, dict) and pid_pat.search(str(k or "").lower()):
+                    matched_entries.append(entry)
+        if not matched_entries and len(cg) == 1:
+            only_entry = next(iter(cg.values()))
+            if isinstance(only_entry, dict):
+                matched_entries.append(only_entry)
+        for entry in matched_entries:
+            req_dt = _parse_iso_dt(entry.get("requestedAt"))
+            pass_dt = _parse_iso_dt(entry.get("passedAt"))
+            gate_dt = req_dt or pass_dt or fallback_dt
+            if gate_dt is not None and (gate_dt > cutoff_dt or gate_dt < win_start_dt):
+                continue
+            attempts = int(entry.get("cardAttempts") or entry.get("attempts") or 0)
+            forced = int(entry.get("forcedCount") or 0)
+            pre_max_attempts = max(pre_max_attempts, attempts)
+            pre_forced_count += forced
+            if (pass_dt is None or (win_start_dt <= pass_dt <= cutoff_dt)) and bool(
+                entry.get("passedByPhoto")
+                or entry.get("passed_by_photo")
+                or str(entry.get("passedMethod") or entry.get("passedVia") or entry.get("method") or "").lower() == "photo"
+            ):
+                pre_photo_passed = True
+
+    return {
+        "preTurns": pre_turns,
+        "postTurns": post_turns,
+        "preMaxAttempts": pre_max_attempts,
+        "preForcedCount": pre_forced_count,
+        "prePhotoPassed": pre_photo_passed,
+    }
+
+
+def _load_review_center_retests(repo_root: Path) -> dict[str, dict[str, Any]]:
+    """从 training/review_events/{mac,win} 按 prev 链回放读取家长确认（mac 侧 confirm）的闭卷独立复测通过记录。"""
+    ev_root = repo_root / "training" / "review_events"
+    if not ev_root.exists():
+        return {}
+    by_contest: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for side in ("mac", "win"):
+        side_dir = ev_root / side
+        if not side_dir.exists():
+            continue
+        for p in sorted(side_dir.glob("*.json")):
+            ev = _load_json(p, None)
+            if not isinstance(ev, dict) or not ev.get("id") or not ev.get("contest") or not ev.get("action"):
+                continue
+            if str(ev["id"]) + ".json" != p.name:
+                continue
+            by_contest.setdefault(str(ev["contest"]), []).append((side, ev))
+
+    def _ev_at_ms(item: tuple[str, dict[str, Any]]) -> int:
+        raw_at = item[1].get("at")
+        if isinstance(raw_at, (int, float)):
+            return int(raw_at)
+        dt = _parse_iso_dt(raw_at)
+        return int(dt.timestamp() * 1000) if dt is not None else 0
+
+    confirmed: dict[str, dict[str, Any]] = {}
+    for contest, items in by_contest.items():
+        items.sort(key=_ev_at_ms)
+        by_prev: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+        for side, ev in items:
+            anchor = ev.get("anchor") if isinstance(ev.get("anchor"), dict) else {}
+            prev_raw = str(ev.get("prev") or "")
+            is_anchored = (
+                bool(anchor.get("pid"))
+                and bool(anchor.get("day"))
+                and prev_raw == f"checked-{str(anchor.get('pid')).lower()}-{anchor.get('day')}"
+            )
+            prev_key = "root" if is_anchored else prev_raw
+            by_prev.setdefault(prev_key, []).append((side, ev))
+
+        # 顺着唯一主链回放（遇未决分叉停在分叉前，不把孤立/作废分支误算通过）
+        cur_id = "root"
+        seen: set[str] = set()
+        active_pid = ""
+        variant_pid = ""
+        last_step = ""
+        while cur_id in by_prev:
+            branches = by_prev[cur_id]
+            if len(branches) > 1:
+                break
+            side, ev = branches[0]
+            eid = str(ev.get("id") or "")
+            if not eid or eid in seen:
+                break
+            seen.add(eid)
+            cur_id = eid
+            act = str(ev.get("action") or "")
+            anchor = ev.get("anchor") if isinstance(ev.get("anchor"), dict) else {}
+            if not active_pid and anchor.get("pid"):
+                active_pid = _norm_pid(anchor.get("pid"))
+            if act in ("pick", "history") and ev.get("pid"):
+                active_pid = _norm_pid(ev.get("pid"))
+                variant_pid = ""
+            elif act == "assign" and ev.get("pid"):
+                variant_pid = _norm_pid(ev.get("pid"))
+            elif act in ("submit", "tell"):
+                last_step = "rewrite" if act == "submit" else "oral"
+            elif act in ("skip", "undo"):
+                active_pid = ""
+                variant_pid = ""
+                last_step = ""
+            elif act == "confirm" and side == "mac":
+                target_pid = variant_pid if (variant_pid and last_step != "rewrite") else (active_pid or _norm_pid(ev.get("pid")))
+                ev_date = _parse_iso_date(ev.get("day"))
+                if ev_date is None:
+                    raw_at = ev.get("at")
+                    if isinstance(raw_at, (int, float)) and raw_at > 0:
+                        ev_date = datetime.fromtimestamp(float(raw_at) / 1000.0, tz=CST).date()
+                    else:
+                        ev_date = _parse_iso_date(raw_at)
+                if target_pid and ev_date is not None:
+                    kind = "variant" if (variant_pid and target_pid == variant_pid) else (last_step or "review_confirm")
+                    prev = confirmed.get(target_pid)
+                    if prev is None or ev_date.isoformat() >= str(prev.get("passedDate") or ""):
+                        confirmed[target_pid] = {
+                            "passedDate": ev_date.isoformat(),
+                            "evidence": f"review_center_{kind}_confirmed",
+                        }
+    return confirmed
 
 
 def _chat_first_user_text(rec: dict[str, Any]) -> str:
@@ -475,45 +710,144 @@ def _count_paper_drills_done(daily_plan: dict[str, Any]) -> int:
 
 
 def _compute_gesp8_readiness(
+    repo_root: Path,
     subs_asc: list[dict[str, Any]],
     quiz_progress: dict[str, Any],
+    as_of: date | None = None,
 ) -> dict[str, Any]:
-    latest_by_paper: dict[str, tuple[str, float]] = {}
+    obj_meta_map = _load_shared_objective_meta(repo_root)
+    regular_pids = {pid for pid, m in obj_meta_map.items() if not m.get("isMock")}
+    mock_pids = {pid for pid, m in obj_meta_map.items() if m.get("isMock")}
+
+    def _epoch_of(ts_str: str) -> float:
+        dt = _parse_iso_dt(ts_str)
+        return dt.timestamp() if dt is not None else 0.0
+
+    latest_by_paper: dict[str, tuple[float, str, float]] = {}
+    mock_latest_by_paper: dict[str, tuple[float, str, float]] = {}
     for rec in subs_asc:
+        if not _is_oilibaitian(rec.get("platform"), rec.get("source")):
+            continue
         pid = _norm_pid(rec.get("pid"))
-        if pid not in REGULAR_OBJECTIVE_PIDS:
+        if pid not in obj_meta_map:
+            continue
+        rec_date = _parse_iso_date(rec.get("date") or rec.get("timestamp"))
+        if as_of is not None and rec_date is not None and rec_date > as_of:
             continue
         ts = _submission_sort_key(rec)[0]
-        raw_score = rec.get("score")
-        if raw_score is None:
+        ep = _epoch_of(ts)
+        max_score = int(obj_meta_map[pid].get("maxScore") or 50)
+        score50 = _scale_objective_to_50(rec.get("score"), max_score)
+        if score50 is None:
             continue
-        try:
-            score_val = float(raw_score)
-        except (TypeError, ValueError):
-            continue
-        score50 = score_val / 2.0 if score_val > 50.0 else score_val
-        prev = latest_by_paper.get(pid)
-        if prev is None or ts >= prev[0]:
-            latest_by_paper[pid] = (ts, score50)
+        bucket = mock_latest_by_paper if pid in mock_pids else latest_by_paper
+        prev = bucket.get(pid)
+        if prev is None or ep >= prev[0]:
+            bucket[pid] = (ep, ts, score50)
 
     sorted_papers = sorted(latest_by_paper.values(), key=lambda x: x[0], reverse=True)
-    recent3 = [s for _ts, s in sorted_papers[:3]]
+    recent3 = [s for _ep, _ts, s in sorted_papers[:3]]
     avg50 = round(sum(recent3) / len(recent3), 1) if recent3 else 0.0
 
-    cleared_papers: set[str] = set()
+    # 区分三类普通卷清错/复测口径（全部严格限定在普通卷 regular_pids，绝不混入黑盒模考卷）：
+    # 1) 历史订正≥5题套卷数；2) 当前最新批次错题全清套卷数；3) 独立闭卷复测达标套卷数
+    hist_cleared_papers: set[str] = set()
     obj_cleared = quiz_progress.get("objCleared") if isinstance(quiz_progress, dict) else {}
     if isinstance(obj_cleared, dict):
         for pid, items in obj_cleared.items():
-            if isinstance(items, dict) and len(items) >= 5:
-                cleared_papers.add(_norm_pid(pid))
+            npid = _norm_pid(pid)
+            if npid in regular_pids and isinstance(items, dict) and len(items) >= 5:
+                hist_cleared_papers.add(npid)
     obj_cleared_att = quiz_progress.get("objClearedAttempts") if isinstance(quiz_progress, dict) else {}
     if isinstance(obj_cleared_att, dict):
         for pid, attempts in obj_cleared_att.items():
-            if not isinstance(attempts, dict):
+            npid = _norm_pid(pid)
+            if npid not in regular_pids or not isinstance(attempts, dict):
                 continue
             best = max((len(v) for v in attempts.values() if isinstance(v, dict)), default=0)
             if best >= 5:
-                cleared_papers.add(_norm_pid(pid))
+                hist_cleared_papers.add(npid)
+
+    latest_batch_fully_cleared = 0
+    latest_batch_remaining_wrong_total = 0
+    retest_passed_papers = 0
+    prob_cache_dir = repo_root / "training" / "problem_cache"
+    oi_recs_raw = _load_json(repo_root / "training" / "sync_logs" / "oilibaitian_uid79_records.json", [])
+    oi_latest_rec_by_pid: dict[str, tuple[float, dict[str, Any]]] = {}
+    if isinstance(oi_recs_raw, list):
+        for r in oi_recs_raw:
+            if not isinstance(r, dict):
+                continue
+            rpid = _norm_pid(r.get("pid"))
+            if rpid not in regular_pids:
+                continue
+            r_ts = str(r.get("judgeAt") or "")
+            r_date = _parse_iso_date(r_ts)
+            if as_of is not None and r_date is not None and r_date > as_of:
+                continue
+            r_ep = _epoch_of(r_ts)
+            prev = oi_latest_rec_by_pid.get(rpid)
+            if prev is None or r_ep >= prev[0]:
+                oi_latest_rec_by_pid[rpid] = (r_ep, r)
+
+    for pid, (_ep, latest_ts, latest_score50) in latest_by_paper.items():
+        cached_obj = _load_json(prob_cache_dir / f"oilibaitian_{pid}.json", None)
+        oi_pair = oi_latest_rec_by_pid.get(pid)
+        oi_latest = oi_pair[1] if oi_pair else {}
+        oi_latest_id = str(oi_latest.get("_id") or "").strip()
+        cached_rec_id = str((cached_obj or {}).get("latest_record_id") or "").strip() if isinstance(cached_obj, dict) else ""
+        # 对齐 index.js::computeObjCacheSyncState：当 cached_obj 携带旧 latest_record_id 与最新提交不一致时，不把旧批次错题算到新批次上
+        cache_synced = (not oi_latest_id) or (not cached_rec_id) or (cached_rec_id == oi_latest_id)
+        wrong_qs = (
+            cached_obj.get("wrong_questions")
+            if cache_synced and isinstance(cached_obj, dict) and isinstance(cached_obj.get("wrong_questions"), list)
+            else []
+        )
+        sub_key = oi_latest_id or cached_rec_id
+        latest_at_str = str(oi_latest.get("judgeAt") or (cached_obj or {}).get("latest_judge_at") or latest_ts or "")
+        latest_dt = _parse_iso_dt(latest_at_str)
+
+        # 与 plugins/dsh-oi-coach/index.js::resolveObjClearedForSubmission 严格同口径：
+        # 1) 仅当 submissionKey 精确命中时采用对应批次；绝不把旧批次错题清零回填到新重刷批次
+        # 2) 合并时间戳 >= latest_at 的旧版 objCleared 记录
+        active_map: dict[str, str] = {}
+        att_buckets = obj_cleared_att.get(pid) if isinstance(obj_cleared_att, dict) and isinstance(obj_cleared_att.get(pid), dict) else {}
+        if sub_key and isinstance(att_buckets.get(sub_key), dict):
+            for qk, qts in att_buckets[sub_key].items():
+                if qts:
+                    active_map[str(qk)] = str(qts)
+        legacy_map = obj_cleared.get(pid) if isinstance(obj_cleared, dict) and isinstance(obj_cleared.get(pid), dict) else {}
+        for qk, qts in legacy_map.items():
+            if not qts:
+                continue
+            qts_str = str(qts)
+            q_dt = _parse_iso_dt(qts_str)
+            if latest_dt is not None:
+                if q_dt is not None and q_dt >= latest_dt and str(qk) not in active_map:
+                    active_map[str(qk)] = qts_str
+            elif not sub_key and str(qk) not in active_map:
+                active_map[str(qk)] = qts_str
+
+        if wrong_qs:
+            rem = sum(1 for q in wrong_qs if str(q) not in active_map)
+            latest_batch_remaining_wrong_total += rem
+            if rem == 0:
+                latest_batch_fully_cleared += 1
+        elif latest_score50 >= 50.0:
+            latest_batch_fully_cleared += 1
+
+        # 闭卷重刷复测达标：存在早于 latest_ts 的清零记录，且最新一次提交折算分 ≥ 42/50
+        all_clear_ts: list[str] = []
+        if isinstance(obj_cleared, dict) and isinstance(obj_cleared.get(pid), dict):
+            all_clear_ts.extend(str(v) for v in obj_cleared[pid].values() if v)
+        if isinstance(obj_cleared_att, dict) and isinstance(obj_cleared_att.get(pid), dict):
+            for m in obj_cleared_att[pid].values():
+                if isinstance(m, dict):
+                    all_clear_ts.extend(str(v) for v in m.values() if v)
+        earliest_clear_date = min((_parse_iso_date(t) for t in all_clear_ts if _parse_iso_date(t) is not None), default=None)
+        latest_sub_date = _parse_iso_date(latest_ts)
+        if earliest_clear_date and latest_sub_date and latest_sub_date > earliest_clear_date and latest_score50 >= 42.0:
+            retest_passed_papers += 1
 
     combo = quiz_progress.get("combinatorics") if isinstance(quiz_progress, dict) else {}
     combo_practice = combo.get("practice") if isinstance(combo, dict) and isinstance(combo.get("practice"), dict) else {}
@@ -529,26 +863,42 @@ def _compute_gesp8_readiness(
     geo = quiz_progress.get("geoQuadPilot") if isinstance(quiz_progress, dict) else {}
     geo_stage1_done = bool(isinstance(geo, dict) and str(geo.get("stage1CompletedDate") or "").strip())
     geo_retest = geo.get("retest") if isinstance(geo, dict) else {}
-    geo_retest_done = False
-    if isinstance(geo_retest, dict) and geo_retest:
-        if geo_retest.get("completedDate") or geo_retest.get("passed"):
-            geo_retest_done = True
-        else:
-            geo_retest_done = any(
-                isinstance(v, dict) and bool(v.get("passed") or v.get("completedAt"))
-                for v in geo_retest.values()
-            )
+    geo_doc = _load_json(repo_root / "profile" / "geo_quad_lab.json", None)
+    if not isinstance(geo_doc, dict):
+        geo_doc = _load_json(Path(__file__).resolve().parent.parent / "profile" / "geo_quad_lab.json", None)
+    retest_card_ids = [
+        str(c.get("id"))
+        for c in (geo_doc.get("retestCards") if isinstance(geo_doc, dict) and isinstance(geo_doc.get("retestCards"), list) else [])
+        if isinstance(c, dict) and c.get("id")
+    ] or ["gq-r1-c1", "gq-r1-c2", "gq-r1-c3"]
+    geo_retest_total = len(retest_card_ids)
+    geo_retest_passed = 0
+    if isinstance(geo_retest, dict):
+        geo_retest_passed = sum(
+            1
+            for cid in retest_card_ids
+            if isinstance(geo_retest.get(cid), dict) and bool(geo_retest[cid].get("passed"))
+        )
+    geo_retest_done = geo_retest_total > 0 and geo_retest_passed >= geo_retest_total
 
     return {
         "objPapersAttempted": len(latest_by_paper),
-        "objPapersTotal": len(REGULAR_OBJECTIVE_PIDS),
+        "objPapersTotal": len(regular_pids),
         "objRecent3Avg50": avg50,
-        "objClearedPapersCount": len(cleared_papers),
+        "objRecent3AvgBasis": "regular_latest_3",
+        "objMockAttempted": len(mock_latest_by_paper),
+        "objClearedPapersCount": len(hist_cleared_papers),
+        "objHistClearedPapersCount": len(hist_cleared_papers),
+        "objLatestBatchFullyClearedCount": latest_batch_fully_cleared,
+        "objLatestBatchRemainingWrongTotal": latest_batch_remaining_wrong_total,
+        "objRetestPassedCount": retest_passed_papers,
         "combinatoricsPassed": cb_passed,
         "combinatoricsTotal": 24,
         "combinatoricsLocked": cb_locked,
         "combinatoricsExamPassed": cb_exam_passed,
         "geoQuadStage1Done": geo_stage1_done,
+        "geoQuadRetestPassed": geo_retest_passed,
+        "geoQuadRetestTotal": geo_retest_total,
         "geoQuadRetestDone": geo_retest_done,
     }
 
@@ -560,9 +910,11 @@ def _build_four_dimensions(
     habits14: dict[str, Any],
     gesp8: dict[str, Any],
 ) -> dict[str, dict[str, str]]:
-    ind_cnt = ac14["counts"]["independent"]
+    ind_cnt = ac14["counts"]["confirmed_independent"]
+    unver_cnt = ac14["counts"]["unverified"]
     light_cnt = ac14["counts"]["light_guided"]
     heavy_cnt = ac14["counts"]["heavy_guided"]
+    retest_pass_cnt = ac14["counts"]["subsequent_retest_passed"]
 
     if w30["ceCount"] <= 3 and w30["tleCount"] <= 5:
         coding_status = "improving"
@@ -575,15 +927,16 @@ def _build_four_dimensions(
         f"近7天1A率 {w7['firstTryAcRate']}%（{w7['firstTryAcCount']}/{w7['progFirstAcCount']}）。"
     )
 
-    if ind_cnt >= 3 and heavy_cnt <= ind_cnt:
+    if (ind_cnt + retest_pass_cnt) >= 3 and heavy_cnt <= (ind_cnt + retest_pass_cnt):
         algo_status = "improving"
-    elif heavy_cnt > ind_cnt + 2:
+    elif heavy_cnt > (ind_cnt + retest_pass_cnt) + 2:
         algo_status = "watch"
     else:
         algo_status = "steady"
     algo_summary = (
-        f"近14天新过编程题：独立 AC {ind_cnt} 题、轻启发 {light_cnt} 题、重度引导 {heavy_cnt} 题，"
-        f"待隔3~5天闭卷复测 {len(ac14['retestIds'])} 题。"
+        f"近14天新过编程题：已核验 L1 独立 {ind_cnt} 题、未匹配辅导待核验 {unver_cnt} 题、"
+        f"少量辅导 {light_cnt} 题、多轮引导 {heavy_cnt} 题（后续闭卷复测通过 {retest_pass_cnt} 题，"
+        f"待复测 {len(ac14['retestIds'])} 题）。"
     )
 
     if gesp8["combinatoricsPassed"] >= 18 and gesp8["objRecent3Avg50"] >= 34:
@@ -593,9 +946,10 @@ def _build_four_dimensions(
     else:
         math_status = "steady"
     math_summary = (
-        f"八级客观卷已刷 {gesp8['objPapersAttempted']}/{gesp8['objPapersTotal']} 套、近3套均分 {gesp8['objRecent3Avg50']}/50；"
-        f"排列组合 {gesp8['combinatoricsPassed']}/{gesp8['combinatoricsTotal']} 关，看图几何第1关"
-        f"{'已完成' if gesp8['geoQuadStage1Done'] else '待完成'}。"
+        f"八级普通客观卷已刷 {gesp8['objPapersAttempted']}/{gesp8['objPapersTotal']} 套、近3套最新均分 {gesp8['objRecent3Avg50']}/50"
+        f"（当前批次错题全清 {gesp8['objLatestBatchFullyClearedCount']} 套，历史订正≥5题 {gesp8['objHistClearedPapersCount']} 套）；"
+        f"排列组合 {gesp8['combinatoricsPassed']}/{gesp8['combinatoricsTotal']} 关，几何第1关"
+        f"{'已完成' if gesp8['geoQuadStage1Done'] else '待完成'}、隔天复测 {gesp8['geoQuadRetestPassed']}/{gesp8['geoQuadRetestTotal']} 张。"
     )
 
     if w30["runawayRate"] <= 20 and habits14["highFrictionGateCount"] == 0:
@@ -625,16 +979,16 @@ def _build_coach_brief(
     habits14: dict[str, Any],
     gesp8: dict[str, Any],
 ) -> str:
-    ind_cnt = ac14["counts"]["independent"]
+    ind_cnt = ac14["counts"]["confirmed_independent"]
+    unver_cnt = ac14["counts"]["unverified"]
     guided_cnt = ac14["counts"]["light_guided"] + ac14["counts"]["heavy_guided"]
+    retest_pass_cnt = ac14["counts"]["subsequent_retest_passed"]
     brief = (
         f"近7天编程新过 {w7['progFirstAcCount']} 题（1A {w7['firstTryAcCount']} 题；"
-        f"近14天零求助独立AC {ind_cnt} 题、引导后AC {guided_cnt} 题），"
-        f"近30天失控连交率 {w30['runawayRate']}%（CE {w30['ceCount']} 次 / TLE {w30['tleCount']} 次）；"
-        f"八级客观卷近3套均分 {gesp8['objRecent3Avg50']}/50，排列组合 {gesp8['combinatoricsPassed']}/24；"
-        f"草稿章拍照过卡 {habits14['photoGatePassedCount']} 次（高摩擦卡壳 {habits14['highFrictionGateCount']} 次）"
-        "——辅导时对已熟模板快进，遇二维/大坐标先逼演草纸画小图提炼必经出口并鼓励拍草稿验卡，"
-        "重度引导或≥6交过关题需提醒隔3~5天闭卷重刷。"
+        f"近14天已核验L1独立 {ind_cnt} 题、未匹配辅导待核验 {unver_cnt} 题、辅导后AC {guided_cnt} 题、闭卷复测通过 {retest_pass_cnt} 题），"
+        f"近30天失控连交率 {w30['runawayRate']}%（CE {w30['ceCount']} / TLE {w30['tleCount']}）；"
+        f"八级普通客观卷近3套最新均分 {gesp8['objRecent3Avg50']}/50，排列组合 {gesp8['combinatoricsPassed']}/24，几何复测 {gesp8['geoQuadRetestPassed']}/{gesp8['geoQuadRetestTotal']}；"
+        f"拍照过卡 {habits14['photoGatePassedCount']} 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
     )
     brief = brief.replace("[[", "").replace("]]", "")
     if len(brief) > 400:
@@ -651,8 +1005,9 @@ def _render_auto_block(snapshot: dict[str, Any]) -> str:
     hb = snapshot["habits14d"]
     g8 = snapshot["gesp8Readiness"]
 
-    ind_items = [x for x in ac14["items"] if x["classification"] == "independent"]
-    guided_items = [x for x in ac14["items"] if x["classification"] != "independent"]
+    ind_items = [x for x in ac14["items"] if x["classification"] == "confirmed_independent"]
+    unver_items = [x for x in ac14["items"] if x["classification"] == "unverified"]
+    guided_items = [x for x in ac14["items"] if x["classification"] in ("light_guided", "heavy_guided")]
     retest_items = [x for x in ac14["items"] if x.get("needsDelayedRetest")]
 
     def _fmt_labels(items: list[dict[str, Any]], limit: int = 6) -> str:
@@ -668,9 +1023,9 @@ def _render_auto_block(snapshot: dict[str, Any]) -> str:
         f"- **四平台累计**：全量提交 **{totals['totalSubmissions']}** 条，跨站去重独立 AC **{totals['deduplicatedAc']}** 题，清洗后待补 **{totals['trueUnsolved']}** 题；AtCoder Rating **{ac['atcoderRating']}**（Peak Perf **{ac['atcoderPeakPerf']}** · `{ac['atcoderPeakContest']}`，最新 `{ac['atcoderLatestContest']}`）。",
         f"- **近 7 天编程（{w7['startDate']} ~ {w7['endDate']}）**：新过 **{w7['progFirstAcCount']}** 题，1A **{w7['firstTryAcCount']}** 题（1A 率 **{w7['firstTryAcRate']}%**），失控连交 **{w7['runawayProbs']}** 题（**{w7['runawayRate']}%**），CE **{w7['ceCount']}** / TLE **{w7['tleCount']}** / RE **{w7['reCount']}**。",
         f"- **近 30 天编程（{w30['startDate']} ~ {w30['endDate']}）**：新过 **{w30['progFirstAcCount']}** 题，1A 率 **{w30['firstTryAcRate']}%**，失控连交率 **{w30['runawayRate']}%**（{w30['runawayProbs']}/{w30['activeAttempted']}，已剔除 AC 后重交），CE **{w30['ceCount']}** / TLE **{w30['tleCount']}** / RE **{w30['reCount']}**。",
-        f"- **近 14 天 AC 独立度实证**：零求助独立 AC **{ac14['counts']['independent']}** 题（{_fmt_labels(ind_items)}）；轻启发 **{ac14['counts']['light_guided']}** 题；重度引导 **{ac14['counts']['heavy_guided']}** 题（引导类：{_fmt_labels(guided_items)}）。",
-        f"- **待隔 3~5 天闭卷复测（近 14 天重度引导或 ≥6 交过关）**：**{len(retest_items)}** 题（{_fmt_labels(retest_items)}）。",
-        f"- **八级专项与演草习惯**：客观卷已刷 **{g8['objPapersAttempted']}/{g8['objPapersTotal']}** 套（近 3 套折算均分 **{g8['objRecent3Avg50']}/50**，清零 ≥5 题的套卷 **{g8['objClearedPapersCount']}** 套）；排列组合 **{g8['combinatoricsPassed']}/{g8['combinatoricsTotal']}** 关；几何看图第 1 关 **{'已完成' if g8['geoQuadStage1Done'] else '待完成'}**。",
+        f"- **近 14 天 AC 独立度证据（L1–L4 严格口径）**：已核验 L1 独立 **{ac14['counts']['confirmed_independent']}** 题（{_fmt_labels(ind_items)}）；未匹配到辅导、独立性待核验 **{ac14['counts']['unverified']}** 题（{_fmt_labels(unver_items)}）；少量辅导 **{ac14['counts']['light_guided']}** 题；多轮引导 **{ac14['counts']['heavy_guided']}** 题（辅导类：{_fmt_labels(guided_items)}）；后续闭卷独立复测已通过 **{ac14['counts']['subsequent_retest_passed']}** 题。",
+        f"- **待隔 3~5 天闭卷复测（近 14 天多轮引导或 ≥6 交且尚未闭卷复测通过）**：**{len(retest_items)}** 题（{_fmt_labels(retest_items)}）。",
+        f"- **八级专项与演草习惯**：普通客观卷已刷 **{g8['objPapersAttempted']}/{g8['objPapersTotal']}** 套（近 3 套最新折算均分 **{g8['objRecent3Avg50']}/50**，不含模考卷；当前批次错题全清 **{g8['objLatestBatchFullyClearedCount']}** 套，历史订正 ≥5 题 **{g8['objHistClearedPapersCount']}** 套，闭卷复测达标 **{g8['objRetestPassedCount']}** 套；模考卷已交 **{g8['objMockAttempted']}** 套）；排列组合 **{g8['combinatoricsPassed']}/{g8['combinatoricsTotal']}** 关；几何第 1 关 **{'已完成' if g8['geoQuadStage1Done'] else '待完成'}**，隔天复测 **{g8['geoQuadRetestPassed']}/{g8['geoQuadRetestTotal']}** 张（**{'已完成' if g8['geoQuadRetestDone'] else '待完成'}**）。",
         f"- **近 14 天辅导与验卡遥测**：建模/排错会话 **{hb['modelingSessions']}** 场、客观复盘 **{hb['objReviewSessions']}** 场、5 分钟建模 **{hb['dailyModelingSessions']}** 场、排列组合练 **{hb['comboDrillSessions']}** 场；自检卡请求 **{hb['gateRequestedCount']}** 次、过卡 **{hb['gatePassedCount']}** 次（拍照过卡 **{hb['photoGatePassedCount']}** 次、高摩擦卡壳 **{hb['highFrictionGateCount']}** 次）；错题卡累计 **{hb['mistakeCardsTotal']}** 张（近 14 天新增 **{hb['mistakeCards14d']}** 张）。",
         AUTO_END,
     ]
@@ -706,7 +1061,9 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
     ac_hist: list[dict[str, Any]] = [r for r in ac_hist_raw if isinstance(r, dict)] if isinstance(ac_hist_raw, list) else []
 
     subs_asc = sorted(subs, key=_submission_sort_key)
-    prog_subs_asc = [r for r in subs_asc if not _is_objective(r.get("pid"), r.get("title"))]
+    prog_subs_asc = [
+        r for r in subs_asc if not _is_objective(r.get("pid"), r.get("title"), r.get("platform"), r.get("source"))
+    ]
 
     # 追踪每道编程题历史最早 AC（按时间升序）及 AC 前总提交次数
     attempts_seen: dict[tuple[str, str], int] = {}
@@ -730,7 +1087,7 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
 
     # 用 solved_timeline.json 兜底（若某题未出现在 all_submissions_timeline 中）
     for rec in solved:
-        if _is_objective(rec.get("pid"), rec.get("title")):
+        if _is_objective(rec.get("pid"), rec.get("title"), rec.get("platform"), rec.get("source")):
             continue
         pk = _prob_key(rec.get("platform"), rec.get("pid"))
         if pk in first_ac_by_key:
@@ -783,10 +1140,21 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
         photo_gate_passed_cnt += g["photoPassed"]
         high_friction_gate_cnt += g["highFriction"]
 
-    # 近 14 天编程首通 AC 诚实独立度分类
+    # 近 14 天编程首通 AC 严格 L1–L4 证据分类（不把“无聊天记录”推定为零求助独立 AC；按消息时间戳截断到首通时刻；首通与后续闭卷复测分离）
     ac14_items: list[dict[str, Any]] = []
-    ac14_counts = {"independent": 0, "light_guided": 0, "heavy_guided": 0}
+    ac14_counts = {
+        "confirmed_independent": 0,
+        "unverified": 0,
+        "light_guided": 0,
+        "heavy_guided": 0,
+        "subsequent_retest_passed": 0,
+    }
     retest_ids: list[str] = []
+    review_retests = _load_review_center_retests(repo_root)
+    raw_ind_audits = quiz_progress.get("independenceAudits") if isinstance(quiz_progress, dict) else {}
+    ind_audits = raw_ind_audits if isinstance(raw_ind_audits, dict) else {}
+    raw_retest_recs = quiz_progress.get("retestRecords") if isinstance(quiz_progress, dict) else {}
+    retest_recs = raw_retest_recs if isinstance(raw_retest_recs, dict) else {}
 
     recent_acs = [
         (pk, fa_ts, fa_date, att)
@@ -795,44 +1163,121 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
     ]
     recent_acs.sort(key=lambda x: x[1], reverse=True)
 
-    for pk, _fa_ts, fa_date, att in recent_acs:
+    for pk, fa_ts, fa_date, att in recent_acs:
         meta = meta_by_key.get(pk, {"platform": pk[0], "pid": pk[1], "title": ""})
         pid_norm = _norm_pid(meta.get("pid"))
         clean_title = _strip_title_prefix(meta.get("title"))
 
-        matched_turns = 0
+        fa_dt = _parse_iso_dt(fa_ts) or datetime(fa_date.year, fa_date.month, fa_date.day, 23, 59, 59, tzinfo=CST)
+        win_start_dt = fa_dt - timedelta(days=14)
+
+        pre_ac_turns = 0
+        post_ac_review_turns = 0
         max_card_attempts = 0
         forced_count = 0
         passed_by_photo = False
         matched_chat_ids: list[str] = []
+        post_ac_chat_ids: list[str] = []
 
-        win_start = fa_date - timedelta(days=3)
         for c in modeling_chats:
-            cd = _chat_date(c)
-            if cd is None or cd > fa_date or cd < win_start:
+            if not _match_chat_to_problem(c, pid_norm, clean_title):
                 continue
-            if _match_chat_to_problem(c, pid_norm, clean_title):
-                turns = _chat_user_turns(c)
-                matched_turns += turns
-                g = _parse_chat_gate(c)
-                max_card_attempts = max(max_card_attempts, g["maxAttempts"])
-                forced_count += g["forcedCount"]
-                if g["photoPassed"] > 0:
+            stat = _analyze_chat_by_cutoff(c, win_start_dt, fa_dt, pid_norm=pid_norm)
+            cid_str = str(c.get("id") or "")
+            if stat["preTurns"] > 0:
+                pre_ac_turns += stat["preTurns"]
+                max_card_attempts = max(max_card_attempts, stat["preMaxAttempts"])
+                forced_count += stat["preForcedCount"]
+                if stat["prePhotoPassed"]:
                     passed_by_photo = True
-                matched_chat_ids.append(str(c.get("id") or ""))
+                if cid_str:
+                    matched_chat_ids.append(cid_str)
+            if stat["postTurns"] > 0:
+                post_ac_review_turns += stat["postTurns"]
+                if cid_str:
+                    post_ac_chat_ids.append(cid_str)
 
-        if matched_turns == 0:
-            cls = "independent"
-            label = "独立 AC"
-        elif matched_turns <= 5 and max_card_attempts < 3 and forced_count == 0:
+        # 读取可选的家长人工 L1–L4 跃迁归属核验（绝不凭空伪造历史结论）
+        audit_entry = (
+            ind_audits.get(f"{pk[0]}:{pid_norm}")
+            or ind_audits.get(pid_norm)
+            or ind_audits.get(f"#{pid_norm}")
+        )
+        audit_level = str(audit_entry.get("level") or "").strip().upper() if isinstance(audit_entry, dict) else ""
+
+        if audit_level == "L1":
+            cls = "confirmed_independent"
+            evidence_level = "L1"
+            label = "已核验 L1 独立 AC"
+        elif audit_level == "L2":
             cls = "light_guided"
-            label = "轻启发 AC"
+            evidence_level = "L2"
+            label = "已核验 L2 轻启发"
+        elif audit_level in ("L3", "L4"):
+            cls = "heavy_guided"
+            evidence_level = audit_level
+            label = f"已核验 {audit_level} 待闭卷复测"
+        elif pre_ac_turns == 0:
+            cls = "unverified"
+            evidence_level = "unverified"
+            label = "未匹配到辅导（独立性待核验）"
+        elif pre_ac_turns <= 5 and max_card_attempts < 3 and forced_count == 0:
+            cls = "light_guided"
+            evidence_level = "L2_provisional"
+            label = "少量辅导（跃迁归属待核验）"
         else:
             cls = "heavy_guided"
-            label = "重度引导/待复测"
+            evidence_level = "L3_L4_provisional"
+            label = "多轮引导/待闭卷复测"
 
-        needs_retest = (cls == "heavy_guided") or (att >= 6)
+        # 后续闭卷独立复测记录（与首次过关独立度严格分离，绝不覆盖首次评级）
+        retest_passed = False
+        retest_passed_date: str | None = None
+        retest_evidence: str | None = None
+        rc_hit = review_retests.get(pid_norm)
+        if rc_hit and str(rc_hit.get("passedDate") or "") > fa_date.isoformat():
+            retest_passed = True
+            retest_passed_date = str(rc_hit["passedDate"])
+            retest_evidence = str(rc_hit.get("evidence") or "review_center_confirmed")
+        if not retest_passed:
+            plat_l = str(meta.get("platform") or "").lower()
+            plat_bucket = (
+                "haoba" if ("haoba" in plat_l or "好吧" in plat_l or "号爸" in plat_l)
+                else "atcoder" if "atcoder" in plat_l
+                else "luogu" if ("luogu" in plat_l or "洛谷" in plat_l)
+                else "oilibaitian"
+            )
+            for r_id, r_val in retest_recs.items():
+                if not isinstance(r_val, dict) or r_val.get("status") != "passed":
+                    continue
+                r_ev = str(r_val.get("evidence") or "")
+                if r_ev not in ("parent_verified", "oral_passed"):
+                    continue
+                r_dt = _parse_iso_date(r_val.get("ts"))
+                if r_dt is None or r_dt <= fa_date:
+                    continue
+                r_id_l = str(r_id or "").lower()
+                # 若复测键带平台前缀，必须匹配当前题目所属平台，防跨站同题号串台
+                rid_plat = (
+                    "haoba" if any(t in r_id_l for t in ("haoba", "好吧", "号爸"))
+                    else "atcoder" if "atcoder" in r_id_l
+                    else "luogu" if any(t in r_id_l for t in ("luogu", "洛谷"))
+                    else "oilibaitian" if any(t in r_id_l for t in ("oilibaitian", "李拜天"))
+                    else ""
+                )
+                if rid_plat and rid_plat != plat_bucket:
+                    continue
+                if pid_norm and re.search(r"(?<![a-z0-9])" + re.escape(pid_norm) + r"(?![a-z0-9])", r_id_l):
+                    retest_passed = True
+                    retest_passed_date = r_dt.isoformat()
+                    retest_evidence = r_ev
+                    break
+
+        retest_required_initially = (cls == "heavy_guided") or (att >= 6)
+        needs_retest = retest_required_initially and (not retest_passed)
         ac14_counts[cls] += 1
+        if retest_passed:
+            ac14_counts["subsequent_retest_passed"] += 1
         pid_display = str(meta.get("pid") or "").lstrip("#")
         if needs_retest:
             retest_ids.append(pid_display)
@@ -843,15 +1288,26 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
                 "pid": pid_display,
                 "title": meta.get("title", ""),
                 "acDate": fa_date.isoformat(),
+                "firstAcAt": fa_ts,
                 "attemptsBeforeAc": att,
-                "matchedUserTurns": matched_turns,
+                "matchedUserTurns": pre_ac_turns,
+                "preAcUserTurns": pre_ac_turns,
+                "postAcReviewTurns": post_ac_review_turns,
                 "matchedChatIds": matched_chat_ids,
+                "postAcChatIds": post_ac_chat_ids,
                 "maxCardAttempts": max_card_attempts,
                 "forcedCount": forced_count,
                 "passedByPhoto": passed_by_photo,
                 "classification": cls,
+                "evidenceLevel": evidence_level,
                 "label": label,
+                "retestRequiredInitially": retest_required_initially,
                 "needsDelayedRetest": needs_retest,
+                "subsequentRetest": {
+                    "passed": retest_passed,
+                    "passedDate": retest_passed_date,
+                    "evidence": retest_evidence,
+                },
             }
         )
 
@@ -884,7 +1340,7 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
 
     ac_summary = _compute_atcoder_summary(ac_hist)
     totals = _parse_totals_from_markdown(repo_root, subs, solved)
-    gesp8 = _compute_gesp8_readiness(subs_asc, quiz_progress)
+    gesp8 = _compute_gesp8_readiness(repo_root, subs_asc, quiz_progress, as_of=as_of)
     ac14 = {
         "startDate": start14.isoformat(),
         "endDate": as_of.isoformat(),

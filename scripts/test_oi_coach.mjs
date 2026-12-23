@@ -3963,9 +3963,13 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.26, stale wording cleanup & v1.6.26 agy --no-server + v1.6.25 Codex thread reuse + v1.6.24 Astra audit refactor assertions
+      // 5. Version 1.6.27, stale wording cleanup & v1.6.27 Codex audit remediation + v1.6.26..v1.6.19 assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.26', 'package.json version must be 1.6.26')
+      assert.equal(pkgJson.version, '1.6.27', 'package.json version must be 1.6.27')
+      assert.ok(
+        Array.isArray(pkgJson.files) && pkgJson.files.includes('gesp8_objective_meta.json'),
+        'package.json files must include gesp8_objective_meta.json',
+      )
       assert.ok(
         !pkgJson.description.includes('四空间') &&
           !pkgJson.description.includes('6 课交互建模实验室') &&
@@ -3973,7 +3977,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.26') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.26 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.27') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.27 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4008,7 +4012,11 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.6.26'",
+        "APP_VERSION = '1.6.27'",
+        'allRemainingReservedForMock',
+        'dueReviewReminder',
+        'swap_slots',
+        'plannedDurationMinutes',
         'Codex CLI',
         'renderScratchDemoBoard',
         'submitScratchVerify',
@@ -5566,15 +5574,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.26
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.26'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.26 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.27
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.27'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.27 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.26'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.26 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.27'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.27 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -11017,7 +11025,7 @@ with tempfile.TemporaryDirectory(prefix="oi-daily-profile-") as td:
     prof_dir.mkdir(parents=True, exist_ok=True)
 
     # Synthetic submissions: objective paper #1694 has 5 non-AC tries (must NOT count as programming runaway/1A),
-    # programming "国际象棋" is 1A with zero coach chat -> independent,
+    # programming "国际象棋" is 1A with zero coach chat -> unverified (NEVER fabricate independent!),
     # programming "消除" has 2 tries + 25-turn coach chat -> heavy_guided (needsDelayedRetest == True),
     # programming "宝石项链配对" has 2 tries + generic-title chat whose ONLY problem mention is messages[0]["text"] -> guided.
     all_subs = [
@@ -11169,7 +11177,8 @@ with tempfile.TemporaryDirectory(prefix="oi-daily-profile-") as td:
     assert chess_items, f"Missing '国际象棋' AC classification entry in snapshot: {snap.keys()}"
     assert elim_items, f"Missing '消除' AC classification entry in snapshot: {snap.keys()}"
     assert gem_items, f"Missing '宝石项链配对' AC classification entry in snapshot: {snap.keys()}"
-    assert any("independent" in [str(v) for v in d.values()] for d in chess_items), f"Expected '国际象棋' classified independent, got {chess_items}"
+    assert any(d.get("classification") == "unverified" and d.get("evidenceLevel") == "unverified" for d in chess_items), f"Expected '国际象棋' (0 matched chats) classified unverified (never independent!), got {chess_items}"
+    assert "零求助独立" not in brief, f"coachBrief must never claim 零求助独立 for unverified items: {brief}"
     assert any("heavy_guided" in [str(v) for v in d.values()] and d.get("needsDelayedRetest") is True for d in elim_items), f"Expected '消除' classified heavy_guided with needsDelayedRetest=True, got {elim_items}"
     assert any(any(str(v) in ("light_guided", "heavy_guided", "guided") for v in d.values()) for d in gem_items), f"Expected '宝石项链配对' matched via messages[0]['text'] and classified as guided, got {gem_items}"
 
@@ -13283,6 +13292,655 @@ await test('v1.6.26 Windows Helium (agy) zero-black-window: --no-server flag pro
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
   }
   return 'v1.6.26 agy --no-server probe/injection, unquoted .cmd unwrap & feedback reply verified'
+})
+
+await test('v1.6.27 Codex audit remediation: mock protection/lock/authenticity, honest L1-L4 independence, stats parity & manual-plan review reminder', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v1627-'))
+  const disposers = []
+  try {
+    const syncDir = path.join(tmpDir, 'training', 'sync_logs')
+    const cacheDir = path.join(tmpDir, 'training', 'problem_cache')
+    const chatDir = path.join(tmpDir, 'training', 'chat_history')
+    const profDir = path.join(tmpDir, 'profile')
+    const revMacDir = path.join(tmpDir, 'training', 'review_events', 'mac')
+    await fs.mkdir(syncDir, { recursive: true })
+    await fs.mkdir(cacheDir, { recursive: true })
+    await fs.mkdir(chatDir, { recursive: true })
+    await fs.mkdir(profDir, { recursive: true })
+    await fs.mkdir(revMacDir, { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'mistakes'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'courses', 'notes'), { recursive: true })
+
+    // Copy shared objective metadata + geo_quad stage1 into temp workspace
+    await fs.mkdir(path.join(tmpDir, 'plugins', 'dsh-oi-coach'), { recursive: true })
+    await fs.copyFile(
+      path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'gesp8_objective_meta.json'),
+      path.join(tmpDir, 'plugins', 'dsh-oi-coach', 'gesp8_objective_meta.json'),
+    )
+    await fs.copyFile(
+      path.join(REPO_ROOT, 'profile', 'geo_quad_lab.json'),
+      path.join(tmpDir, 'profile', 'geo_quad_lab.json'),
+    )
+
+    // 1. Seed realistic GESP8 records where ONLY 4 unsolved GESP8 problems remain (#1345, #2700, #2699, #801)
+    // and mock-202603 previously selected T1=#786 (already solved) & T2=#2700 (unseen),
+    // while #1760 (100-pt paper) scored 40/100 (=20/50), #1694 has retest 42/50 with 4 un-cleared wrongs (old attempt cleared 8),
+    // #2718 scored 28/50 (all cleared), and mock #2632 scored 46/50 (must be excluded from regular avg!).
+    const solvedGespPids = [
+      '787', '1504', '798', '1801', '797', '2322', '788', '794', '1344', '790',
+      '2321', '789', '791', '795', '799', '800', '1505', '792', '796', '1800',
+      '786', '793',
+    ]
+    const oiRecords = [
+      ...solvedGespPids.map((pid, idx) => ({
+        _id: `rec-prog-${pid}`,
+        pid,
+        status: 1,
+        score: 100,
+        judgeAt: `2026-12-${String(10 + (idx % 10)).padStart(2, '0')}T10:00:00.000Z`,
+      })),
+      // Regular objective papers:
+      // #2718 (50-pt, latest 28/50 on Dec 15)
+      { _id: 'rec-2718-1', pid: '2718', status: 2, score: 28, judgeAt: '2026-12-15T06:00:00.000Z' },
+      // #1760 (100-pt paper! raw 40/100 -> MUST scale to 20.0/50, NOT 40.0/50!)
+      { _id: 'rec-1760-1', pid: '1760', status: 2, score: 40, judgeAt: '2026-12-18T06:00:00.000Z' },
+      // #1694 (50-pt, old attempt 34/50 cleared on Dec 15, new retest 42/50 on Dec 21 with 4 wrongs not yet cleared)
+      { _id: 'rec-1694-old', pid: '1694', status: 2, score: 34, judgeAt: '2026-12-15T04:00:00.000Z' },
+      { _id: 'rec-1694-new', pid: '1694', status: 2, score: 42, judgeAt: '2026-12-21T12:00:00.000Z' },
+      // Mock objective paper #2632 (50-pt, 46/50 on Dec 22 -> MUST NOT enter regular objRecentAvg50!)
+      { _id: 'rec-2632-1', pid: '2632', status: 2, score: 46, judgeAt: '2026-12-22T08:00:00.000Z' },
+      // Pre-exam out-of-window submission for mock #2269 (44/50 BEFORE mock starts -> MUST NOT satisfy mock_slot_score!)
+      { _id: 'rec-2269-pre', pid: '2269', status: 2, score: 44, judgeAt: '2026-12-20T08:00:00.000Z' },
+    ]
+    await fs.writeFile(path.join(syncDir, 'oilibaitian_uid79_records.json'), JSON.stringify(oiRecords, null, 2), 'utf8')
+    await fs.writeFile(
+      path.join(cacheDir, 'oilibaitian_2718.json'),
+      JSON.stringify({ pid: '2718', max_score: 50, latest_record_id: 'rec-2718-1', wrong_questions: [1, 2, 3, 4, 5] }),
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(cacheDir, 'oilibaitian_1760.json'),
+      JSON.stringify({ pid: '1760', max_score: 100, latest_record_id: 'rec-1760-1', wrong_questions: [1, 2, 3, 4, 5, 6] }),
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(cacheDir, 'oilibaitian_1694.json'),
+      JSON.stringify({ pid: '1694', max_score: 50, latest_record_id: 'rec-1694-new', wrong_questions: [2, 3, 7, 12] }),
+      'utf8',
+    )
+
+    // Timeline files (include non-oilibaitian pid '1694' on haoba to test platform-scoped objective check!)
+    const allSubs = [
+      { date: '2026-12-15', timestamp: '2026-12-15T14:00:00+08:00', platform: '信奥李拜天', pid: '2718', title: 'GESP 2026年9月八级客观卷', verdict: 'WA', score: 28, source: 'oilibaitian' },
+      { date: '2026-12-15', timestamp: '2026-12-15T12:00:00+08:00', platform: '信奥李拜天', pid: '1694', title: 'GESP 2024年9月八级客观卷', verdict: 'WA', score: 34, source: 'oilibaitian' },
+      { date: '2026-12-18', timestamp: '2026-12-18T14:00:00+08:00', platform: '信奥李拜天', pid: '1760', title: 'GESP 2023年9月八级客观卷', verdict: 'WA', score: 40, source: 'oilibaitian' },
+      { date: '2026-12-21', timestamp: '2026-12-21T20:00:00+08:00', platform: '信奥李拜天', pid: '1694', title: 'GESP 2024年9月八级客观卷', verdict: 'WA', score: 42, source: 'oilibaitian' },
+      { date: '2026-12-22', timestamp: '2026-12-22T16:00:00+08:00', platform: '信奥李拜天', pid: '2632', title: 'GESP 2026年6月八级客观卷', verdict: 'WA', score: 46, source: 'oilibaitian' },
+      // Non-oilibaitian pid 1694 (programming problem on haoba, NOT objective paper!)
+      { date: '2026-12-21', timestamp: '2026-12-21T15:00:00+08:00', platform: '好吧(cpptrain)', pid: '1694', title: '好吧编程题1694', verdict: 'AC', score: 100, source: 'haoba' },
+      // Programming ACs to test L1-L4 + per-message timestamp cutoff + post-AC exclusion + subsequentRetest separation
+      // (a) 0-chat AC -> unverified
+      { date: '2026-12-20', timestamp: '2026-12-20T15:00:00+08:00', platform: '信奥李拜天', pid: '9001', title: '无聊天题A', verdict: 'AC', score: 100, source: 'oilibaitian' },
+      // (b) Cross-day continued chat: 10 pre-AC turns on Dec 19-20 before 16:00 AC, plus 5 post-AC turns on Dec 21
+      { date: '2026-12-20', timestamp: '2026-12-20T16:00:00+08:00', platform: '信奥李拜天', pid: '9002', title: '跨天辅导题B', verdict: 'WA', score: 50, source: 'oilibaitian' },
+      { date: '2026-12-20', timestamp: '2026-12-20T16:30:00+08:00', platform: '信奥李拜天', pid: '9002', title: '跨天辅导题B', verdict: 'AC', score: 100, source: 'oilibaitian' },
+      // (c) Same-day post-AC review ONLY (chat messages all AFTER AC timestamp -> preAcUserTurns=0, unverified!)
+      { date: '2026-12-20', timestamp: '2026-12-20T14:00:00+08:00', platform: '信奥李拜天', pid: '9003', title: '仅AC后复盘题C', verdict: 'AC', score: 100, source: 'oilibaitian' },
+      // (d) Parent-audited L1 independent AC
+      { date: '2026-12-20', timestamp: '2026-12-20T18:00:00+08:00', platform: '信奥李拜天', pid: '9004', title: '家长核验L1题D', verdict: 'AC', score: 100, source: 'oilibaitian' },
+    ]
+    const solved = [
+      { date: '2026-12-21', timestamp: '2026-12-21T15:00:00+08:00', platform: '好吧(cpptrain)', pid: '1694', title: '好吧编程题1694', attempts: 1, source: 'haoba', tags: [] },
+      { date: '2026-12-20', timestamp: '2026-12-20T15:00:00+08:00', platform: '信奥李拜天', pid: '9001', title: '无聊天题A', attempts: 1, source: 'oilibaitian', tags: [] },
+      { date: '2026-12-20', timestamp: '2026-12-20T16:30:00+08:00', platform: '信奥李拜天', pid: '9002', title: '跨天辅导题B', attempts: 2, source: 'oilibaitian', tags: [] },
+      { date: '2026-12-20', timestamp: '2026-12-20T14:00:00+08:00', platform: '信奥李拜天', pid: '9003', title: '仅AC后复盘题C', attempts: 1, source: 'oilibaitian', tags: [] },
+      { date: '2026-12-20', timestamp: '2026-12-20T18:00:00+08:00', platform: '信奥李拜天', pid: '9004', title: '家长核验L1题D', attempts: 1, source: 'oilibaitian', tags: [] },
+    ]
+    await fs.writeFile(path.join(syncDir, 'all_submissions_timeline.json'), JSON.stringify(allSubs, null, 2), 'utf8')
+    await fs.writeFile(path.join(syncDir, 'solved_timeline.json'), JSON.stringify(solved, null, 2), 'utf8')
+    await fs.writeFile(path.join(syncDir, 'atcoder_chenyanxu_history.json'), '[]', 'utf8')
+    await fs.writeFile(
+      path.join(syncDir, 'atcoder_chenyanxu.json'),
+      JSON.stringify([
+        {
+          id: 900001,
+          epoch_second: Math.floor(Date.parse('2026-12-06T12:00:00+08:00') / 1000),
+          problem_id: 'abc487_c',
+          contest_id: 'abc487',
+          user_id: 'chenyanxu',
+          result: 'AC',
+        },
+      ]),
+      'utf8',
+    )
+    await fs.writeFile(path.join(syncDir, 'abc_contests.json'), '[]', 'utf8')
+    await fs.writeFile(path.join(syncDir, 'oilibaitian_activities.json'), '[]', 'utf8')
+
+    // Chats for 9002 (cross-day) & 9003 (post-AC only)
+    const crossDayMsgs = []
+    for (let i = 1; i <= 10; i++) {
+      crossDayMsgs.push({ role: 'user', text: `9002 跨天辅导题B 问${i}`, ts: `2026-12-20T16:${String(i).padStart(2, '0')}:00+08:00` })
+      crossDayMsgs.push({ role: 'assistant', text: `提示${i}`, ts: `2026-12-20T16:${String(i).padStart(2, '0')}:30+08:00` })
+    }
+    for (let i = 1; i <= 5; i++) {
+      crossDayMsgs.push({ role: 'user', text: `9002 AC后复盘${i}`, ts: `2026-12-21T10:${String(i).padStart(2, '0')}:00+08:00` })
+      crossDayMsgs.push({ role: 'assistant', text: `复盘回复${i}`, ts: `2026-12-21T10:${String(i).padStart(2, '0')}:30+08:00` })
+    }
+    await fs.writeFile(
+      path.join(chatDir, '2026-12-20-9002.json'),
+      JSON.stringify({
+        id: '2026-12-20-9002',
+        title: '探索建模 · 跨天辅导题B (#9002)',
+        mode: 'coach',
+        activeProbKey: 'oilibaitian:9002',
+        turns: 15,
+        createdAt: '2026-12-20T16:00:00+08:00',
+        updatedAt: '2026-12-21T10:10:00+08:00',
+        messages: crossDayMsgs,
+      }),
+      'utf8',
+    )
+    const postAcOnlyMsgs = []
+    for (let i = 1; i <= 6; i++) {
+      postAcOnlyMsgs.push({ role: 'user', text: `9003 仅AC后复盘题C 复盘${i}`, ts: `2026-12-20T19:${String(i).padStart(2, '0')}:00+08:00` })
+      postAcOnlyMsgs.push({ role: 'assistant', text: `复盘回复${i}`, ts: `2026-12-20T19:${String(i).padStart(2, '0')}:30+08:00` })
+    }
+    await fs.writeFile(
+      path.join(chatDir, '2026-12-20-9003.json'),
+      JSON.stringify({
+        id: '2026-12-20-9003',
+        title: '复盘 · 仅AC后复盘题C (#9003)',
+        mode: 'coach',
+        activeProbKey: 'oilibaitian:9003',
+        turns: 6,
+        createdAt: '2026-12-20T19:00:00+08:00',
+        updatedAt: '2026-12-20T19:10:00+08:00',
+        messages: postAcOnlyMsgs,
+      }),
+      'utf8',
+    )
+
+    // Review center valid chain for abc486_c (history -> tell -> confirm) to verify review_events parsing without breaking review-center.js replay!
+    const evH = '11111111-1111-4111-8111-111111111111'
+    const evT = '22222222-2222-4222-8222-222222222222'
+    const evC = '33333333-3333-4333-8333-333333333333'
+    const revWinDir = path.join(tmpDir, 'training', 'review_events', 'win')
+    await fs.mkdir(revWinDir, { recursive: true })
+    await fs.writeFile(
+      path.join(revMacDir, `${evH}.json`),
+      JSON.stringify({ id: evH, prev: 'root', contest: 'abc486', action: 'history', pid: 'abc486_c', day: '2026-12-10', proof: 900002, at: Date.parse('2026-12-10T12:00:00+08:00') }) + '\n',
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(revWinDir, `${evT}.json`),
+      JSON.stringify({ id: evT, prev: evH, contest: 'abc486', action: 'tell', at: Date.parse('2026-12-22T10:00:00+08:00') }) + '\n',
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(revMacDir, `${evC}.json`),
+      JSON.stringify({ id: evC, prev: evT, contest: 'abc486', action: 'confirm', at: Date.parse('2026-12-22T11:00:00+08:00') }) + '\n',
+      'utf8',
+    )
+
+    // Quiz progress:
+    // - mock-202603 selectedSubstitutes: { t1: '786' (already solved!), t2: '2700' (unseen!) }
+    // - geoQuadPilot retest: ONLY 1 of 3 passed -> geoQuadRetestDone MUST be false!
+    // - objClearedAttempts: #2718 cleared 5/5 on rec-2718-1; #1694 cleared 8 on rec-1694-old ONLY (NOT rec-1694-new!)
+    // - independenceAudits: explicit parent L1 audit for oilibaitian:9004
+    const initQuizProg = {
+      mockSessions: {
+        'mock-202603': {
+          status: 'idle',
+          selectedSubstitutes: { t1: '786', t2: '2700' },
+        },
+      },
+      objCleared: {},
+      objClearedAttempts: {
+        '2718': {
+          'rec-2718-1': { '1': '2026-12-16T08:00:00Z', '2': '2026-12-16T08:01:00Z', '3': '2026-12-16T08:02:00Z', '4': '2026-12-16T08:03:00Z', '5': '2026-12-16T08:04:00Z' },
+        },
+        '1694': {
+          'rec-1694-old': { '1': '2026-12-15T10:00:00Z', '2': '2026-12-15T10:01:00Z', '3': '2026-12-15T10:02:00Z', '5': '2026-12-15T10:03:00Z', '7': '2026-12-15T10:04:00Z', '9': '2026-12-15T10:05:00Z', '12': '2026-12-15T10:06:00Z', '18': '2026-12-15T10:07:00Z' },
+        },
+      },
+      geoQuadPilot: {
+        stage1CompletedDate: '2026-12-15',
+        retest: {
+          'gq-r1-c1': { passed: true, date: '2026-12-21' },
+        },
+      },
+      independenceAudits: {
+        '9004': { level: 'L1', note: '家长全程核验零提示独立 AC' },
+      },
+      retestRecords: {
+        'oilibaitian-9002': { status: 'passed', evidence: 'parent_verified', ts: '2026-12-22T11:00:00+08:00' },
+      },
+      combinatorics: { practice: {} },
+    }
+    await fs.writeFile(path.join(tmpDir, 'training', 'quiz_progress.json'), JSON.stringify(initQuizProg, null, 2), 'utf8')
+
+    // Daily plan: today manual plan with mockConfig (150m, objSuggested 35m, reservedSlots 1345/2700) + mock_slot_score item
+    const todayIso = new Date().toLocaleDateString('sv-SE')
+    const initDailyPlan = {
+      version: 1,
+      plans: [
+        {
+          date: todayIso,
+          title: '全真模考日',
+          goal: '模考真实计分验证',
+          totalMinutes: 150,
+          mockConfig: {
+            mockId: 'mock-202603',
+            durationMinutes: 150,
+            objSuggestedMinutes: 35,
+            reservedSlots: { t1: '1345', t2: '2700' },
+          },
+          items: [
+            {
+              id: 'mock-obj-2269-check',
+              order: 1,
+              title: '全真模考客观卷 #2269',
+              category: 'objective',
+              estMinutes: 35,
+              required: true,
+              check: { type: 'mock_slot_score', mockId: 'mock-202603', slot: 'obj', pid: '2269', targetScore: 40 },
+              action: { kind: 'gesp8_tab', subTab: 'mock' },
+            },
+          ],
+        },
+      ],
+    }
+    await fs.writeFile(path.join(tmpDir, 'profile', 'daily_plan.json'), JSON.stringify(initDailyPlan, null, 2), 'utf8')
+    for (const fn of ['student_profile.md', 'thinking_profile.md', 'habits_and_bugs.md', 'skill_matrix.md']) {
+      const extra =
+        fn === 'thinking_profile.md'
+          ? '\n## 二、 待闭卷复测题\n- [x] `atcoder abc487_c`（2026-12-06 闭卷重写 AC 通过）\n'
+          : ''
+      await fs.writeFile(
+        path.join(profDir, fn),
+        `# ${fn}\n\n<!-- AUTO-DAILY-SNAPSHOT:START -->\n<!-- AUTO-DAILY-SNAPSHOT:END -->\n${extra}`,
+        'utf8',
+      )
+    }
+
+    const routes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const d = cb()
+                if (typeof d === 'function') disposers.push(d)
+              },
+              webServer: { register: ({ path: p, handler }) => routes.set(p, handler) },
+            })
+          }
+        },
+      },
+      { workspace: tmpDir, enablePrewarm: false },
+    )
+    const getOverview = async () => {
+      const { res, json } = makeRes()
+      await routes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), res)
+      return json().data
+    }
+    const postQp = async (body) => {
+      const { res, out, json } = makeRes()
+      await routes.get('/dsh-oi-coach/api/quiz-progress')(makeReq('POST', '/dsh-oi-coach/api/quiz-progress', body), res)
+      return { status: out.status, body: json() }
+    }
+
+    // === Check P1·01: No substitute collision, no reserved leak in recommendedNext, swap_slots works before start ===
+    const ov1 = await getOverview()
+    const m1 = ov1.gesp8.mockSuites.find((s) => s.id === 'mock-202603')
+    assert.equal(m1.plannedDurationMinutes, 150, 'mock-202603 must inherit plannedDurationMinutes=150 from daily_plan.json')
+    assert.equal(m1.objSuggestedMinutes, 35, 'mock-202603 must inherit objSuggestedMinutes=35 from daily_plan.json')
+    assert.equal(m1.t1.pid, '786')
+    assert.equal(m1.t2.pid, '2700')
+    assert.equal(m1.t1.substitute?.pid, '1345', 'T1 substitute candidate must be #1345 (must NOT collide with T2 #2700!)')
+    assert.notEqual(m1.t1.substitute?.pid, m1.t2.pid, 'T1 substitute candidate must never equal active T2 pid')
+    assert.deepEqual(ov1.gesp8.recommendedNext, [], 'recommendedNext MUST stay empty when all remaining GESP8 problems are reserved for mock!')
+    assert.equal(ov1.gesp8.summary.allRemainingReservedForMock, true, 'allRemainingReservedForMock must be true')
+
+    // Switch T1 to #1345 -> verify T1=1345, T2=2700; then swap_slots -> verify T1=2700, T2=1345; swap back -> T1=1345, T2=2700
+    const rSw1 = await postQp({ mockSessionAction: { action: 'select_substitute', mockId: 'mock-202603', slot: 't1', pid: '1345' } })
+    assert.equal(rSw1.status, 200)
+    const rSwap1 = await postQp({ mockSessionAction: { action: 'swap_slots', mockId: 'mock-202603' } })
+    assert.equal(rSwap1.status, 200)
+    assert.equal(rSwap1.body.mockSessions['mock-202603'].selectedSubstitutes.t1, '2700')
+    assert.equal(rSwap1.body.mockSessions['mock-202603'].selectedSubstitutes.t2, '1345')
+    const rSwap2 = await postQp({ mockSessionAction: { action: 'swap_slots', mockId: 'mock-202603' } })
+    assert.equal(rSwap2.status, 200)
+    assert.equal(rSwap2.body.mockSessions['mock-202603'].selectedSubstitutes.t1, '1345')
+    assert.equal(rSwap2.body.mockSessions['mock-202603'].selectedSubstitutes.t2, '2700')
+
+    // === Check P1·03 (before start): pre-exam #2269 44/50 submission MUST NOT pass mock_slot_score ===
+    const mockItemPre = ov1.dailyPlan.activePlan.items.find((i) => i.id === 'mock-obj-2269-check')
+    assert.equal(mockItemPre.done, false, 'Pre-exam #2269 44/50 must NOT mark mock_slot_score done before start!')
+
+    // === Check P2·05 (Node side): regular_latest_3 avg = (28 + 20 + 42) / 3 = 30.0 (NOT including mock #2632=46, and #1760 40/100=20/50!) ===
+    assert.equal(ov1.gesp8.summary.objRecentAvg50, 30, `Expected Node objRecentAvg50=30.0 ((28+20+42)/3), got ${ov1.gesp8.summary.objRecentAvg50}`)
+    assert.equal(ov1.gesp8.summary.objRecentAvgBasis, 'regular_latest_3')
+    const p1760Node = ov1.gesp8.objectivePapers.find((p) => p.pid === '1760')
+    assert.equal(p1760Node.latestScaled, 20, 'Node must scale #1760 40/100 to 20/50')
+    const p1694Node = ov1.gesp8.objectivePapers.find((p) => p.pid === '1694')
+    assert.equal(p1694Node.remainingWrongCount, 4, 'Node #1694 new retest must have 4 remaining wrongs (old attempt cleared must not bleed)')
+
+    // === Check P2·06: Manual daily plan preserves dueReviewReminder WITHOUT inflating requiredTotal ===
+    assert.equal(ov1.dailyPlan.activePlan.summary.requiredTotal, 1, 'dueReviewReminder must NOT inflate manual plan requiredTotal')
+    assert.ok(
+      ov1.dailyPlan.dueReviewReminder &&
+        ov1.dailyPlan.dueReviewReminder.pid === 'ABC487_C' &&
+        ov1.dailyPlan.dueReviewReminder.manualPlanActive === true &&
+        ov1.dailyPlan.dueReviewReminder.canSchedule === true,
+      `Expected overdue ABC487_C dueReviewReminder on manual plan, got ${JSON.stringify(ov1.dailyPlan.dueReviewReminder)}`,
+    )
+    // Auto-generated plan that ALREADY includes the review_center_item card MUST NOT emit a duplicate dueReviewReminder!
+    const autoDupPlan = pluginMod.evaluateDailyPlanData({ version: 1, plans: [] }, {
+      todayStr: todayIso,
+      data: { reviewCenter: ov1.reviewCenter, gesp8: ov1.gesp8 },
+      solved: [],
+      allSubs: [],
+      quizProgress: {},
+      isChildPlatform: false,
+    })
+    assert.ok(
+      autoDupPlan.activePlan?.items?.some((it) => it.checkType === 'review_center_item'),
+      'Auto-generated plan should include review_center_item when ABC487_C is due',
+    )
+    assert.equal(
+      autoDupPlan.dueReviewReminder,
+      null,
+      'Auto-generated plan already showing review_center_item MUST NOT emit duplicate dueReviewReminder',
+    )
+    // Already-served review item (step=told today) MUST NOT emit a deferrable dueReviewReminder
+    const servedPlan = pluginMod.evaluateDailyPlanData(initDailyPlan, {
+      todayStr: todayIso,
+      data: {
+        gesp8: ov1.gesp8,
+        reviewCenter: {
+          today: todayIso,
+          served: true,
+          mainId: undefined,
+          items: [{ id: 'checked-abc487_c-2026-12-06', contest: 'abc487', pid: 'abc487_c', step: 'told', changed: todayIso, due: '2026-12-12', actions: ['confirm'] }],
+        },
+      },
+      solved: [],
+      allSubs: [],
+      quizProgress: {},
+      isChildPlatform: false,
+    })
+    assert.equal(servedPlan.dueReviewReminder, null, 'Already-served (step=told) review item MUST NOT emit deferrable dueReviewReminder')
+
+    // Defer ABC487_C via review-center API (using real schedule schema: contest + id + day) -> reminder disappears
+    const { res: rDef, out: oDef } = makeRes()
+    await routes.get('/dsh-oi-coach/api/review-center')(
+      makeReq('POST', '/dsh-oi-coach/api/review-center', {
+        action: 'schedule',
+        contest: ov1.dailyPlan.dueReviewReminder.contest,
+        id: ov1.dailyPlan.dueReviewReminder.itemId,
+        day: ov1.dailyPlan.dueReviewReminder.suggestedPostExamDate,
+      }),
+      rDef,
+    )
+    assert.equal(oDef.status, 200)
+    const ovDeferred = await getOverview()
+    assert.equal(ovDeferred.dailyPlan.dueReviewReminder, null, 'Deferring overdue review item via schedule must clear dueReviewReminder')
+
+    // === Check P1·02 & P1·03: Start mock (inherits 150m), lock slots, reject active/expired/finished swaps, strict in-window scoring, pid mismatch guard, idempotent finish, archive reset ===
+    const rStart = await postQp({ mockSessionAction: { action: 'start', mockId: 'mock-202603' } })
+    assert.equal(rStart.status, 200)
+    const sess = rStart.body.mockSessions['mock-202603']
+    assert.equal(sess.durationMinutes, 150, 'Default start duration must inherit 150m from daily_plan.json mockConfig')
+    assert.equal(sess.slots.t1.pid, '1345')
+    assert.equal(sess.slots.t2.pid, '2700')
+    // Active session MUST reject select_substitute, swap_slots, and duplicate start
+    assert.equal((await postQp({ mockSessionAction: { action: 'select_substitute', mockId: 'mock-202603', slot: 't1', pid: '786' } })).status, 400, 'Must reject select_substitute during active mock')
+    assert.equal((await postQp({ mockSessionAction: { action: 'swap_slots', mockId: 'mock-202603' } })).status, 400, 'Must reject swap_slots during active mock')
+    assert.equal((await postQp({ mockSessionAction: { action: 'start', mockId: 'mock-202603' } })).status, 400, 'Must reject duplicate start without reset')
+
+    // Post-window (+181m) #2269 44/50 submission MUST NOT satisfy mock_slot_score
+    const postWinIso = new Date(Date.parse(sess.endsAt) + 1860_000).toISOString()
+    await fs.writeFile(
+      path.join(syncDir, 'oilibaitian_uid79_records.json'),
+      JSON.stringify([...oiRecords, { _id: 'rec-2269-after', pid: '2269', status: 2, score: 44, judgeAt: postWinIso }], null, 2),
+      'utf8',
+    )
+    const ovAfterOut = await getOverview()
+    assert.equal(
+      ovAfterOut.dailyPlan.activePlan.items.find((i) => i.id === 'mock-obj-2269-check').done,
+      false,
+      'Out-of-window (+post-end) #2269 44/50 must NOT pass mock_slot_score!',
+    )
+
+    // In-window (+30m) #2269 42/50 submission MUST satisfy mock_slot_score, while wrong check.pid MUST NOT!
+    const inWinIso = new Date(Date.parse(sess.startedAt) + 30 * 60_000).toISOString()
+    await fs.writeFile(
+      path.join(syncDir, 'oilibaitian_uid79_records.json'),
+      JSON.stringify([...oiRecords, { _id: 'rec-2269-in', pid: '2269', status: 2, score: 42, judgeAt: inWinIso }], null, 2),
+      'utf8',
+    )
+    const ovInWin = await getOverview()
+    assert.equal(
+      ovInWin.dailyPlan.activePlan.items.find((i) => i.id === 'mock-obj-2269-check').done,
+      true,
+      'In-window #2269 42/50 MUST pass mock_slot_score!',
+    )
+    const mismatchPlan = pluginMod.evaluateDailyPlanData(
+      {
+        version: 1,
+        plans: [
+          {
+            date: todayIso,
+            title: 'pid校验测试',
+            items: [
+              {
+                id: 'wrong-pid-mock',
+                title: '错题号校验',
+                required: true,
+                check: { type: 'mock_slot_score', mockId: 'mock-202603', slot: 'obj', pid: '2632', targetScore: 40 },
+              },
+            ],
+          },
+        ],
+      },
+      { todayStr: todayIso, data: ovInWin, solved: [], allSubs: [], quizProgress: {}, isChildPlatform: false },
+    )
+    assert.equal(
+      mismatchPlan.activePlan.items[0].done,
+      false,
+      'mock_slot_score MUST reject when active slot pid (#2269) != check.pid (#2632)',
+    )
+
+    // Expired active session (endsAt in the past) must ALSO reject select_substitute & swap_slots
+    const qpPath = path.join(tmpDir, 'training', 'quiz_progress.json')
+    const qpExp = JSON.parse(await fs.readFile(qpPath, 'utf8'))
+    qpExp.mockSessions['mock-202603'].endsAt = new Date(Date.now() - 60_000).toISOString()
+    await fs.writeFile(qpPath, JSON.stringify(qpExp, null, 2), 'utf8')
+    assert.equal((await postQp({ mockSessionAction: { action: 'select_substitute', mockId: 'mock-202603', slot: 't1', pid: '786' } })).status, 400, 'Must reject select_substitute on expired mock')
+    assert.equal((await postQp({ mockSessionAction: { action: 'swap_slots', mockId: 'mock-202603' } })).status, 400, 'Must reject swap_slots on expired mock')
+
+    // Finish must be idempotent (calling finish twice preserves original finishedAt)
+    const rFin1 = await postQp({ mockSessionAction: { action: 'finish', mockId: 'mock-202603' } })
+    const finAt1 = rFin1.body.mockSessions['mock-202603'].finishedAt
+    await new Promise((r) => setTimeout(r, 15))
+    const rFin2 = await postQp({ mockSessionAction: { action: 'finish', mockId: 'mock-202603' } })
+    assert.equal(rFin2.body.mockSessions['mock-202603'].finishedAt, finAt1, 'Repeated finish must be idempotent and preserve original finishedAt')
+
+    // Reset with reason must archive the voided session in mockSessionArchive
+    const rReset = await postQp({ mockSessionAction: { action: 'reset', mockId: 'mock-202603', reason: '测试作废归档' } })
+    assert.equal(rReset.status, 200)
+    assert.ok(
+      Array.isArray(rReset.body.mockSessionArchive) &&
+        rReset.body.mockSessionArchive.length === 1 &&
+        rReset.body.mockSessionArchive[0].reason === '测试作废归档',
+      'Resetting a started mock must append an audit record to mockSessionArchive',
+    )
+
+    // === Check P1·04 & P2·05 (Python side): L1-L4 honesty, timestamp cutoff, retest separation, 100-pt scaling, geoQuad 3/3 ===
+    const pyCheck = `
+import json, sys
+from pathlib import Path
+
+repo = Path(${JSON.stringify(REPO_ROOT)})
+tmp_root = Path(${JSON.stringify(tmpDir)})
+sys.path.insert(0, str(repo / "scripts"))
+import update_daily_profile as udp
+
+udp.update_workspace_profile(tmp_root, as_of_date="2026-12-23")
+snap = json.loads((tmp_root / "profile" / "capability_snapshot.json").read_text(encoding="utf-8"))
+
+# 1. P2·05 exact parity with Node: regular_latest_3 = (28 + 20 + 42) / 3 = 30.0
+g8 = snap["gesp8Readiness"]
+assert g8["objRecent3Avg50"] == 30.0, f"Expected Python objRecent3Avg50=30.0, got {g8['objRecent3Avg50']}"
+assert g8["objRecent3AvgBasis"] == "regular_latest_3"
+assert g8["objPapersAttempted"] == 3, f"Expected 3 regular objective papers (mock #2632 excluded), got {g8['objPapersAttempted']}"
+assert g8["objMockAttempted"] == 1, f"Expected 1 mock paper attempted, got {g8['objMockAttempted']}"
+assert g8["objLatestBatchFullyClearedCount"] == 1, f"Expected only #2718 fully cleared on latest batch, got {g8['objLatestBatchFullyClearedCount']}"
+assert g8["objLatestBatchRemainingWrongTotal"] == 10, f"Expected 10 remaining wrongs (6 on #1760 + 4 on #1694 new), got {g8['objLatestBatchRemainingWrongTotal']}"
+assert g8["objRetestPassedCount"] == 1, f"Expected 1 objective retest passed (#1694), got {g8['objRetestPassedCount']}"
+# GeoQuad 1/3 passed -> geoQuadRetestDone MUST be False!
+assert g8["geoQuadRetestPassed"] == 1 and g8["geoQuadRetestTotal"] == 3 and g8["geoQuadRetestDone"] is False, f"1/3 geoQuad retest must NOT be done: {g8}"
+
+# 2. P1·04 L1-L4 honesty, per-message timestamp truncation, platform isolation & retest separation
+items = {str(it["pid"]): it for it in snap["recent14dAcBreakdown"]["items"]}
+assert "1694" in items and items["1694"]["platform"] == "好吧(cpptrain)", "Non-oilibaitian pid 1694 must remain a programming AC, not swallowed as objective paper"
+assert items["9001"]["classification"] == "unverified" and items["9001"]["evidenceLevel"] == "unverified", f"0-chat AC must be unverified: {items['9001']}"
+assert items["9002"]["classification"] == "heavy_guided" and items["9002"]["matchedUserTurns"] == 10 and items["9002"]["postAcReviewTurns"] == 5, f"Cross-day chat must split 10 pre-AC vs 5 post-AC turns: {items['9002']}"
+assert items["9002"]["subsequentRetest"]["passed"] is True and items["9002"]["needsDelayedRetest"] is False, f"9002 closed-book retest pass must be tracked separately without overwriting heavy_guided: {items['9002']}"
+assert items["9003"]["classification"] == "unverified" and items["9003"]["matchedUserTurns"] == 0 and items["9003"]["postAcReviewTurns"] == 6, f"Post-AC-only chat must NOT inflate pre-AC guidance: {items['9003']}"
+assert items["9004"]["classification"] == "confirmed_independent" and items["9004"]["evidenceLevel"] == "L1", f"Explicit parent L1 audit must yield confirmed_independent: {items['9004']}"
+assert "abc486_c" in udp._load_review_center_retests(tmp_root), "Valid review-center confirm chain must be parsed by _load_review_center_retests"
+assert "零求助独立" not in snap["coachBrief"], f"coachBrief must never claim 零求助独立: {snap['coachBrief']}"
+
+# 3. GeoQuad 3/3 passed -> geoQuadRetestDone becomes True
+qp_p = tmp_root / "training" / "quiz_progress.json"
+qp_d = json.loads(qp_p.read_text(encoding="utf-8"))
+qp_d["geoQuadPilot"]["retest"]["gq-r1-c2"] = {"passed": True, "date": "2026-12-22"}
+qp_p.write_text(json.dumps(qp_d, ensure_ascii=False, indent=2), encoding="utf-8")
+udp.update_workspace_profile(tmp_root, as_of_date="2026-12-23")
+snap2 = json.loads((tmp_root / "profile" / "capability_snapshot.json").read_text(encoding="utf-8"))
+assert snap2["gesp8Readiness"]["geoQuadRetestPassed"] == 2 and snap2["gesp8Readiness"]["geoQuadRetestDone"] is False, "2/3 geoQuad retest must still be False"
+
+qp_d["geoQuadPilot"]["retest"]["gq-r1-c3"] = {"passed": True, "date": "2026-12-23"}
+qp_p.write_text(json.dumps(qp_d, ensure_ascii=False, indent=2), encoding="utf-8")
+udp.update_workspace_profile(tmp_root, as_of_date="2026-12-23")
+snap3 = json.loads((tmp_root / "profile" / "capability_snapshot.json").read_text(encoding="utf-8"))
+assert snap3["gesp8Readiness"]["geoQuadRetestPassed"] == 3 and snap3["gesp8Readiness"]["geoQuadRetestDone"] is True, "3/3 geoQuad retest must be True"
+print("V1627_PY_OK")
+`
+    const pyBin = existsSync('/opt/homebrew/bin/python3.14') ? '/opt/homebrew/bin/python3.14' : process.platform === 'win32' ? 'python' : 'python3'
+    const pyRes = execFileSync(pyBin, ['-c', pyCheck], { encoding: 'utf8', timeout: 20_000 })
+    assert.ok(pyRes.includes('V1627_PY_OK'), `Unexpected v1.6.27 Python test output: ${pyRes}`)
+
+    // === Check UI rendering for v1.6.27 (homepage reserve notice, dueReviewReminder Mac vs Win, mock cabin 150m & post-start lock) ===
+    {
+      const prevWin = globalThis.window
+      const prevDoc = globalThis.document
+      const prevFetch = globalThis.fetch
+      const effectCleanups = []
+      const renderClientWithOverview = async (ovPayload) => {
+        let capDef = null
+        globalThis.window = {
+          __ModuleLoader__: { load(def) { capDef = def } },
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          confirm: () => true,
+          localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+          sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        }
+        globalThis.document = {
+          getElementById: () => null,
+          createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {}, focus: () => {} }),
+          head: { appendChild: () => {} },
+          body: { classList: { toggle: () => {}, remove: () => {} } },
+        }
+        globalThis.fetch = async (u) => {
+          const urlObj = new URL(String(u), 'http://localhost')
+          if (urlObj.pathname === '/dsh-oi-coach/api/overview') {
+            return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, data: ovPayload }) }
+          }
+          if (urlObj.pathname === '/dsh-oi-coach/api/chats') {
+            return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, chats: [] }) }
+          }
+          return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true }) }
+        }
+        const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+        new Function(clientCode)()
+        const mockReact = {
+          createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+          useSyncExternalStore: (_sub, getSnap) => getSnap(),
+          useEffect: (fn) => {
+            const cl = fn()
+            if (typeof cl === 'function') effectCleanups.push(cl)
+          },
+          useRef: (init) => ({ current: init }),
+          useState: (init) => [init, () => {}],
+        }
+        const cMod = capDef.factory((id) => (id === 'react' ? mockReact : {}))
+        const cSlots = {}
+        cMod.apply({
+          slots: { inject: (_n, fn) => fn(), register: (m, Cmp) => { cSlots[m.name] = Cmp } },
+          inject: () => {},
+        })
+        let tree = cSlots.main()
+        await findButtons(tree).find((b) => flattenText(b).includes('刷新')).props.onClick()
+        return { cSlots, getTree: () => cSlots.main() }
+      }
+      try {
+        // 1) Pre-start on Mac: dueReviewReminder shows Mac defer button, mock cabin shows 150 分钟 + ⇄ 互换 T1/T2, coach welcome shows allRemainingReservedForMock notice
+        const uiMac = await renderClientWithOverview({ ...ov1, isWindows: false })
+        let t = uiMac.getTree()
+        const dpBtn = findButtons(t).find((b) => flattenText(b).includes('今日任务'))
+        if (dpBtn) { dpBtn.props.onClick(); t = uiMac.getTree() }
+        const dpTxtMac = flattenText(t)
+        assert.ok(dpTxtMac.includes('ABC487_C') && findButtons(t).some((b) => flattenText(b).includes('📅 延期至')), 'Mac Daily Plan must render dueReviewReminder with defer button')
+        const coachBtn = findButtons(t).find((b) => flattenText(b).includes('教练室'))
+        if (coachBtn) { coachBtn.props.onClick(); t = uiMac.getTree() }
+        assert.ok(flattenText(t).includes('剩余八级编程真题已全部预留给全真模考'), 'Coach welcome must render calm reserve notice when allRemainingReservedForMock=true')
+        const g8Btn = findButtons(t).find((b) => flattenText(b).includes('八级冲刺'))
+        g8Btn.props.onClick()
+        t = uiMac.getTree()
+        const mockTabBtn = findButtons(t).find((b) => flattenText(b).includes('全真模考'))
+        mockTabBtn.props.onClick()
+        t = uiMac.getTree()
+        const mockPreTxt = flattenText(t)
+        const preSwapBtns = findButtons(t).filter((b) => flattenText(b).includes('⇄ 互换 T1/T2'))
+        assert.ok(mockPreTxt.includes('150 分钟') && preSwapBtns.length === 2, `Pre-start mock cabin must show 150m planned duration & 2 swap T1/T2 buttons (both mocks idle), got ${preSwapBtns.length}`)
+
+        // 2) Active mock on Windows: dueReviewReminder hides Mac defer button; active mock-202603 locks slots & hides its swap/substitute buttons (only idle mock-202606 keeps swap)
+        const uiWin = await renderClientWithOverview({ ...ovInWin, isWindows: true, dailyPlan: ov1.dailyPlan })
+        let tw = uiWin.getTree()
+        const dpBtnW = findButtons(tw).find((b) => flattenText(b).includes('今日任务'))
+        if (dpBtnW) { dpBtnW.props.onClick(); tw = uiWin.getTree() }
+        const dpTxtWin = flattenText(tw)
+        assert.ok(dpTxtWin.includes('ABC487_C') && !findButtons(tw).some((b) => flattenText(b).includes('📅 延期至')), 'Windows Daily Plan must render dueReviewReminder WITHOUT Mac-only defer button')
+        findButtons(tw).find((b) => flattenText(b).includes('八级冲刺')).props.onClick()
+        tw = uiWin.getTree()
+        findButtons(tw).find((b) => flattenText(b).includes('全真模考')).props.onClick()
+        tw = uiWin.getTree()
+        const mockActTxt = flattenText(tw)
+        const actSwapBtns = findButtons(tw).filter((b) => flattenText(b).includes('⇄ 互换 T1/T2'))
+        assert.ok(mockActTxt.includes('已开考锁定三题与计时'), 'Active mock cabin must display post-start lock banner')
+        assert.equal(actSwapBtns.length, 1, `Active mock-202603 must hide its swap button (only idle mock-202606 retains 1), got ${actSwapBtns.length}`)
+        assert.ok(!mockActTxt.includes('改用未做替补题 #1345'), 'Active mock-202603 must NOT render substitute button')
+      } finally {
+        for (const cl of effectCleanups) {
+          try { cl() } catch { /* ignore */ }
+        }
+        globalThis.window = prevWin
+        globalThis.document = prevDoc
+        globalThis.fetch = prevFetch
+      }
+    }
+  } finally {
+    for (const d of disposers) {
+      try { d() } catch { /* ignore */ }
+    }
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+  return 'v1.6.27 all 6 Codex audit fixes verified (mock reserve/lock/window/duration, L1-L4 honesty & cutoff, Node/Python stats parity, manual-plan dueReviewReminder)'
 })
 
 // Summary
