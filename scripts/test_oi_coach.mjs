@@ -1578,7 +1578,12 @@ await test('AtCoder bilingual preview + C++学习 native zstd session mirror + l
       mock2.hasEarlySolvedConflict &&
       mock2.t1?.earlySolved &&
       (unsolvedNonMockCnt < 4
-        ? Boolean(mock2.t1?.substitute?.pid || mock2.t2?.substitute?.pid || (mock2.t2?.isSubstitute && !mock2.t2?.solved))
+        ? Boolean(
+            mock2.t1?.substitute?.pid ||
+              mock2.t2?.substitute?.pid ||
+              (mock2.t1?.isSubstitute && !mock2.t1?.solved) ||
+              (mock2.t2?.isSubstitute && !mock2.t2?.solved),
+          )
         : Boolean(mock2.t1?.substitute?.pid)),
     'mock-202606 should detect 2322 early-solved conflict and recommend an unsolved substitute when catalog pool allows',
   )

@@ -1,12 +1,12 @@
 {
   "version": 1,
   "asOfDate": "2026-12-24",
-  "updatedAt": "2026-12-24T20:19:20",
+  "updatedAt": "2026-12-24T21:42:06",
   "totals": {
-    "totalSubmissions": 2877,
-    "solvedEntries": 819,
-    "deduplicatedAc": 781,
-    "trueUnsolved": 98
+    "totalSubmissions": 2880,
+    "solvedEntries": 820,
+    "deduplicatedAc": 782,
+    "trueUnsolved": 97
   },
   "atcoder": {
     "atcoderRating": 398,
@@ -18,14 +18,14 @@
   "window7d": {
     "startDate": "2026-12-18",
     "endDate": "2026-12-24",
-    "progSubmissions": 20,
+    "progSubmissions": 23,
     "progAttempted": 10,
     "activeAttempted": 10,
-    "progFirstAcCount": 9,
+    "progFirstAcCount": 10,
     "firstTryAcCount": 5,
-    "firstTryAcRate": 56,
-    "runawayProbs": 2,
-    "runawayRate": 20,
+    "firstTryAcRate": 50,
+    "runawayProbs": 3,
+    "runawayRate": 30,
     "ceCount": 0,
     "tleCount": 0,
     "reCount": 5
@@ -33,14 +33,14 @@
   "window30d": {
     "startDate": "2026-11-25",
     "endDate": "2026-12-24",
-    "progSubmissions": 152,
+    "progSubmissions": 155,
     "progAttempted": 51,
     "activeAttempted": 51,
-    "progFirstAcCount": 50,
+    "progFirstAcCount": 51,
     "firstTryAcCount": 22,
-    "firstTryAcRate": 44,
-    "runawayProbs": 17,
-    "runawayRate": 33,
+    "firstTryAcRate": 43,
+    "runawayProbs": 18,
+    "runawayRate": 35,
     "ceCount": 3,
     "tleCount": 5,
     "reCount": 27
@@ -52,10 +52,18 @@
       "confirmed_independent": 0,
       "unverified": 12,
       "light_guided": 0,
-      "heavy_guided": 3,
+      "light_guided_verified": 0,
+      "light_guided_provisional": 0,
+      "heavy_guided": 4,
+      "heavy_guided_verified": 0,
+      "heavy_guided_provisional": 4,
+      "oral_retest_passed": 0,
+      "variant_retest_passed": 0,
+      "coding_retest_passed": 0,
       "subsequent_retest_passed": 0
     },
     "retestIds": [
+      "2700",
       "1565",
       "1800",
       "5383",
@@ -65,6 +73,55 @@
     "items": [
       {
         "platform": "信奥李拜天",
+        "platformKey": "oilibaitian",
+        "pid": "2700",
+        "title": "[GESP202609 八级]末班车",
+        "acDate": "2026-12-24",
+        "firstAcAt": "2026-12-24T20:30:31.405000+08:00",
+        "attemptsBeforeAc": 4,
+        "matchedUserTurns": 68,
+        "preAcUserTurns": 68,
+        "postAcReviewTurns": 0,
+        "matchedChatIds": [
+          "2026-12-21-92252592"
+        ],
+        "postAcChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "heavy_guided",
+        "evidenceLevel": "L3_L4_provisional",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "多轮引导（待核验跃迁归属/待空白重写复测，暂定）",
+        "retestRequiredInitially": true,
+        "needsDelayedRetest": true,
+        "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": true,
+          "codingCleared": false,
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
+      },
+      {
+        "platform": "信奥李拜天",
+        "platformKey": "oilibaitian",
         "pid": "1565",
         "title": "口袋的天空",
         "acDate": "2026-12-23",
@@ -80,10 +137,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": true,
         "needsDelayedRetest": true,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": true,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -91,6 +167,7 @@
       },
       {
         "platform": "信奥李拜天",
+        "platformKey": "oilibaitian",
         "pid": "2699",
         "title": "[GESP202609 八级]生成树计数",
         "acDate": "2026-12-23",
@@ -106,10 +183,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -117,6 +213,7 @@
       },
       {
         "platform": "信奥李拜天",
+        "platformKey": "oilibaitian",
         "pid": "1800",
         "title": "[GESP202603 八级] 消息查找",
         "acDate": "2026-12-21",
@@ -136,10 +233,29 @@
         "passedByPhoto": false,
         "classification": "heavy_guided",
         "evidenceLevel": "L3_L4_provisional",
-        "label": "多轮引导/待闭卷复测",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "多轮引导（待核验跃迁归属/待空白重写复测，暂定）",
         "retestRequiredInitially": true,
         "needsDelayedRetest": true,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": true,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -147,6 +263,7 @@
       },
       {
         "platform": "信奥李拜天",
+        "platformKey": "oilibaitian",
         "pid": "786",
         "title": "[GESP样题 八级] 区间",
         "acDate": "2026-12-20",
@@ -162,10 +279,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -173,6 +309,7 @@
       },
       {
         "platform": "好吧(cpptrain)",
+        "platformKey": "haoba",
         "pid": "5403",
         "title": "最长连续 X",
         "acDate": "2026-12-19",
@@ -188,10 +325,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -199,6 +355,7 @@
       },
       {
         "platform": "好吧(cpptrain)",
+        "platformKey": "haoba",
         "pid": "5402",
         "title": "第 K 个排列",
         "acDate": "2026-12-19",
@@ -214,10 +371,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -225,6 +401,7 @@
       },
       {
         "platform": "好吧(cpptrain)",
+        "platformKey": "haoba",
         "pid": "5401",
         "title": "国际象棋的初始摆法",
         "acDate": "2026-12-19",
@@ -240,10 +417,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -251,6 +447,7 @@
       },
       {
         "platform": "好吧(cpptrain)",
+        "platformKey": "haoba",
         "pid": "5383",
         "title": "消除",
         "acDate": "2026-12-19",
@@ -268,10 +465,29 @@
         "passedByPhoto": false,
         "classification": "heavy_guided",
         "evidenceLevel": "L3_L4_provisional",
-        "label": "多轮引导/待闭卷复测",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "多轮引导（待核验跃迁归属/待空白重写复测，暂定）",
         "retestRequiredInitially": true,
         "needsDelayedRetest": true,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": true,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -279,6 +495,7 @@
       },
       {
         "platform": "信奥李拜天",
+        "platformKey": "oilibaitian",
         "pid": "1562",
         "title": "[ABC375F] Road Blocked",
         "acDate": "2026-12-19",
@@ -298,10 +515,29 @@
         "passedByPhoto": false,
         "classification": "heavy_guided",
         "evidenceLevel": "L3_L4_provisional",
-        "label": "多轮引导/待闭卷复测",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "多轮引导（待核验跃迁归属/待空白重写复测，暂定）",
         "retestRequiredInitially": true,
         "needsDelayedRetest": true,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": true,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -309,6 +545,7 @@
       },
       {
         "platform": "信奥李拜天",
+        "platformKey": "oilibaitian",
         "pid": "1777",
         "title": "CF1196F K-th Path",
         "acDate": "2026-12-17",
@@ -324,10 +561,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": true,
         "needsDelayedRetest": true,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": true,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -335,6 +591,7 @@
       },
       {
         "platform": "信奥李拜天",
+        "platformKey": "oilibaitian",
         "pid": "792",
         "title": "[GESP202406 八级] 最远点对",
         "acDate": "2026-12-16",
@@ -350,10 +607,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -361,6 +637,7 @@
       },
       {
         "platform": "AtCoder",
+        "platformKey": "atcoder",
         "pid": "abc488_c",
         "title": "abc488_c",
         "acDate": "2026-12-12",
@@ -376,10 +653,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -387,6 +683,7 @@
       },
       {
         "platform": "AtCoder",
+        "platformKey": "atcoder",
         "pid": "abc488_b",
         "title": "abc488_b",
         "acDate": "2026-12-12",
@@ -402,10 +699,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -413,6 +729,7 @@
       },
       {
         "platform": "AtCoder",
+        "platformKey": "atcoder",
         "pid": "abc488_a",
         "title": "abc488_a",
         "acDate": "2026-12-12",
@@ -428,10 +745,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -439,6 +775,7 @@
       },
       {
         "platform": "好吧(cpptrain)",
+        "platformKey": "haoba",
         "pid": "5382",
         "title": "图案匹配",
         "acDate": "2026-12-12",
@@ -454,10 +791,29 @@
         "passedByPhoto": false,
         "classification": "unverified",
         "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
         "label": "未匹配到辅导（独立性待核验）",
         "retestRequiredInitially": false,
         "needsDelayedRetest": false,
         "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
           "passed": false,
           "passedDate": null,
           "evidence": null
@@ -467,7 +823,7 @@
   },
   "habits14d": {
     "modelingSessions": 6,
-    "objReviewSessions": 8,
+    "objReviewSessions": 9,
     "dailyModelingSessions": 2,
     "comboDrillSessions": 16,
     "gateRequestedCount": 3,
@@ -486,9 +842,24 @@
     "objMockAttempted": 2,
     "objClearedPapersCount": 10,
     "objHistClearedPapersCount": 10,
+    "objHistFullClearedCount": 10,
+    "objHistClearedGe5Count": 10,
     "objLatestBatchFullyClearedCount": 9,
     "objLatestBatchRemainingWrongTotal": 4,
+    "objResubmittedAboveTargetCount": 1,
     "objRetestPassedCount": 1,
+    "objRetestEvidenceStatus": "score_only_unverified",
+    "objQualifiedRetests": [
+      {
+        "pid": "1694",
+        "clearedDate": "2026-12-15",
+        "retestDate": "2026-12-21",
+        "priorScaled": 34.0,
+        "retestScaled": 42.0,
+        "cooldownDays": 3,
+        "closedBookEvidence": "score_only_unverified"
+      }
+    ],
     "combinatoricsPassed": 20,
     "combinatoricsTotal": 24,
     "combinatoricsLocked": 0,
@@ -501,20 +872,20 @@
   "fourDimensions": {
     "coding": {
       "status": "improving",
-      "summary": "近30天编程提交 152 次，CE 3 次、TLE 5 次、RE 27 次；近7天1A率 56%（5/9）。"
+      "summary": "近30天编程提交 155 次，CE 3 次、TLE 5 次、RE 27 次；近7天1A率 50%（5/10）。"
     },
     "algorithm": {
       "status": "watch",
-      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 12 题、少量辅导 0 题、多轮引导 3 题（后续闭卷复测通过 0 题，待复测 5 题）。"
+      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 12 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）4 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 6 题）。"
     },
     "math": {
       "status": "improving",
-      "summary": "八级普通客观卷已刷 10/11 套、近3套最新均分 36.7/50（当前批次错题全清 9 套，历史订正≥5题 10 套）；排列组合 20/24 关，几何第1关已完成、隔天复测 0/3 张。"
+      "summary": "八级普通客观卷已刷 10/11 套、近3套最新均分 36.7/50（当前批次全清 9 套，历史整卷清错 10 套，达标延迟复测 1 套[仅成绩可查]）；排列组合 20/24 关，几何第1关已完成、隔天复测 0/3 张。"
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 33%（17/51）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 35%（18/51）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 9 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 12 题、辅导后AC 3 题、闭卷复测通过 0 题），近30天失控连交率 33%（CE 3 / TLE 5）；八级普通客观卷近3套最新均分 36.7/50，排列组合 20/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 10 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 12 题、辅导后AC 4 题、闭卷复测通过 0 题），近30天失控连交率 35%（CE 3 / TLE 5）；八级普通客观卷近3套最新均分 36.7/50，排列组合 20/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
