@@ -4,7 +4,7 @@
   "mode": "coach",
   "subMode": "gesp8-obj-review",
   "objSubmissionKey": "6b2d0c94cff1133b88e40a62",
-  "model": "gpt-6.3-astra",
+  "model": "gpt-6.3-astra-medium",
   "conversationId": null,
   "codexThreadId": "01a2a802-944d-77e0-841b-73ade5851924",
   "codexThreadHostTag": "8c6976e5",
@@ -13,9 +13,9 @@
   "activeProbKey": "2269",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-24T12:24:30.721Z",
-  "updatedAt": "2026-12-24T13:41:40.768Z",
+  "updatedAt": "2026-12-24T13:44:46.888Z",
   "messages": [
     {
       "role": "user",
@@ -156,6 +156,12 @@
       "duration": 20.1,
       "submissionKey": "6b2d0c94cff1133b88e40a62",
       "ts": "2026-12-24T13:41:40.768Z"
+    },
+    {
+      "role": "user",
+      "text": "6-1=5",
+      "submissionKey": "6b2d0c94cff1133b88e40a62",
+      "ts": "2026-12-24T13:44:46.888Z"
     }
   ]
 }
