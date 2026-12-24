@@ -27,9 +27,9 @@
   "coachBrake": {
     "turnsLeft": 0
   },
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-21T13:52:00.136Z",
-  "updatedAt": "2026-12-23T14:10:59.258Z",
+  "updatedAt": "2026-12-24T12:20:34.965Z",
   "messages": [
     {
       "role": "user",
@@ -798,6 +798,11 @@
       "model": "gpt-6.3-astra",
       "duration": 29.7,
       "ts": "2026-12-23T14:10:59.258Z"
+    },
+    {
+      "role": "user",
+      "text": "2147483647 4 3\n0 2147483647 10\n2 0 2147483647",
+      "ts": "2026-12-24T12:20:34.965Z"
     }
   ]
 }
