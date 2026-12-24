@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "asOfDate": "2026-12-23",
-  "updatedAt": "2026-12-23T18:17:15",
+  "asOfDate": "2026-12-24",
+  "updatedAt": "2026-12-24T20:19:20",
   "totals": {
-    "totalSubmissions": 2874,
+    "totalSubmissions": 2877,
     "solvedEntries": 819,
     "deduplicatedAc": 781,
-    "trueUnsolved": 96
+    "trueUnsolved": 98
   },
   "atcoder": {
     "atcoderRating": 398,
@@ -16,41 +16,41 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-17",
-    "endDate": "2026-12-23",
-    "progSubmissions": 28,
+    "startDate": "2026-12-18",
+    "endDate": "2026-12-24",
+    "progSubmissions": 20,
     "progAttempted": 10,
     "activeAttempted": 10,
-    "progFirstAcCount": 10,
+    "progFirstAcCount": 9,
     "firstTryAcCount": 5,
-    "firstTryAcRate": 50,
-    "runawayProbs": 3,
-    "runawayRate": 30,
-    "ceCount": 1,
+    "firstTryAcRate": 56,
+    "runawayProbs": 2,
+    "runawayRate": 20,
+    "ceCount": 0,
     "tleCount": 0,
-    "reCount": 6
+    "reCount": 5
   },
   "window30d": {
-    "startDate": "2026-11-24",
-    "endDate": "2026-12-23",
-    "progSubmissions": 150,
-    "progAttempted": 50,
-    "activeAttempted": 50,
+    "startDate": "2026-11-25",
+    "endDate": "2026-12-24",
+    "progSubmissions": 152,
+    "progAttempted": 51,
+    "activeAttempted": 51,
     "progFirstAcCount": 50,
     "firstTryAcCount": 22,
     "firstTryAcRate": 44,
     "runawayProbs": 17,
-    "runawayRate": 34,
+    "runawayRate": 33,
     "ceCount": 3,
     "tleCount": 5,
     "reCount": 27
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-10",
-    "endDate": "2026-12-23",
+    "startDate": "2026-12-11",
+    "endDate": "2026-12-24",
     "counts": {
       "confirmed_independent": 0,
-      "unverified": 13,
+      "unverified": 12,
       "light_guided": 0,
       "heavy_guided": 3,
       "subsequent_retest_passed": 0
@@ -462,32 +462,6 @@
           "passedDate": null,
           "evidence": null
         }
-      },
-      {
-        "platform": "信奥李拜天",
-        "pid": "2831",
-        "title": "[ABC156D] Bouquet",
-        "acDate": "2026-12-10",
-        "firstAcAt": "2026-12-10T18:42:28.430000+08:00",
-        "attemptsBeforeAc": 5,
-        "matchedUserTurns": 0,
-        "preAcUserTurns": 0,
-        "postAcReviewTurns": 0,
-        "matchedChatIds": [],
-        "postAcChatIds": [],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "unverified",
-        "evidenceLevel": "unverified",
-        "label": "未匹配到辅导（独立性待核验）",
-        "retestRequiredInitially": false,
-        "needsDelayedRetest": false,
-        "subsequentRetest": {
-          "passed": false,
-          "passedDate": null,
-          "evidence": null
-        }
       }
     ]
   },
@@ -509,7 +483,7 @@
     "objPapersTotal": 11,
     "objRecent3Avg50": 36.7,
     "objRecent3AvgBasis": "regular_latest_3",
-    "objMockAttempted": 1,
+    "objMockAttempted": 2,
     "objClearedPapersCount": 10,
     "objHistClearedPapersCount": 10,
     "objLatestBatchFullyClearedCount": 9,
@@ -527,11 +501,11 @@
   "fourDimensions": {
     "coding": {
       "status": "improving",
-      "summary": "近30天编程提交 150 次，CE 3 次、TLE 5 次、RE 27 次；近7天1A率 50%（5/10）。"
+      "summary": "近30天编程提交 152 次，CE 3 次、TLE 5 次、RE 27 次；近7天1A率 56%（5/9）。"
     },
     "algorithm": {
       "status": "watch",
-      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 13 题、少量辅导 0 题、多轮引导 3 题（后续闭卷复测通过 0 题，待复测 5 题）。"
+      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 12 题、少量辅导 0 题、多轮引导 3 题（后续闭卷复测通过 0 题，待复测 5 题）。"
     },
     "math": {
       "status": "improving",
@@ -539,8 +513,8 @@
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 34%（17/50）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 33%（17/51）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 10 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 13 题、辅导后AC 3 题、闭卷复测通过 0 题），近30天失控连交率 34%（CE 3 / TLE 5）；八级普通客观卷近3套最新均分 36.7/50，排列组合 20/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 9 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 12 题、辅导后AC 3 题、闭卷复测通过 0 题），近30天失控连交率 33%（CE 3 / TLE 5）；八级普通客观卷近3套最新均分 36.7/50，排列组合 20/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
