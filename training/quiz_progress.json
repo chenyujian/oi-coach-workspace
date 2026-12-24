@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-24T11:51:59.478Z",
+  "updatedAt": "2026-12-24T12:04:18.990Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -573,8 +573,7 @@
   "mockSessions": {
     "mock-202606": {
       "selectedSubstitutes": {
-        "t1": "2699",
-        "t2": "801"
+        "t1": "801"
       }
     },
     "mock-202603": {
