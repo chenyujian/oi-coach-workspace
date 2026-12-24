@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -56,7 +57,13 @@ DEFAULT_OBJECTIVE_PAPER_META: dict[str, dict[str, Any]] = {
 }
 
 
-def _load_shared_objective_meta(repo_root: Path | None = None) -> dict[str, dict[str, Any]]:
+DEFAULT_RETEST_POLICY: dict[str, int] = {
+    "cooldownDays": 3,
+    "targetScore50": 42,
+}
+
+
+def _load_shared_objective_config(repo_root: Path | None = None) -> tuple[dict[str, dict[str, Any]], dict[str, int]]:
     candidates: list[Path] = []
     if repo_root is not None:
         candidates.append(repo_root / "plugins" / "dsh-oi-coach" / "gesp8_objective_meta.json")
@@ -66,6 +73,11 @@ def _load_shared_objective_meta(repo_root: Path | None = None) -> dict[str, dict
             try:
                 raw = json.loads(p.read_text(encoding="utf-8"))
                 papers = raw.get("objectivePapers") if isinstance(raw, dict) else None
+                policy_raw = raw.get("retestPolicy") if isinstance(raw, dict) else None
+                policy = {
+                    "cooldownDays": max(1, int((policy_raw or {}).get("cooldownDays") or DEFAULT_RETEST_POLICY["cooldownDays"])),
+                    "targetScore50": max(20, min(50, int((policy_raw or {}).get("targetScore50") or DEFAULT_RETEST_POLICY["targetScore50"]))),
+                }
                 if isinstance(papers, list) and papers:
                     out: dict[str, dict[str, Any]] = {}
                     for item in papers:
@@ -77,10 +89,25 @@ def _load_shared_objective_meta(repo_root: Path | None = None) -> dict[str, dict
                             "maxScore": int(item.get("maxScore") or 50),
                         }
                     if out:
-                        return out
+                        return out, policy
             except Exception:
                 pass
-    return dict(DEFAULT_OBJECTIVE_PAPER_META)
+    return dict(DEFAULT_OBJECTIVE_PAPER_META), dict(DEFAULT_RETEST_POLICY)
+
+
+def _load_shared_objective_meta(repo_root: Path | None = None) -> dict[str, dict[str, Any]]:
+    return _load_shared_objective_config(repo_root)[0]
+
+
+def _plat_bucket(platform: Any, source: Any = "") -> str:
+    p = f"{platform or ''} {source or ''}".lower()
+    if any(t in p for t in ("haoba", "好吧", "号爸")):
+        return "haoba"
+    if "atcoder" in p:
+        return "atcoder"
+    if any(t in p for t in ("luogu", "洛谷")):
+        return "luogu"
+    return "oilibaitian"
 
 
 OBJECTIVE_PAPER_META = _load_shared_objective_meta()
@@ -357,8 +384,9 @@ def _analyze_chat_by_cutoff(
     }
 
 
-def _load_review_center_retests(repo_root: Path) -> dict[str, dict[str, Any]]:
-    """从 training/review_events/{mac,win} 按 prev 链回放读取家长确认（mac 侧 confirm）的闭卷独立复测通过记录。"""
+def _load_review_center_retests(repo_root: Path, as_of: date | None = None) -> dict[tuple[str, str], dict[str, dict[str, Any]]]:
+    """从 training/review_events/{mac,win} 按 prev 链回放读取家长确认（mac 侧 confirm）的三轨独立复测记录：
+    严格分离 oral（口述）、variant（换题迁移）、codingRewrite（空白重写），支持 fork-<sha256> 冲突裁决，绝不把口述混同为编程重写。"""
     ev_root = repo_root / "training" / "review_events"
     if not ev_root.exists():
         return {}
@@ -382,7 +410,7 @@ def _load_review_center_retests(repo_root: Path) -> dict[str, dict[str, Any]]:
         dt = _parse_iso_dt(raw_at)
         return int(dt.timestamp() * 1000) if dt is not None else 0
 
-    confirmed: dict[str, dict[str, Any]] = {}
+    confirmed: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
     for contest, items in by_contest.items():
         items.sort(key=_ev_at_ms)
         by_prev: dict[str, list[tuple[str, dict[str, Any]]]] = {}
@@ -397,7 +425,7 @@ def _load_review_center_retests(repo_root: Path) -> dict[str, dict[str, Any]]:
             prev_key = "root" if is_anchored else prev_raw
             by_prev.setdefault(prev_key, []).append((side, ev))
 
-        # 顺着唯一主链回放（遇未决分叉停在分叉前，不把孤立/作废分支误算通过）
+        # 顺着主链回放，对齐 review-center.js 的 fork-<sha256> mac 侧 resolve 裁决；未裁决分叉停在分叉前
         cur_id = "root"
         seen: set[str] = set()
         active_pid = ""
@@ -406,8 +434,23 @@ def _load_review_center_retests(repo_root: Path) -> dict[str, dict[str, Any]]:
         while cur_id in by_prev:
             branches = by_prev[cur_id]
             if len(branches) > 1:
-                break
-            side, ev = branches[0]
+                ids_key = "|".join(sorted(str(b[1].get("id") or "") for b in branches))
+                fork_id = "fork-" + hashlib.sha256(ids_key.encode("utf-8")).hexdigest()
+                decisions = by_prev.get(fork_id) or []
+                chosen_id = next(
+                    (
+                        str(dev.get("choice") or "")
+                        for dside, dev in decisions
+                        if dside == "mac" and str(dev.get("action") or "") == "resolve" and dev.get("choice")
+                    ),
+                    "",
+                )
+                matched = next((b for b in branches if str(b[1].get("id") or "") == chosen_id), None)
+                if matched is None:
+                    break
+                side, ev = matched
+            else:
+                side, ev = branches[0]
             eid = str(ev.get("id") or "")
             if not eid or eid in seen:
                 break
@@ -420,16 +463,27 @@ def _load_review_center_retests(repo_root: Path) -> dict[str, dict[str, Any]]:
             if act in ("pick", "history") and ev.get("pid"):
                 active_pid = _norm_pid(ev.get("pid"))
                 variant_pid = ""
+                last_step = ""
             elif act == "assign" and ev.get("pid"):
                 variant_pid = _norm_pid(ev.get("pid"))
-            elif act in ("submit", "tell"):
-                last_step = "rewrite" if act == "submit" else "oral"
+                last_step = ""
+            elif act == "submit":
+                last_step = "checking"
+            elif act == "tell":
+                last_step = "told"
+            elif act in ("retry", "stuck", "help", "recheck", "learned"):
+                last_step = ""
             elif act in ("skip", "undo"):
                 active_pid = ""
                 variant_pid = ""
                 last_step = ""
             elif act == "confirm" and side == "mac":
-                target_pid = variant_pid if (variant_pid and last_step != "rewrite") else (active_pid or _norm_pid(ev.get("pid")))
+                is_rewrite = last_step == "checking"
+                is_variant = bool(not is_rewrite and variant_pid)
+                # 换题迁移（assign -> confirm）归属到原题 active_pid 的 variant 轨，并保留 variantPid 元数据
+                target_pid = active_pid or _norm_pid(ev.get("pid"))
+                track = "codingRewrite" if is_rewrite else ("variant" if is_variant else "oral")
+                last_step = ""
                 ev_date = _parse_iso_date(ev.get("day"))
                 if ev_date is None:
                     raw_at = ev.get("at")
@@ -437,14 +491,19 @@ def _load_review_center_retests(repo_root: Path) -> dict[str, dict[str, Any]]:
                         ev_date = datetime.fromtimestamp(float(raw_at) / 1000.0, tz=CST).date()
                     else:
                         ev_date = _parse_iso_date(raw_at)
-                if target_pid and ev_date is not None:
-                    kind = "variant" if (variant_pid and target_pid == variant_pid) else (last_step or "review_confirm")
-                    prev = confirmed.get(target_pid)
+                if target_pid and ev_date is not None and (as_of is None or ev_date <= as_of):
+                    kind = "rewrite" if is_rewrite else ("variant" if is_variant else "oral")
+                    key = ("atcoder", target_pid)
+                    tracks = confirmed.setdefault(key, {})
+                    prev = tracks.get(track)
                     if prev is None or ev_date.isoformat() >= str(prev.get("passedDate") or ""):
-                        confirmed[target_pid] = {
+                        entry: dict[str, Any] = {
                             "passedDate": ev_date.isoformat(),
                             "evidence": f"review_center_{kind}_confirmed",
                         }
+                        if is_variant and variant_pid:
+                            entry["variantPid"] = variant_pid
+                        tracks[track] = entry
     return confirmed
 
 
@@ -715,7 +774,9 @@ def _compute_gesp8_readiness(
     quiz_progress: dict[str, Any],
     as_of: date | None = None,
 ) -> dict[str, Any]:
-    obj_meta_map = _load_shared_objective_meta(repo_root)
+    obj_meta_map, retest_policy = _load_shared_objective_config(repo_root)
+    cooldown_days = int(retest_policy.get("cooldownDays") or 3)
+    target_score_50 = float(retest_policy.get("targetScore50") or 42)
     regular_pids = {pid for pid, m in obj_meta_map.items() if not m.get("isMock")}
     mock_pids = {pid for pid, m in obj_meta_map.items() if m.get("isMock")}
 
@@ -725,6 +786,7 @@ def _compute_gesp8_readiness(
 
     latest_by_paper: dict[str, tuple[float, str, float]] = {}
     mock_latest_by_paper: dict[str, tuple[float, str, float]] = {}
+    paper_subs_by_pid: dict[str, list[tuple[float, date, str, float]]] = {}
     for rec in subs_asc:
         if not _is_oilibaitian(rec.get("platform"), rec.get("source")):
             continue
@@ -740,24 +802,30 @@ def _compute_gesp8_readiness(
         score50 = _scale_objective_to_50(rec.get("score"), max_score)
         if score50 is None:
             continue
+        if pid in regular_pids and rec_date is not None:
+            paper_subs_by_pid.setdefault(pid, []).append((ep, rec_date, ts, score50))
         bucket = mock_latest_by_paper if pid in mock_pids else latest_by_paper
         prev = bucket.get(pid)
         if prev is None or ep >= prev[0]:
             bucket[pid] = (ep, ts, score50)
 
+    for subs_list in paper_subs_by_pid.values():
+        subs_list.sort(key=lambda x: (x[0], x[2]))
+
     sorted_papers = sorted(latest_by_paper.values(), key=lambda x: x[0], reverse=True)
     recent3 = [s for _ep, _ts, s in sorted_papers[:3]]
     avg50 = round(sum(recent3) / len(recent3), 1) if recent3 else 0.0
 
-    # 区分三类普通卷清错/复测口径（全部严格限定在普通卷 regular_pids，绝不混入黑盒模考卷）：
-    # 1) 历史订正≥5题套卷数；2) 当前最新批次错题全清套卷数；3) 独立闭卷复测达标套卷数
-    hist_cleared_papers: set[str] = set()
+    # 区分四类普通卷清错/复测口径（与 index.js::evaluateObjectiveRetestForPaper 严格同源）：
+    # 1) 历史订正≥5题（仅参考）；2) 历史整卷清错套卷；3) 当前最新批次全清套卷；
+    # 4) 再次提交达 ≥42/50（无视清错/间隔）；5) 符合规定延迟复测达标（首交<42 + 整卷清错 + 间隔>=3天 + ≥42/50）
+    hist_ge5_papers: set[str] = set()
     obj_cleared = quiz_progress.get("objCleared") if isinstance(quiz_progress, dict) else {}
     if isinstance(obj_cleared, dict):
         for pid, items in obj_cleared.items():
             npid = _norm_pid(pid)
             if npid in regular_pids and isinstance(items, dict) and len(items) >= 5:
-                hist_cleared_papers.add(npid)
+                hist_ge5_papers.add(npid)
     obj_cleared_att = quiz_progress.get("objClearedAttempts") if isinstance(quiz_progress, dict) else {}
     if isinstance(obj_cleared_att, dict):
         for pid, attempts in obj_cleared_att.items():
@@ -766,11 +834,14 @@ def _compute_gesp8_readiness(
                 continue
             best = max((len(v) for v in attempts.values() if isinstance(v, dict)), default=0)
             if best >= 5:
-                hist_cleared_papers.add(npid)
+                hist_ge5_papers.add(npid)
 
+    hist_full_cleared_papers: set[str] = set()
     latest_batch_fully_cleared = 0
     latest_batch_remaining_wrong_total = 0
+    resubmitted_above_target_papers = 0
     retest_passed_papers = 0
+    qualified_retest_details: list[dict[str, Any]] = []
     prob_cache_dir = repo_root / "training" / "problem_cache"
     oi_recs_raw = _load_json(repo_root / "training" / "sync_logs" / "oilibaitian_uid79_records.json", [])
     oi_latest_rec_by_pid: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -807,20 +878,26 @@ def _compute_gesp8_readiness(
         latest_at_str = str(oi_latest.get("judgeAt") or (cached_obj or {}).get("latest_judge_at") or latest_ts or "")
         latest_dt = _parse_iso_dt(latest_at_str)
 
-        # 与 plugins/dsh-oi-coach/index.js::resolveObjClearedForSubmission 严格同口径：
-        # 1) 仅当 submissionKey 精确命中时采用对应批次；绝不把旧批次错题清零回填到新重刷批次
-        # 2) 合并时间戳 >= latest_at 的旧版 objCleared 记录
+        # 与 plugins/dsh-oi-coach/index.js::resolveObjClearedForSubmission 严格同口径（且按 as_of 截断防未来清错串入历史快照）
         active_map: dict[str, str] = {}
         att_buckets = obj_cleared_att.get(pid) if isinstance(obj_cleared_att, dict) and isinstance(obj_cleared_att.get(pid), dict) else {}
         if sub_key and isinstance(att_buckets.get(sub_key), dict):
             for qk, qts in att_buckets[sub_key].items():
-                if qts:
-                    active_map[str(qk)] = str(qts)
+                if not qts:
+                    continue
+                qts_str = str(qts)
+                q_d = _parse_iso_date(qts_str)
+                if as_of is not None and (q_d is None or q_d > as_of):
+                    continue
+                active_map[str(qk)] = qts_str
         legacy_map = obj_cleared.get(pid) if isinstance(obj_cleared, dict) and isinstance(obj_cleared.get(pid), dict) else {}
         for qk, qts in legacy_map.items():
             if not qts:
                 continue
             qts_str = str(qts)
+            q_d = _parse_iso_date(qts_str)
+            if as_of is not None and (q_d is None or q_d > as_of):
+                continue
             q_dt = _parse_iso_dt(qts_str)
             if latest_dt is not None:
                 if q_dt is not None and q_dt >= latest_dt and str(qk) not in active_map:
@@ -828,6 +905,7 @@ def _compute_gesp8_readiness(
             elif not sub_key and str(qk) not in active_map:
                 active_map[str(qk)] = qts_str
 
+        rem = 0
         if wrong_qs:
             rem = sum(1 for q in wrong_qs if str(q) not in active_map)
             latest_batch_remaining_wrong_total += rem
@@ -836,18 +914,65 @@ def _compute_gesp8_readiness(
         elif latest_score50 >= 50.0:
             latest_batch_fully_cleared += 1
 
-        # 闭卷重刷复测达标：存在早于 latest_ts 的清零记录，且最新一次提交折算分 ≥ 42/50
-        all_clear_ts: list[str] = []
-        if isinstance(obj_cleared, dict) and isinstance(obj_cleared.get(pid), dict):
-            all_clear_ts.extend(str(v) for v in obj_cleared[pid].values() if v)
-        if isinstance(obj_cleared_att, dict) and isinstance(obj_cleared_att.get(pid), dict):
-            for m in obj_cleared_att[pid].values():
-                if isinstance(m, dict):
-                    all_clear_ts.extend(str(v) for v in m.values() if v)
-        earliest_clear_date = min((_parse_iso_date(t) for t in all_clear_ts if _parse_iso_date(t) is not None), default=None)
-        latest_sub_date = _parse_iso_date(latest_ts)
-        if earliest_clear_date and latest_sub_date and latest_sub_date > earliest_clear_date and latest_score50 >= 42.0:
+        # 严格对齐 index.js::evaluateObjectiveRetestForPaper 的整卷清错 + 3 天间隔 + >=42/50 校验
+        p_subs = paper_subs_by_pid.get(pid) or []
+        if p_subs:
+            first_sub_date = p_subs[0][1]
+            if any(sd > first_sub_date and sc >= target_score_50 for _e, sd, _t, sc in p_subs):
+                resubmitted_above_target_papers += 1
+
+        clear_candidates: list[tuple[date, int, bool]] = []
+        if wrong_qs and rem == 0:
+            cur_dates = [_parse_iso_date(active_map.get(str(q))) for q in wrong_qs]
+            cur_valid = [d for d in cur_dates if d is not None and (as_of is None or d <= as_of)]
+            if len(cur_valid) == len(wrong_qs):
+                clear_candidates.append((max(cur_valid), len(wrong_qs), True))
+        if isinstance(att_buckets, dict):
+            for b_key, b_map in att_buckets.items():
+                if not isinstance(b_map, dict) or (wrong_qs and b_key == sub_key):
+                    continue
+                b_dates = [_parse_iso_date(v) for v in b_map.values() if v]
+                b_valid = [d for d in b_dates if d is not None and (as_of is None or d <= as_of)]
+                if b_valid:
+                    clear_candidates.append((max(b_valid), len(b_valid), False))
+        if isinstance(legacy_map, dict) and legacy_map:
+            l_dates = [_parse_iso_date(v) for v in legacy_map.values() if v]
+            l_valid = [d for d in l_dates if d is not None and (as_of is None or d <= as_of)]
+            if l_valid:
+                clear_candidates.append((max(l_valid), len(l_valid), False))
+
+        qualifying_batches: list[tuple[date, float]] = []
+        for c_date, c_cnt, verified_full in clear_candidates:
+            prior_subs = [x for x in p_subs if x[1] <= c_date]
+            if not prior_subs:
+                continue
+            prior_scaled = prior_subs[-1][3]
+            min_expected_wrong = max(1, int((50.0 - prior_scaled) // 2))
+            if not verified_full and c_cnt < min_expected_wrong:
+                continue
+            hist_full_cleared_papers.add(pid)
+            if prior_scaled < target_score_50:
+                qualifying_batches.append((c_date, prior_scaled))
+
+        best_qualified: dict[str, Any] | None = None
+        for c_date, prior_scaled in qualifying_batches:
+            min_retest_date = c_date + timedelta(days=cooldown_days)
+            for _e, sd, _t, sc in p_subs:
+                if sd >= min_retest_date and sc >= target_score_50:
+                    if best_qualified is None or sd.isoformat() >= best_qualified["retestDate"]:
+                        best_qualified = {
+                            "pid": pid,
+                            "clearedDate": c_date.isoformat(),
+                            "retestDate": sd.isoformat(),
+                            "priorScaled": prior_scaled,
+                            "retestScaled": sc,
+                            "cooldownDays": cooldown_days,
+                            "closedBookEvidence": "score_only_unverified",
+                        }
+                    break
+        if best_qualified is not None:
             retest_passed_papers += 1
+            qualified_retest_details.append(best_qualified)
 
     combo = quiz_progress.get("combinatorics") if isinstance(quiz_progress, dict) else {}
     combo_practice = combo.get("practice") if isinstance(combo, dict) and isinstance(combo.get("practice"), dict) else {}
@@ -887,11 +1012,16 @@ def _compute_gesp8_readiness(
         "objRecent3Avg50": avg50,
         "objRecent3AvgBasis": "regular_latest_3",
         "objMockAttempted": len(mock_latest_by_paper),
-        "objClearedPapersCount": len(hist_cleared_papers),
-        "objHistClearedPapersCount": len(hist_cleared_papers),
+        "objClearedPapersCount": len(hist_full_cleared_papers),
+        "objHistClearedPapersCount": len(hist_full_cleared_papers),
+        "objHistFullClearedCount": len(hist_full_cleared_papers),
+        "objHistClearedGe5Count": len(hist_ge5_papers),
         "objLatestBatchFullyClearedCount": latest_batch_fully_cleared,
         "objLatestBatchRemainingWrongTotal": latest_batch_remaining_wrong_total,
+        "objResubmittedAboveTargetCount": resubmitted_above_target_papers,
         "objRetestPassedCount": retest_passed_papers,
+        "objRetestEvidenceStatus": "score_only_unverified" if retest_passed_papers > 0 else "none",
+        "objQualifiedRetests": qualified_retest_details,
         "combinatoricsPassed": cb_passed,
         "combinatoricsTotal": 24,
         "combinatoricsLocked": cb_locked,
@@ -935,8 +1065,9 @@ def _build_four_dimensions(
         algo_status = "steady"
     algo_summary = (
         f"近14天新过编程题：已核验 L1 独立 {ind_cnt} 题、未匹配辅导待核验 {unver_cnt} 题、"
-        f"少量辅导 {light_cnt} 题、多轮引导 {heavy_cnt} 题（后续闭卷复测通过 {retest_pass_cnt} 题，"
-        f"待复测 {len(ac14['retestIds'])} 题）。"
+        f"少量辅导（暂定/核验）{light_cnt} 题、多轮引导（暂定/核验）{heavy_cnt} 题"
+        f"（空白重写复测通过 {retest_pass_cnt} 题、仅口述通过 {ac14['counts'].get('oral_retest_passed', 0)} 题，"
+        f"仍待编程复测 {len(ac14['retestIds'])} 题）。"
     )
 
     if gesp8["combinatoricsPassed"] >= 18 and gesp8["objRecent3Avg50"] >= 34:
@@ -947,7 +1078,8 @@ def _build_four_dimensions(
         math_status = "steady"
     math_summary = (
         f"八级普通客观卷已刷 {gesp8['objPapersAttempted']}/{gesp8['objPapersTotal']} 套、近3套最新均分 {gesp8['objRecent3Avg50']}/50"
-        f"（当前批次错题全清 {gesp8['objLatestBatchFullyClearedCount']} 套，历史订正≥5题 {gesp8['objHistClearedPapersCount']} 套）；"
+        f"（当前批次全清 {gesp8['objLatestBatchFullyClearedCount']} 套，历史整卷清错 {gesp8['objHistFullClearedCount']} 套，"
+        f"达标延迟复测 {gesp8['objRetestPassedCount']} 套[仅成绩可查]）；"
         f"排列组合 {gesp8['combinatoricsPassed']}/{gesp8['combinatoricsTotal']} 关，几何第1关"
         f"{'已完成' if gesp8['geoQuadStage1Done'] else '待完成'}、隔天复测 {gesp8['geoQuadRetestPassed']}/{gesp8['geoQuadRetestTotal']} 张。"
     )
@@ -1023,9 +1155,9 @@ def _render_auto_block(snapshot: dict[str, Any]) -> str:
         f"- **四平台累计**：全量提交 **{totals['totalSubmissions']}** 条，跨站去重独立 AC **{totals['deduplicatedAc']}** 题，清洗后待补 **{totals['trueUnsolved']}** 题；AtCoder Rating **{ac['atcoderRating']}**（Peak Perf **{ac['atcoderPeakPerf']}** · `{ac['atcoderPeakContest']}`，最新 `{ac['atcoderLatestContest']}`）。",
         f"- **近 7 天编程（{w7['startDate']} ~ {w7['endDate']}）**：新过 **{w7['progFirstAcCount']}** 题，1A **{w7['firstTryAcCount']}** 题（1A 率 **{w7['firstTryAcRate']}%**），失控连交 **{w7['runawayProbs']}** 题（**{w7['runawayRate']}%**），CE **{w7['ceCount']}** / TLE **{w7['tleCount']}** / RE **{w7['reCount']}**。",
         f"- **近 30 天编程（{w30['startDate']} ~ {w30['endDate']}）**：新过 **{w30['progFirstAcCount']}** 题，1A 率 **{w30['firstTryAcRate']}%**，失控连交率 **{w30['runawayRate']}%**（{w30['runawayProbs']}/{w30['activeAttempted']}，已剔除 AC 后重交），CE **{w30['ceCount']}** / TLE **{w30['tleCount']}** / RE **{w30['reCount']}**。",
-        f"- **近 14 天 AC 独立度证据（L1–L4 严格口径）**：已核验 L1 独立 **{ac14['counts']['confirmed_independent']}** 题（{_fmt_labels(ind_items)}）；未匹配到辅导、独立性待核验 **{ac14['counts']['unverified']}** 题（{_fmt_labels(unver_items)}）；少量辅导 **{ac14['counts']['light_guided']}** 题；多轮引导 **{ac14['counts']['heavy_guided']}** 题（辅导类：{_fmt_labels(guided_items)}）；后续闭卷独立复测已通过 **{ac14['counts']['subsequent_retest_passed']}** 题。",
-        f"- **待隔 3~5 天闭卷复测（近 14 天多轮引导或 ≥6 交且尚未闭卷复测通过）**：**{len(retest_items)}** 题（{_fmt_labels(retest_items)}）。",
-        f"- **八级专项与演草习惯**：普通客观卷已刷 **{g8['objPapersAttempted']}/{g8['objPapersTotal']}** 套（近 3 套最新折算均分 **{g8['objRecent3Avg50']}/50**，不含模考卷；当前批次错题全清 **{g8['objLatestBatchFullyClearedCount']}** 套，历史订正 ≥5 题 **{g8['objHistClearedPapersCount']}** 套，闭卷复测达标 **{g8['objRetestPassedCount']}** 套；模考卷已交 **{g8['objMockAttempted']}** 套）；排列组合 **{g8['combinatoricsPassed']}/{g8['combinatoricsTotal']}** 关；几何第 1 关 **{'已完成' if g8['geoQuadStage1Done'] else '待完成'}**，隔天复测 **{g8['geoQuadRetestPassed']}/{g8['geoQuadRetestTotal']}** 张（**{'已完成' if g8['geoQuadRetestDone'] else '待完成'}**）。",
+        f"- **近 14 天 AC 独立度证据（L1–L4 严格口径）**：已核验 L1 独立 **{ac14['counts']['confirmed_independent']}** 题（{_fmt_labels(ind_items)}）；未匹配到辅导、独立性待核验 **{ac14['counts']['unverified']}** 题（{_fmt_labels(unver_items)}）；少量辅导（暂定/核验）**{ac14['counts']['light_guided']}** 题；多轮引导（暂定/核验）**{ac14['counts']['heavy_guided']}** 题（辅导类：{_fmt_labels(guided_items)}）；后续空白重写复测通过 **{ac14['counts']['coding_retest_passed']}** 题（口述通过 **{ac14['counts']['oral_retest_passed']}** 题，不代替编程重写）。",
+        f"- **待隔 3~5 天空白重写复测（近 14 天多轮引导或 ≥6 交且尚未通过空白重写复测）**：**{len(retest_items)}** 题（{_fmt_labels(retest_items)}）。",
+        f"- **八级专项与演草习惯**：普通客观卷已刷 **{g8['objPapersAttempted']}/{g8['objPapersTotal']}** 套（近 3 套最新折算均分 **{g8['objRecent3Avg50']}/50**，不含模考卷；当前批次错题全清 **{g8['objLatestBatchFullyClearedCount']}** 套，历史整卷清错 **{g8['objHistFullClearedCount']}** 套，再次提交 ≥42 分 **{g8['objResubmittedAboveTargetCount']}** 套，符合 3 天间隔整卷清错延迟复测达标 **{g8['objRetestPassedCount']}** 套[闭卷独立性待核验]；模考卷已交 **{g8['objMockAttempted']}** 套）；排列组合 **{g8['combinatoricsPassed']}/{g8['combinatoricsTotal']}** 关；几何第 1 关 **{'已完成' if g8['geoQuadStage1Done'] else '待完成'}**，隔天复测 **{g8['geoQuadRetestPassed']}/{g8['geoQuadRetestTotal']}** 张（**{'已完成' if g8['geoQuadRetestDone'] else '待完成'}**）。",
         f"- **近 14 天辅导与验卡遥测**：建模/排错会话 **{hb['modelingSessions']}** 场、客观复盘 **{hb['objReviewSessions']}** 场、5 分钟建模 **{hb['dailyModelingSessions']}** 场、排列组合练 **{hb['comboDrillSessions']}** 场；自检卡请求 **{hb['gateRequestedCount']}** 次、过卡 **{hb['gatePassedCount']}** 次（拍照过卡 **{hb['photoGatePassedCount']}** 次、高摩擦卡壳 **{hb['highFrictionGateCount']}** 次）；错题卡累计 **{hb['mistakeCardsTotal']}** 张（近 14 天新增 **{hb['mistakeCards14d']}** 张）。",
         AUTO_END,
     ]
@@ -1146,13 +1278,51 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
         "confirmed_independent": 0,
         "unverified": 0,
         "light_guided": 0,
+        "light_guided_verified": 0,
+        "light_guided_provisional": 0,
         "heavy_guided": 0,
+        "heavy_guided_verified": 0,
+        "heavy_guided_provisional": 0,
+        "oral_retest_passed": 0,
+        "variant_retest_passed": 0,
+        "coding_retest_passed": 0,
         "subsequent_retest_passed": 0,
     }
     retest_ids: list[str] = []
-    review_retests = _load_review_center_retests(repo_root)
+    review_retests = _load_review_center_retests(repo_root, as_of=as_of)
     raw_ind_audits = quiz_progress.get("independenceAudits") if isinstance(quiz_progress, dict) else {}
     ind_audits = raw_ind_audits if isinstance(raw_ind_audits, dict) else {}
+    # 预先按归一化 key 建索引，支持平台+题号精确匹配，历史裸题号仅当全库唯一平台时才兼容
+    norm_ind_audits: dict[str, dict[str, Any]] = {}
+    for ak, av in ind_audits.items():
+        if not isinstance(av, dict):
+            continue
+        aks = str(ak or "").strip()
+        if ":" in aks:
+            ap, apid = aks.split(":", 1)
+            norm_ind_audits[f"{_plat_bucket(ap)}:{_norm_pid(apid)}"] = av
+        elif "-" in aks and any(aks.lower().startswith(pref) for pref in ("oilibaitian-", "haoba-", "atcoder-", "luogu-")):
+            ap, apid = aks.split("-", 1)
+            norm_ind_audits[f"{_plat_bucket(ap)}:{_norm_pid(apid)}"] = av
+        else:
+            norm_ind_audits[f"bare:{_norm_pid(aks)}"] = av
+
+    # 覆盖全库所有提交与已 AC 题单的平台映射，避免未 AC/客观题同号也在跨站裸 key 匹配中引发串站误判
+    all_pid_platforms: dict[str, set[str]] = {}
+    for rec in subs_asc:
+        p_norm = _norm_pid(rec.get("pid"))
+        if p_norm:
+            all_pid_platforms.setdefault(p_norm, set()).add(_plat_bucket(rec.get("platform")))
+    for rec in solved:
+        p_norm = _norm_pid(rec.get("pid"))
+        if p_norm:
+            all_pid_platforms.setdefault(p_norm, set()).add(_plat_bucket(rec.get("platform")))
+    for apk in first_ac_by_key.keys():
+        am = meta_by_key.get(apk, {"platform": apk[0], "pid": apk[1]})
+        p_norm = _norm_pid(am.get("pid"))
+        if p_norm:
+            all_pid_platforms.setdefault(p_norm, set()).add(_plat_bucket(am.get("platform")))
+
     raw_retest_recs = quiz_progress.get("retestRecords") if isinstance(quiz_progress, dict) else {}
     retest_recs = raw_retest_recs if isinstance(raw_retest_recs, dict) else {}
 
@@ -1166,6 +1336,7 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
     for pk, fa_ts, fa_date, att in recent_acs:
         meta = meta_by_key.get(pk, {"platform": pk[0], "pid": pk[1], "title": ""})
         pid_norm = _norm_pid(meta.get("pid"))
+        plat_bucket = _plat_bucket(meta.get("platform"))
         clean_title = _strip_title_prefix(meta.get("title"))
 
         fa_dt = _parse_iso_dt(fa_ts) or datetime(fa_date.year, fa_date.month, fa_date.day, 23, 59, 59, tzinfo=CST)
@@ -1197,26 +1368,34 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
                 if cid_str:
                     post_ac_chat_ids.append(cid_str)
 
-        # 读取可选的家长人工 L1–L4 跃迁归属核验（绝不凭空伪造历史结论）
-        audit_entry = (
-            ind_audits.get(f"{pk[0]}:{pid_norm}")
-            or ind_audits.get(pid_norm)
-            or ind_audits.get(f"#{pid_norm}")
-        )
+        # 读取家长人工 L1–L4 跃迁归属核验：严格按「平台+题号」定位，历史裸题号仅在全库唯一平台时兼容，绝不跨站污染！
+        audit_key_ambiguous = False
+        audit_entry = norm_ind_audits.get(f"{plat_bucket}:{pid_norm}")
+        if audit_entry is None:
+            bare_entry = norm_ind_audits.get(f"bare:{pid_norm}")
+            if bare_entry is not None:
+                if len(all_pid_platforms.get(pid_norm, set())) == 1:
+                    audit_entry = bare_entry
+                else:
+                    audit_key_ambiguous = True
         audit_level = str(audit_entry.get("level") or "").strip().upper() if isinstance(audit_entry, dict) else ""
 
+        verified_audit = False
         if audit_level == "L1":
             cls = "confirmed_independent"
             evidence_level = "L1"
+            verified_audit = True
             label = "已核验 L1 独立 AC"
         elif audit_level == "L2":
             cls = "light_guided"
             evidence_level = "L2"
+            verified_audit = True
             label = "已核验 L2 轻启发"
         elif audit_level in ("L3", "L4"):
             cls = "heavy_guided"
             evidence_level = audit_level
-            label = f"已核验 {audit_level} 待闭卷复测"
+            verified_audit = True
+            label = f"已核验 {audit_level} 待空白重写复测"
         elif pre_ac_turns == 0:
             cls = "unverified"
             evidence_level = "unverified"
@@ -1224,59 +1403,79 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
         elif pre_ac_turns <= 5 and max_card_attempts < 3 and forced_count == 0:
             cls = "light_guided"
             evidence_level = "L2_provisional"
-            label = "少量辅导（跃迁归属待核验）"
+            label = "少量辅导（待核验跃迁归属，暂定）"
         else:
             cls = "heavy_guided"
             evidence_level = "L3_L4_provisional"
-            label = "多轮引导/待闭卷复测"
+            label = "多轮引导（待核验跃迁归属/待空白重写复测，暂定）"
 
-        # 后续闭卷独立复测记录（与首次过关独立度严格分离，绝不覆盖首次评级）
-        retest_passed = False
-        retest_passed_date: str | None = None
-        retest_evidence: str | None = None
-        rc_hit = review_retests.get(pid_norm)
-        if rc_hit and str(rc_hit.get("passedDate") or "") > fa_date.isoformat():
-            retest_passed = True
-            retest_passed_date = str(rc_hit["passedDate"])
-            retest_evidence = str(rc_hit.get("evidence") or "review_center_confirmed")
-        if not retest_passed:
-            plat_l = str(meta.get("platform") or "").lower()
-            plat_bucket = (
-                "haoba" if ("haoba" in plat_l or "好吧" in plat_l or "号爸" in plat_l)
-                else "atcoder" if "atcoder" in plat_l
-                else "luogu" if ("luogu" in plat_l or "洛谷" in plat_l)
-                else "oilibaitian"
+        # 后续复测三轨分离：oral（口述）、variant（换题迁移）、codingRewrite（空白重写）
+        # 严禁仅靠口述通过就取消编程复测，且绝不覆写首次过关独立性评级！
+        oral_track: dict[str, Any] = {"passed": False, "passedDate": None, "evidence": None}
+        variant_track: dict[str, Any] = {"passed": False, "passedDate": None, "evidence": None}
+        coding_track: dict[str, Any] = {"passed": False, "passedDate": None, "evidence": None}
+
+        rc_tracks = review_retests.get((plat_bucket, pid_norm)) or {}
+        for tr_name, tr_obj in (("oral", oral_track), ("variant", variant_track), ("codingRewrite", coding_track)):
+            hit = rc_tracks.get(tr_name)
+            hit_date = str(hit.get("passedDate") or "") if isinstance(hit, dict) else ""
+            if hit and fa_date.isoformat() < hit_date <= as_of.isoformat():
+                tr_obj["passed"] = True
+                tr_obj["passedDate"] = hit_date
+                tr_obj["evidence"] = str(hit.get("evidence") or f"review_center_{tr_name}_confirmed")
+                if hit.get("variantPid"):
+                    tr_obj["variantPid"] = str(hit["variantPid"])
+
+        for r_id, r_val in retest_recs.items():
+            if not isinstance(r_val, dict) or r_val.get("status") != "passed":
+                continue
+            r_ev = str(r_val.get("evidence") or "").strip()
+            if r_ev not in ("parent_verified", "rewrite_passed", "coding_rewrite_verified", "oral_passed", "variant_passed"):
+                continue
+            r_dt = _parse_iso_date(r_val.get("ts"))
+            if r_dt is None or r_dt <= fa_date or r_dt > as_of:
+                continue
+            r_id_l = str(r_id or "").lower()
+            rid_plat = (
+                "haoba" if any(t in r_id_l for t in ("haoba", "好吧", "号爸"))
+                else "atcoder" if "atcoder" in r_id_l
+                else "luogu" if any(t in r_id_l for t in ("luogu", "洛谷"))
+                else "oilibaitian" if any(t in r_id_l for t in ("oilibaitian", "李拜天"))
+                else ""
             )
-            for r_id, r_val in retest_recs.items():
-                if not isinstance(r_val, dict) or r_val.get("status") != "passed":
+            if rid_plat:
+                if rid_plat != plat_bucket:
                     continue
-                r_ev = str(r_val.get("evidence") or "")
-                if r_ev not in ("parent_verified", "oral_passed"):
-                    continue
-                r_dt = _parse_iso_date(r_val.get("ts"))
-                if r_dt is None or r_dt <= fa_date:
-                    continue
-                r_id_l = str(r_id or "").lower()
-                # 若复测键带平台前缀，必须匹配当前题目所属平台，防跨站同题号串台
-                rid_plat = (
-                    "haoba" if any(t in r_id_l for t in ("haoba", "好吧", "号爸"))
-                    else "atcoder" if "atcoder" in r_id_l
-                    else "luogu" if any(t in r_id_l for t in ("luogu", "洛谷"))
-                    else "oilibaitian" if any(t in r_id_l for t in ("oilibaitian", "李拜天"))
-                    else ""
-                )
-                if rid_plat and rid_plat != plat_bucket:
-                    continue
-                if pid_norm and re.search(r"(?<![a-z0-9])" + re.escape(pid_norm) + r"(?![a-z0-9])", r_id_l):
-                    retest_passed = True
-                    retest_passed_date = r_dt.isoformat()
-                    retest_evidence = r_ev
-                    break
+            elif len(all_pid_platforms.get(pid_norm, set())) > 1:
+                # 历史裸 key 存在多平台歧义时绝不串站采信
+                continue
+            if not (pid_norm and re.search(r"(?<![a-z0-9])" + re.escape(pid_norm) + r"(?![a-z0-9])", r_id_l)):
+                continue
+            r_type = str(r_val.get("retestType") or "").strip().lower()
+            if r_ev == "oral_passed" or r_type == "oral":
+                if not oral_track["passed"] or r_dt.isoformat() >= str(oral_track["passedDate"] or ""):
+                    oral_track = {"passed": True, "passedDate": r_dt.isoformat(), "evidence": r_ev}
+            elif r_ev == "variant_passed" or r_type == "variant":
+                if not variant_track["passed"] or r_dt.isoformat() >= str(variant_track["passedDate"] or ""):
+                    variant_track = {"passed": True, "passedDate": r_dt.isoformat(), "evidence": r_ev}
+            elif r_ev in ("parent_verified", "rewrite_passed", "coding_rewrite_verified"):
+                if not coding_track["passed"] or r_dt.isoformat() >= str(coding_track["passedDate"] or ""):
+                    coding_track = {"passed": True, "passedDate": r_dt.isoformat(), "evidence": r_ev}
 
         retest_required_initially = (cls == "heavy_guided") or (att >= 6)
-        needs_retest = retest_required_initially and (not retest_passed)
+        coding_retest_cleared = bool(coding_track["passed"])
+        needs_retest = retest_required_initially and (not coding_retest_cleared)
         ac14_counts[cls] += 1
-        if retest_passed:
+        if cls == "light_guided":
+            ac14_counts["light_guided_verified" if verified_audit else "light_guided_provisional"] += 1
+        elif cls == "heavy_guided":
+            ac14_counts["heavy_guided_verified" if verified_audit else "heavy_guided_provisional"] += 1
+        if oral_track["passed"]:
+            ac14_counts["oral_retest_passed"] += 1
+        if variant_track["passed"]:
+            ac14_counts["variant_retest_passed"] += 1
+        if coding_retest_cleared:
+            ac14_counts["coding_retest_passed"] += 1
             ac14_counts["subsequent_retest_passed"] += 1
         pid_display = str(meta.get("pid") or "").lstrip("#")
         if needs_retest:
@@ -1285,6 +1484,7 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
         ac14_items.append(
             {
                 "platform": meta.get("platform", ""),
+                "platformKey": plat_bucket,
                 "pid": pid_display,
                 "title": meta.get("title", ""),
                 "acDate": fa_date.isoformat(),
@@ -1300,13 +1500,20 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
                 "passedByPhoto": passed_by_photo,
                 "classification": cls,
                 "evidenceLevel": evidence_level,
+                "verified": verified_audit,
+                "auditKeyAmbiguous": audit_key_ambiguous,
                 "label": label,
                 "retestRequiredInitially": retest_required_initially,
                 "needsDelayedRetest": needs_retest,
                 "subsequentRetest": {
-                    "passed": retest_passed,
-                    "passedDate": retest_passed_date,
-                    "evidence": retest_evidence,
+                    "oral": oral_track,
+                    "variant": variant_track,
+                    "codingRewrite": coding_track,
+                    "codingRequired": retest_required_initially,
+                    "codingCleared": coding_retest_cleared,
+                    "passed": coding_retest_cleared,
+                    "passedDate": coding_track["passedDate"],
+                    "evidence": coding_track["evidence"],
                 },
             }
         )

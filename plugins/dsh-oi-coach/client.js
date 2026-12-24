@@ -5,8 +5,17 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.27'
+    const APP_VERSION = '1.6.28'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.28',
+        date: '2026-12-23',
+        items: [
+          '🔬 采纳 Codex v1.6.27 六项复验剩余 4 项深度修复：① 通用题目新鲜度引擎综合 OJ 提交、教练室实质辅导对话（词边界防串号）与思维画像，严格区分「未发现接触记录 / 已辅导未提交（延迟复测）/ 已提交未通过 / 已通过」，计划槽位优先于过时旧选题，开考前明确展示实际三题、跨场冲突与一键「✨ 按计划对齐」；② 每日任务模考验收严格绑定计划日期与当场实例（跨日旧封存不点亮新任务，跨午夜按开考日归属），移除固定 180 分钟配速表改为每场按实际时长动态配速，精准显示已结束/超时无有效成绩状态；③ 能力画像与复习闹钟严格按「平台+题号」核验（历史裸题号仅唯一平台时兼容），并彻底分离口述、换题口述与空白重写三轨——仅口述通过绝不取消编程复测，也不覆写首次评级；④ JS 与 Python 共享 gesp8_objective_meta.json 复测策略，严格按整卷清错 + 3 天间隔 + ≥42/50 区分「订正完成 / 再次提交达线 / 符合规定延迟复测达标」并诚实标注证据状态！',
+          '🎯 采纳孩子实测反馈修复两处模考交互痛点：① 全真模考卡片顶部与三道题槽位均新增「🔄 刚交完卷？拉取本场成绩 / 拉成绩」一键抓分并自动轮询解锁复盘（同步监控客观卷与编程 T1/T2 三题新提交）；② 消除未开考时卡片按钮误导——未计时状态下点击「🔗 去 OJ 作答（未计时）」自动弹出确认，支持一键开启限时模考并跳转 OJ，彻底避免考完才发现忘记开计时！',
+          '🩺 采纳孩子客观复盘反馈升级三关讲解闭环：第 1 关强制显式拆成「❌ 为什么刚才选错了 + ✅ 正确规律为什么成立」两段讲透正向因果（不提前报原题字母）；第 3 关选对原题后必须补齐「✅ 为什么原题正确答案是对的」正向验算与防坑口诀！',
+        ],
+      },
       {
         version: 'v1.6.27',
         date: '2026-12-23',
@@ -3678,22 +3687,36 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function requestOjUnlockSync(pid = '', label = '最新成绩') {
+    async function requestOjUnlockSync(pid = '', label = '最新成绩', extraWatchPids = []) {
       stopOjUnlockPolling()
       const myEpoch = ojUnlockEpoch
       const isAlive = () => myEpoch === ojUnlockEpoch
       const targetPid = String(pid || '').trim()
-      const readPidSnapshot = (ovData) => {
-        if (!targetPid || !ovData) return { found: false, attempts: 0, solved: false }
+      const watchPids = [...new Set([targetPid, ...(Array.isArray(extraWatchPids) ? extraWatchPids : [])].map((x) => String(x || '').trim()).filter(Boolean))]
+      const readSinglePid = (ovData, qPid) => {
+        if (!qPid || !ovData) return { found: false, attempts: 0, solved: false }
         const papers = Array.isArray(ovData?.gesp8?.objectivePapers) ? ovData.gesp8.objectivePapers : []
-        const pHit = papers.find((x) => String(x.pid) === targetPid)
+        const pHit = papers.find((x) => String(x.pid) === qPid)
         if (pHit) return { found: true, attempts: Number(pHit.attempts || 0) || 0, solved: Boolean(pHit.solved) }
+        const quadProbs = (Array.isArray(ovData?.gesp8?.quadrants) ? ovData.gesp8.quadrants : []).flatMap((q) => (Array.isArray(q?.items) ? q.items : []))
+        const qHit = quadProbs.find((x) => String(x.pid) === qPid)
+        if (qHit) return { found: true, attempts: Number(qHit.attempts || 0) || 0, solved: Boolean(qHit.solved) }
+        const suites = Array.isArray(ovData?.gesp8?.mockSuites) ? ovData.gesp8.mockSuites : []
+        for (const ms of suites) {
+          for (const sl of [ms?.obj, ms?.t1, ms?.t2]) {
+            if (sl && String(sl.pid) === qPid) {
+              const att = Number(sl.historicalAttempts ?? sl.attempts ?? 0) || 0
+              const slv = Boolean(sl.historicalSolved ?? sl.solved)
+              return { found: true, attempts: att, solved: slv }
+            }
+          }
+        }
         const hwProbs = Array.isArray(ovData?.latestHomework?.problems) ? ovData.latestHomework.problems : []
-        const hHit = hwProbs.find((x) => String(x.pid) === targetPid)
+        const hHit = hwProbs.find((x) => String(x.pid) === qPid)
         if (hHit) return { found: true, attempts: Number(hHit.attempts || 0) || 0, solved: Boolean(hHit.solved) }
         return { found: false, attempts: 0, solved: false }
       }
-      const baseline = readPidSnapshot(state.data)
+      const baselineMap = new Map(watchPids.map((wp) => [wp, readSinglePid(state.data, wp)]))
       setState({ busy: 'sync:request-oj-sync', error: null, notice: null })
       try {
         const res = await fetchJson(`${API}/sync`, {
@@ -3712,12 +3735,13 @@ window.__ModuleLoader__.load({
           notice: { text: `📡 已通知 Mac 抓【${label}】最新成绩，约 20~40 秒自动轮询解锁…` },
         })
         const checkPidUnlocked = (ovData) => {
-          if (!targetPid || !ovData) return false
-          const cur = readPidSnapshot(ovData)
-          if (baseline.attempts === 0 && !baseline.solved) {
-            return cur.attempts > 0 || cur.solved
-          }
-          return cur.attempts > baseline.attempts || (!baseline.solved && cur.solved)
+          if (watchPids.length === 0 || !ovData) return false
+          return watchPids.some((wp) => {
+            const base = baselineMap.get(wp) || { attempts: 0, solved: false }
+            const cur = readSinglePid(ovData, wp)
+            if (base.attempts === 0 && !base.solved) return cur.attempts > 0 || cur.solved
+            return cur.attempts > base.attempts || (!base.solved && cur.solved)
+          })
         }
         let round = 0
         const schedulePoll = () => {
@@ -4538,8 +4562,10 @@ window.__ModuleLoader__.load({
         })
         await loadOverview()
         if (successMsg) setState({ notice: { text: successMsg } })
+        return true
       } catch (err) {
         setState({ error: err?.message || '更新本场模考状态失败' })
+        return false
       } finally {
         setState({ busy: null })
       }
@@ -9881,9 +9907,17 @@ window.__ModuleLoader__.load({
           const rawStVal = ov?.status === 'passed' || ov?.status === 'retry' ? ov.status : 'pending'
           const stVal = it.waitingAc && rawStVal === 'passed' ? 'pending' : rawStVal
           const evidence = stVal === 'passed' ? String(ov?.evidence || it.evidence || 'self_report') : ''
-          const verifiedPassed = stVal === 'passed' && (evidence === 'parent_verified' || evidence === 'oral_passed')
+          const isOralOnlyTask = it.taskType === 'oral_retest'
+          const oralPassed = Boolean(stVal === 'passed' && evidence === 'oral_passed')
+          // 编程复测（coding_retest）仅在家长确认或空白重写通过时闭环，仅口述通过不取消编程复测
+          const verifiedPassed =
+            stVal === 'passed' &&
+            (isOralOnlyTask
+              ? evidence === 'parent_verified' || evidence === 'oral_passed'
+              : evidence === 'parent_verified' || evidence === 'rewrite_passed')
+          const effectiveStatus = !isOralOnlyTask && oralPassed && !verifiedPassed ? 'pending' : stVal
           const ojSolved = Boolean(it.ojSolved || (!/客观/.test(it.title) && solvedGesp8Pids.has(String(it.pid))))
-          return { ...it, status: stVal, evidence, verifiedPassed, ojSolved }
+          return { ...it, status: effectiveStatus, evidence, oralPassed, verifiedPassed, ojSolved }
         })
         const pendingRetestItems = mergedRetest
           .filter((x) => x.status !== 'passed')
@@ -9898,8 +9932,8 @@ window.__ModuleLoader__.load({
           .map((it) => ({ kind: 'retest', item: it }))
         const pendingRetestPids = new Set(pendingRetestItems.map((x) => String(x.item.pid)))
 
-        const objRetestItems = pendingRetestItems.filter((x) => /客观/.test(x.item.title))
-        const progRetestItems = pendingRetestItems.filter((x) => !/客观/.test(x.item.title))
+        const objRetestItems = pendingRetestItems.filter((x) => Boolean(x.item.isObjective || /客观/.test(x.item.title)))
+        const progRetestItems = pendingRetestItems.filter((x) => !Boolean(x.item.isObjective || /客观/.test(x.item.title)))
 
         const codeAuditReviewItems = (Array.isArray(g.needsPostMortem) ? g.needsPostMortem : [])
           .filter((p) => !pendingRetestPids.has(String(p.pid)))
@@ -10159,18 +10193,20 @@ window.__ModuleLoader__.load({
                     },
                   },
                   isPassed
-                    ? it.evidence === 'parent_verified'
-                      ? '✅ 家长确认独立通过'
+                    ? it.evidence === 'parent_verified' || it.evidence === 'rewrite_passed'
+                      ? '✅ 已确认独立重写通过'
                       : it.evidence === 'oral_passed'
                         ? '🎙️ 闭卷口述通过'
                         : '📝 自报已完成（待核验）'
-                    : it.waitingAc
-                      ? '⏳ 待先首 AC'
-                      : it.scheduleStatus === 'unscheduled'
-                        ? '🗓️ 待安排'
-                        : it.dueNow
-                          ? '🔥 到期必查'
-                          : `📅 ${it.dueDate} 到期`,
+                    : it.oralPassed
+                      ? '🗣️ 口述已过 · 待空白重写 AC'
+                      : it.waitingAc
+                        ? '⏳ 待先首 AC'
+                        : it.scheduleStatus === 'unscheduled'
+                          ? '🗓️ 待安排'
+                          : it.dueNow
+                            ? '🔥 到期必查'
+                            : `📅 ${it.dueDate} 到期`,
                 ),
                 it.ojSolved && !isPassed
                   ? h(
@@ -15728,21 +15764,43 @@ window.__ModuleLoader__.load({
                     { style: { display: 'grid', gap: 16 } },
                     h(
                       'div',
-                      { className: 'oi-card', style: { display: 'grid', gap: 8, borderColor: C.accent } },
-                      h('div', { style: { fontWeight: 800, fontSize: 15.5 } }, '⏱️ 180 分钟全真考场 85+ 时间分配铁律'),
+                      { className: 'oi-card', style: { display: 'grid', gap: 6, borderColor: C.accent } },
+                      h('div', { style: { fontWeight: 800, fontSize: 15 } }, '🧪 全真限时模考舱（按每场实际计划时长动态配速 · 开考即锁题）'),
                       h(
                         'div',
-                        { style: { fontSize: 13, color: C.sub, lineHeight: 1.7 } },
-                        '① 0~40 分钟：细算做完 25 道客观题（草稿纸列式验算，稳拿 ≥ 44/50 分） → ② 40~95 分钟：拿下编程 T1 满分（25/25 分，必查 long long 与边界） → ③ 95~115 分钟：编程 T2 先写稳 50%~60% 高档子任务保底代码（先兜住 12.5~15 分，此时总分已跨过 80 分！） → ④ 115~170 分钟：全力冲击 T2 100% 正解 → ⑤ 最后 10 分钟：检查头文件、返回值、数组大小，确保全卷零 CE！',
+                        { style: { fontSize: 12.5, color: C.sub, lineHeight: 1.65 } },
+                        '每场模考独立按当日计划时长计分（如 150 分钟 / 180 分钟），配速参考见各场卡片内；开考后三道题与计时自动锁定，仅统计本场开考当日窗口内的有效交卷。',
                       ),
                     ),
                     ...mockSuites.map((m) => {
                       const hasSess = Boolean(m.session)
+                      const isFinished = hasSess && m.session?.status === 'finished'
+                      const isExpired = hasSess && Boolean(m.session?.expired) && m.session?.status === 'active'
                       const doneSlots = Number(m.completedSlots || 0)
+                      const activeDur = Number(m.session?.durationMinutes || m.plannedDurationMinutes || m.defaultDurationMinutes || 180)
+                      const pacing = m.pacingGuide || null
+                      const planSync = m.planSync || null
+                      const crossConflicts = Array.isArray(m.crossMockConflicts) ? m.crossMockConflicts : []
                       const familiarSlots = [
                         { slotKey: 't1', sl: m.t1 },
                         { slotKey: 't2', sl: m.t2 },
-                      ].filter(({ sl }) => sl?.familiar || sl?.earlySolved)
+                      ].filter(({ sl }) => sl?.familiar || sl?.activeFamiliar || sl?.earlySolved)
+                      const expBadgeText = (sl) => {
+                        const stCode = sl?.exposureStatus || 'unseen'
+                        if (stCode === 'unseen') return '🆕 未发现接触记录'
+                        if (stCode === 'coached_unsubmitted') {
+                          const turns = Number(sl?.exposure?.coachedTurns || 0)
+                          return `🔁 已辅导未提交（延迟复测${turns > 0 ? ` · ${turns} 轮对话` : ''}）`
+                        }
+                        if (stCode === 'submitted_unsolved') return '📝 已提交未通过（熟题）'
+                        return '✅ 已通过（熟题）'
+                      }
+                      const expBadgeColor = (sl) => {
+                        const stCode = sl?.exposureStatus || 'unseen'
+                        if (stCode === 'unseen') return C.ok
+                        if (stCode === 'coached_unsubmitted') return C.accent
+                        return C.warn
+                      }
                       return h(
                         'div',
                         {
@@ -15764,9 +15822,9 @@ window.__ModuleLoader__.load({
                             h(
                               'div',
                               { style: { fontSize: 12.5, color: C.sub } },
-                              `${m.week} · 计划总时长 ${Number(m.plannedDurationMinutes || m.defaultDurationMinutes || 180)} 分钟${m.objSuggestedMinutes ? `（建议上半场客观卷 ${m.objSuggestedMinutes} 分钟配速，不单独截断）` : ''} · 仅统计开考窗口内有效提交`,
+                              `${m.week} · 本场总时长 ${activeDur} 分钟${m.objSuggestedMinutes ? `（建议上半场客观卷 ${m.objSuggestedMinutes} 分钟配速，不单独截断）` : ''}${hasSess && m.session?.startedDate ? ` · 开考日 ${m.session.startedDate}` : ''} · 仅统计开考窗口内有效提交`,
                             ),
-                            hasSess && m.session?.expired && m.session?.status === 'active'
+                            isExpired
                               ? h(
                                   'div',
                                   { style: { fontSize: 12, color: C.warn, fontWeight: 700 } },
@@ -15788,7 +15846,7 @@ window.__ModuleLoader__.load({
                               'div',
                               {
                                 style: {
-                                  fontSize: 20,
+                                  fontSize: 19,
                                   fontWeight: 800,
                                   color: m.passed85 ? C.ok : m.passed80 ? C.accent : hasSess ? C.warn : C.sub,
                                 },
@@ -15797,28 +15855,72 @@ window.__ModuleLoader__.load({
                                 ? '🔒 尚未开启本场限时模考'
                                 : m.completedAll3
                                   ? `${m.totalScore} / 100 分 ${m.passed85 ? '🏆 本场限时稳超安全线' : m.passed80 ? '✅ 本场限时跨过 80 免初赛线' : '· 本场待提分'}`
-                                  : `⏱️ 本场已完成 ${doneSlots}/3 项（${m.totalScore ?? 0} / 100 分 · 未完成）`,
+                                  : isFinished
+                                    ? doneSlots === 0
+                                      ? '⏹ 本场已结束 · 无有效窗内成绩（0 / 100 分）'
+                                      : `⏹ 本场已结束 · 完成 ${doneSlots}/3 项（${m.totalScore ?? 0} / 100 分）`
+                                    : isExpired
+                                      ? doneSlots === 0
+                                        ? '⌛ 本场已超时 · 无有效窗内成绩（待封存）'
+                                        : `⌛ 本场已超时 · 完成 ${doneSlots}/3 项（${m.totalScore ?? 0} / 100 分）`
+                                      : `⏱️ 本场进行中 · 已完成 ${doneSlots}/3 项（${m.totalScore ?? 0} / 100 分）`,
                             ),
                             h(
                               'div',
-                              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                              { style: { display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' } },
                               !hasSess
-                                ? h(
-                                    'button',
-                                    {
-                                      type: 'button',
-                                      className: 'oi-btn oi-btn-primary',
-                                      disabled: !!st.busy,
-                                      onClick: () => {
-                                        const durMin = Number(m.plannedDurationMinutes || m.defaultDurationMinutes || 180)
-                                        void runMockSessionAction(
-                                          { action: 'start', mockId: m.id, durationMinutes: durMin },
-                                          `已开启【${m.title}】${durMin} 分钟限时计分窗口`,
+                                ? [
+                                    planSync?.mismatch
+                                      ? h(
+                                          'button',
+                                          {
+                                            key: `apply-plan-${m.id}`,
+                                            type: 'button',
+                                            className: 'oi-btn oi-btn-primary',
+                                            disabled: !!st.busy,
+                                            onClick: () =>
+                                              void runMockSessionAction(
+                                                { action: 'apply_plan', mockId: m.id },
+                                                `已按计划对齐本场三题（T1 #${planSync.plannedSlots.t1} · T2 #${planSync.plannedSlots.t2}）`,
+                                              ),
+                                          },
+                                          `✨ 按计划对齐（#${planSync.plannedSlots.t1} + #${planSync.plannedSlots.t2}）`,
                                         )
+                                      : null,
+                                    h(
+                                      'button',
+                                      {
+                                        key: `start-mock-${m.id}`,
+                                        type: 'button',
+                                        className: planSync?.mismatch ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                                        disabled: !!st.busy,
+                                        onClick: () => {
+                                          const durMin = Number(m.plannedDurationMinutes || m.defaultDurationMinutes || 180)
+                                          if (planSync?.mismatch) {
+                                            const ok =
+                                              typeof window !== 'undefined' && typeof window.confirm === 'function'
+                                                ? window.confirm(
+                                                    `当前实际三题（T1 #${m.t1.pid}、T2 #${m.t2.pid}）与计划（T1 #${planSync.plannedSlots.t1}、T2 #${planSync.plannedSlots.t2}）不一致。\n\n确认保留当前旧选题直接开启 ${durMin} 分钟模考吗？（建议先点「按计划对齐」）`,
+                                                  )
+                                                : true
+                                            if (!ok) return
+                                          }
+                                          void runMockSessionAction(
+                                            {
+                                              action: 'start',
+                                              mockId: m.id,
+                                              durationMinutes: durMin,
+                                              ...(planSync?.mismatch ? { confirmMismatch: true } : {}),
+                                            },
+                                            `已开启【${m.title}】${durMin} 分钟限时计分窗口`,
+                                          )
+                                        },
                                       },
-                                    },
-                                    `🎯 开启 ${Number(m.plannedDurationMinutes || m.defaultDurationMinutes || 180)} 分钟本场模考`,
-                                  )
+                                      planSync?.mismatch
+                                        ? `保留当前选题开考（${activeDur} 分钟）`
+                                        : `🎯 开启 ${activeDur} 分钟本场模考`,
+                                    ),
+                                  ]
                                 : h(
                                     'button',
                                     {
@@ -15833,10 +15935,76 @@ window.__ModuleLoader__.load({
                                     },
                                     m.session.status === 'finished' ? '↩ 重置本场' : '🏁 结束本场模考',
                                   ),
+                              h(
+                                'button',
+                                {
+                                  key: `sync-mock-${m.id}`,
+                                  type: 'button',
+                                  className: 'oi-btn',
+                                  style: { borderColor: C.accent, color: C.accent },
+                                  disabled: !!st.busy,
+                                  onClick: () =>
+                                    void requestOjUnlockSync(m.obj?.pid || '', m.title, [m.t1?.pid, m.t2?.pid].filter(Boolean)),
+                                },
+                                st.busy === 'sync:request-oj-sync' ? '正在拉成绩…' : '🔄 刚交完卷？拉取本场成绩',
+                              ),
                             ),
                           ),
                         ),
-                        hasSess && !((m.hasFamiliarConflict || m.hasEarlySolvedConflict) && familiarSlots.length > 0)
+                        pacing
+                          ? h(
+                              'div',
+                              {
+                                style: {
+                                  padding: '9px 12px',
+                                  borderRadius: 10,
+                                  border: `1px solid ${C.border}`,
+                                  background: C.layer,
+                                  display: 'grid',
+                                  gap: 4,
+                                },
+                              },
+                              h('div', { style: { fontWeight: 700, fontSize: 12.5, color: C.text } }, pacing.title),
+                              h('div', { style: { fontSize: 12, color: C.sub, lineHeight: 1.6 } }, pacing.summaryText),
+                            )
+                          : null,
+                        !hasSess
+                          ? h(
+                              'div',
+                              {
+                                style: {
+                                  padding: '8px 12px',
+                                  borderRadius: 10,
+                                  border: `1px solid ${planSync?.mismatch ? C.warn : C.border}`,
+                                  background: C.layer,
+                                  display: 'grid',
+                                  gap: 4,
+                                  fontSize: 12,
+                                  lineHeight: 1.55,
+                                },
+                              },
+                              h(
+                                'div',
+                                { style: { fontWeight: 700, color: C.text } },
+                                `📋 本场实际开考三题确认：客观 #${m.obj.pid} · T1 #${m.t1.pid} ${m.t1.title}（${expBadgeText(m.t1)}） · T2 #${m.t2.pid} ${m.t2.title}（${expBadgeText(m.t2)}）`,
+                              ),
+                              planSync?.mismatch
+                                ? h(
+                                    'div',
+                                    { style: { color: C.warn, fontWeight: 700 } },
+                                    `⚠️ 与 ${planSync.planDate || '最新'} 模考计划不一致：计划为 T1 #${planSync.plannedSlots.t1}、T2 #${planSync.plannedSlots.t2}，而本地已保存旧选题为 T1 #${m.t1.pid}、T2 #${m.t2.pid}。请先点上方「✨ 按计划对齐」或明确保留旧选题。`,
+                                  )
+                                : null,
+                              crossConflicts.length > 0
+                                ? h(
+                                    'div',
+                                    { style: { color: C.warn, fontWeight: 700 } },
+                                    `⚠️ 跨场次题目占用冲突：${crossConflicts.map((c) => `#${c.pid} ${c.title}（同时出现在 ${c.holders.map((x) => `${x.mockTitle} ${x.slot.toUpperCase()}`).join(' 与 ')}）`).join('；')}，开考前请确认两场分配。`,
+                                  )
+                                : null,
+                            )
+                          : null,
+                        hasSess && !((m.hasFamiliarConflict || m.hasActiveFamiliarConflict || m.hasEarlySolvedConflict) && familiarSlots.length > 0)
                           ? h(
                               'div',
                               { style: { display: 'flex', justifyContent: 'flex-end' } },
@@ -15847,7 +16015,7 @@ window.__ModuleLoader__.load({
                               ),
                             )
                           : null,
-                        (m.hasFamiliarConflict || m.hasEarlySolvedConflict) && familiarSlots.length > 0
+                        (m.hasFamiliarConflict || m.hasActiveFamiliarConflict || m.hasEarlySolvedConflict) && familiarSlots.length > 0
                           ? h(
                               'div',
                               {
@@ -15868,10 +16036,14 @@ window.__ModuleLoader__.load({
                               h(
                                 'div',
                                 { style: { color: C.text } },
-                                h('span', { style: { fontWeight: 800, color: C.warn } }, '⚠️ 模考真实度保护（熟题提醒）：'),
-                                ...familiarSlots.map(({ sl }) =>
-                                  `原题【#${sl.originalPid || sl.pid} ${sl.originalTitle || sl.title}】${sl.earlySolved ? '已在日常作业中提前 AC' : '平时已接触过（属熟题）'}！建议改用未刷替补题${sl.substitute ? `【#${sl.substitute.pid} [${sl.substitute.session}] ${sl.substitute.title}】` : ''}计入本场模考。`,
-                                ),
+                                h('span', { style: { fontWeight: 800, color: C.warn } }, '⚠️ 模考真实度保护（新鲜度与接触记录提醒）：'),
+                                ...familiarSlots.map(({ slotKey, sl }) => {
+                                  const isCurCoached = sl?.exposureStatus === 'coached_unsubmitted'
+                                  if (isCurCoached) {
+                                    return `${slotKey.toUpperCase()}【#${sl.pid} ${sl.title}】已有实质辅导记录（${Number(sl?.exposure?.coachedTurns || 0)} 轮对话，非全新陌生题），仅适合作为延迟复测题${sl.substitute && sl.substitute.pid !== sl.pid ? `；如需全新题可换为【#${sl.substitute.pid} ${sl.substitute.title}】` : ''}。`
+                                  }
+                                  return `原题【#${sl.originalPid || sl.pid} ${sl.originalTitle || sl.title}】${sl.earlySolved ? '已通过（熟题）' : '已有接触记录'}！${sl.substitute ? `可选替补【#${sl.substitute.pid} [${sl.substitute.session}] ${sl.substitute.title}（${sl.substitute.isFreshBlind ? '未发现接触记录' : sl.substitute.exposureLabel || '延迟复测'}）】。` : ''}`
+                                }),
                               ),
                               h(
                                 'div',
@@ -15970,13 +16142,32 @@ window.__ModuleLoader__.load({
                               },
                               h('div', { style: { fontSize: 12, color: C.sub, fontWeight: 700 } }, role),
                               h('div', { style: { fontWeight: 800, fontSize: 14 } }, `#${item.pid} ${item.title}`),
+                              !isObj
+                                ? h(
+                                    'span',
+                                    {
+                                      className: 'oi-pill',
+                                      style: {
+                                        fontSize: 11,
+                                        color: expBadgeColor(item),
+                                        borderColor: expBadgeColor(item),
+                                        justifySelf: 'start',
+                                      },
+                                    },
+                                    expBadgeText(item),
+                                  )
+                                : null,
                               h(
                                 'div',
                                 { style: { fontSize: 13, fontWeight: 700, color: hasSessionScore ? C.ok : C.sub } },
                                 hasSess
                                   ? hasSessionScore
                                     ? `本场得分：${item.points} / ${item.maxPoints} 分`
-                                    : `本场尚未提交（满分 ${item.maxPoints} 分）`
+                                    : isFinished
+                                      ? `本场已结束，无有效成绩（满分 ${item.maxPoints} 分）`
+                                      : isExpired
+                                        ? `本场已超时，无有效成绩（满分 ${item.maxPoints} 分）`
+                                        : `本场尚未提交（满分 ${item.maxPoints} 分）`
                                   : `未开考（满分 ${item.maxPoints} 分）`,
                               ),
                               hasHistorical && !item.isSubstitute
@@ -15993,10 +16184,41 @@ window.__ModuleLoader__.load({
                                   'button',
                                   {
                                     type: 'button',
-                                    className: hasSessionScore ? 'oi-btn' : 'oi-btn oi-btn-primary',
-                                    onClick: () => openOjUrl(item.url, `${item.pid} ${item.title}`),
+                                    className: hasSess && !hasSessionScore ? 'oi-btn oi-btn-primary' : 'oi-btn',
+                                    disabled: !!st.busy,
+                                    onClick: async () => {
+                                      if (!hasSess) {
+                                        const durMin = Number(m.plannedDurationMinutes || m.defaultDurationMinutes || 180)
+                                        const mismatchNote = planSync?.mismatch
+                                          ? `\n⚠️ 注意：当前选题（T1 #${m.t1.pid}、T2 #${m.t2.pid}）与计划（#${planSync.plannedSlots.t1} / #${planSync.plannedSlots.t2}）不一致，建议先点上方「按计划对齐」。\n`
+                                          : ''
+                                        const shouldStart =
+                                          typeof window !== 'undefined' && typeof window.confirm === 'function'
+                                            ? window.confirm(
+                                                `本场模考尚未开启 ${durMin} 分钟限时计时！${mismatchNote}\n点「确定」将一键开启本场限时模考并打开 #${item.pid}；\n点「取消」仅作为场外练习打开（不计入本场模考成绩）。`,
+                                              )
+                                            : false
+                                        if (shouldStart) {
+                                          const started = await runMockSessionAction(
+                                            {
+                                              action: 'start',
+                                              mockId: m.id,
+                                              durationMinutes: durMin,
+                                              ...(planSync?.mismatch ? { confirmMismatch: true } : {}),
+                                            },
+                                            `已开启【${m.title}】${durMin} 分钟限时计分窗口`,
+                                          )
+                                          if (!started) return
+                                        }
+                                      }
+                                      openOjUrl(item.url, `${item.pid} ${item.title}`)
+                                    },
                                   },
-                                  hasSessionScore ? '🔗 查看/重交' : '🔗 开启模考作答',
+                                  hasSess
+                                    ? hasSessionScore
+                                      ? '🔗 查看/重交'
+                                      : '🔗 去 OJ 作答'
+                                    : '🔗 去 OJ 作答（未计时）',
                                 ),
                                 hasSessionScore || hasHistorical
                                   ? h(
@@ -16030,6 +16252,24 @@ window.__ModuleLoader__.load({
                                       '🩺 赛后复盘',
                                     )
                                   : null,
+                                h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: hasSessionScore || hasHistorical ? 'oi-btn oi-btn-ghost' : 'oi-btn',
+                                    style:
+                                      hasSessionScore || hasHistorical
+                                        ? { fontSize: 11.5, padding: '4px 8px' }
+                                        : { borderColor: C.accent, color: C.accent },
+                                    disabled: !!st.busy,
+                                    onClick: () => void requestOjUnlockSync(item.pid, `${m.title} · #${item.pid} ${item.title}`),
+                                  },
+                                  st.busy === 'sync:request-oj-sync'
+                                    ? '拉成绩中…'
+                                    : hasSessionScore || hasHistorical
+                                      ? '🔄 重拉最新分'
+                                      : '🔄 刚交完卷？拉成绩',
+                                ),
                               ),
                             )
                           }),
