@@ -8,14 +8,14 @@
   "conversationId": null,
   "codexThreadId": "01a2a802-944d-77e0-841b-73ade5851924",
   "codexThreadHostTag": "8c6976e5",
-  "codexThreadMsgCount": 20,
+  "codexThreadMsgCount": 22,
   "previewQuery": "2269",
   "activeProbKey": "2269",
   "noteFullInjectedFor": {},
   "skipProblemContext": false,
-  "pending": true,
+  "pending": false,
   "createdAt": "2026-12-24T12:24:30.721Z",
-  "updatedAt": "2026-12-24T13:44:46.888Z",
+  "updatedAt": "2026-12-24T13:44:55.561Z",
   "messages": [
     {
       "role": "user",
@@ -162,6 +162,14 @@
       "text": "6-1=5",
       "submissionKey": "6b2d0c94cff1133b88e40a62",
       "ts": "2026-12-24T13:44:46.888Z"
+    },
+    {
+      "role": "assistant",
+      "text": "✅ 正确！6 − 1 = 5，变式已过关。\n🎯 左侧原题答题入口已解锁，请一次选出原题正确选项！\n[[OBJ_VARIANT_PASS:7]]",
+      "model": "gpt-6.3-astra-medium",
+      "duration": 8.6,
+      "submissionKey": "6b2d0c94cff1133b88e40a62",
+      "ts": "2026-12-24T13:44:55.561Z"
     }
   ]
 }
