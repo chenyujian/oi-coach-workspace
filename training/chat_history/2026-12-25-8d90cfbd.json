@@ -9,9 +9,9 @@
   "activeProbKey": "",
   "noteFullInjectedFor": {},
   "skipProblemContext": true,
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-25T13:58:38.214Z",
-  "updatedAt": "2026-12-25T14:10:52.819Z",
+  "updatedAt": "2026-12-25T14:12:23.607Z",
   "messages": [
     {
       "role": "user",
@@ -132,6 +132,11 @@
       "model": "gemini-helium-high",
       "duration": 23.9,
       "ts": "2026-12-25T14:10:52.819Z"
+    },
+    {
+      "role": "user",
+      "text": "先C再B最后A。",
+      "ts": "2026-12-25T14:12:23.607Z"
     }
   ]
 }
