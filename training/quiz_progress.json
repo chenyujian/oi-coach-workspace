@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-25T05:54:16.296Z",
+  "updatedAt": "2026-12-25T05:55:48.610Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -786,7 +786,7 @@
       }
     },
     "exam": {
-      "bestScore": 10,
+      "bestScore": 12,
       "passed": true,
       "attempts": [
         {
@@ -806,11 +806,17 @@
           "score": 10,
           "total": 12,
           "passed": true
+        },
+        {
+          "ts": "2026-12-25T05:55:48.610Z",
+          "score": 12,
+          "total": 12,
+          "passed": true
         }
       ],
       "lastResult": {
-        "ts": "2026-12-25T05:54:16.296Z",
-        "score": 10,
+        "ts": "2026-12-25T05:55:48.610Z",
+        "score": 12,
         "total": 12,
         "passScore": 10,
         "passed": true,
@@ -831,8 +837,9 @@
             "explanation": "把甲乙丙捆成 1 个整体，与另外 3 人共 4 个整体全排列有 4! = 24 种；捆起来的 3 个人内部可以任意排列有 3! = 6 种。总共 24 × 6 = 144（C）。"
           },
           "cb-ex-04": {
-            "pickedIdx": 1,
-            "correct": false
+            "pickedIdx": 2,
+            "correct": true,
+            "explanation": "先摆好 5 个相同红球（仅 1 种摆法），两侧与中间共产生 6 个空隙；从中挑 3 个空隙各放 1 个相同蓝球，方案数为 C(6, 3) = (6 × 5 × 4) ÷ 6 = 20（C）。"
           },
           "cb-ex-05": {
             "pickedIdx": 1,
@@ -855,8 +862,9 @@
             "explanation": "注意 `x ≥ 1` 且 `x ≤ y ≤ z`、`x + y + z ≤ 10`。分类手数：x=1 时 y=1..4 对应 z 个数 8+6+4+2 = 20 个；x=2 时 y=2..4 对应 5+3+1 = 9 个；x=3 时 y=3 对应 (3,3,3) 和 (3,3,4) 共 2 个。合计 20 + 9 + 2 = 31（B）。"
           },
           "cb-ex-09": {
-            "pickedIdx": 2,
-            "correct": false
+            "pickedIdx": 0,
+            "correct": true,
+            "explanation": "BANANA 共 6 个字母：1 个 B、3 个 A、2 个 N。先从 6 个位置挑 3 个放 A（C(6, 3) = 20），再从剩下 3 个位置挑 2 个放 N（C(3, 2) = 3），最后 1 个位置放 B（1 种），共 20 × 3 × 1 = 60（A）。"
           },
           "cb-ex-10": {
             "pickedIdx": 1,
@@ -874,18 +882,7 @@
             "explanation": "错误（B）。当行、列均从 1 开始编号时，第 n 行第 m 项是 C(n - 1, m - 1)（例如 n=1, m=1 是 1 = C(0,0)），而题目给出的 `(a + b)^n` 中 `a^(n-m)·b^m` 项系数是 C(n, m)，错位了整整一行一列！"
           }
         },
-        "weakStages": [
-          {
-            "stageId": "s2",
-            "title": "第 2 关 · 捆绑法、插空法与交替排队",
-            "wrongCount": 1
-          },
-          {
-            "stageId": "s5",
-            "title": "第 5 关 · 网格走法、相同消重与隔板法",
-            "wrongCount": 1
-          }
-        ]
+        "weakStages": []
       }
     }
   },
