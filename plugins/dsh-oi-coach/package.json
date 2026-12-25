@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.28",
+  "version": "1.6.29",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.28：全面落实 Codex v1.6.27 四项复验深度修复——通用接触史识别与模考计划优先/跨场冲突保护、模考场次按 CST 开考日与 attemptId 严格绑定及按套动态配速指导、平台+题号精确能力核验与口述/换题/空白重写三轨复测分离、客观卷整卷清错+3天冷却+≥42分 JS/Python 双端同源统计。",
+  "description": "麒麒 OI 学习台 v1.6.29：采纳孩子实测建议，在「探索建模」快捷栏新增「✅ 这步听懂了，继续」一键回复按钮，并配套服务端防跳过护栏（纯答疑后立刻推进，待答 🎯 问题时先等你答 1 步绝不代答）。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

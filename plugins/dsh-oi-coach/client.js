@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.28'
+    const APP_VERSION = '1.6.29'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.29',
+        date: '2026-12-25',
+        items: [
+          '✅ 采纳麒麒建议：在「探索建模」快捷栏（`✏️ 没听懂...` 旁边）新增「✅ 这步听懂了，继续」一键回复按钮；配套服务端防跳过护栏——上一轮纯答疑澄清后点它立刻顺着同一组小例子往下推进，若上一轮已抛出 🎯 思考题/填空，教练仍会温和等你先用 1 个数字或 1 句话答出刚才的问题，绝不代答或跳过！',
+        ],
+      },
       {
         version: 'v1.6.28',
         date: '2026-12-23',
@@ -11782,6 +11789,7 @@ window.__ModuleLoader__.load({
                       'B',
                       'C',
                       'D',
+                      '✅ 这步听懂了，继续',
                       '✏️ 没听懂，撤掉字母退回小数字/画图',
                       '🏷️ 帮我核对符号标牌（编号/位置/时间）',
                       '给我一组 N≤4 的小反例',

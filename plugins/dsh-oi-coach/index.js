@@ -223,6 +223,12 @@ const CODE_GATE_FIELD_MIN = 8
 const CODE_GATE_FIELD_MAX = 1200
 const CODE_GATE_SUBMODES = new Set(['', 'gesp8-coach'])
 const COACH_CONFUSION_RE = /没听懂|听不懂|没懂|不太懂|不懂|看不懂|不明白|没明白|还是不行|还是不会|不会做|晕了|好晕|太晕/
+const COACH_UNDERSTOOD_ACK_RE =
+  /^(?:[\s✅👌👍]*)(?:这步)?(?:我)?(?:听懂了?|懂了?|明白了?|清楚了?|看懂了?|搞懂了?|知道了?|好|好的|ok|okay)(?:[，,！!。.\s]*(?:继续|继续下一步|往下走|下一步|讲下一步))?[！!。.\s]*$/i
+export function isUnderstoodAckMessage(text) {
+  const s = String(text || '').trim()
+  return Boolean(s) && !COACH_CONFUSION_RE.test(s) && COACH_UNDERSTOOD_ACK_RE.test(s)
+}
 const CODE_GATE_NEGATED_RELEASE_RE =
   /(?:先?别|不要|不能|不准|不得|先不|不急着?|切勿|严禁|禁止|莫|还没?到|(?:确认|过卡|验卡|填完|通过|算对|做完)[^\n，。；！？]{0,16}(?:后|再)|先完成[^\n，。；！？]{0,20}再)[^\n，。；！？]{0,12}(?:去(?:写|改|敲)代码|(?:冲|拿下)(?:一发|个)?\s*(?:AC|满分|100\s*分))/gi
 const CODE_GATE_RELEASE_RE =
@@ -11342,6 +11348,8 @@ export function apply(ctx, config) {
       }
       const userHasCode = /#include\s*<|\bint\s+main\s*\(|```(?:cpp|c\+\+)/i.test(userMsg)
       const isConfusionSignal = gateEligible && !isGateCardSubmit && !userHasCode && COACH_CONFUSION_RE.test(userMsg)
+      const isUnderstoodAck =
+        gateEligible && !isGateCardSubmit && !userHasCode && !isConfusionSignal && isUnderstoodAckMessage(userMsg)
       const prevBrakeLeft = Math.max(0, Number(existingRec?.coachBrake?.turnsLeft || 0))
       const brakeActive = gateEligible && (isConfusionSignal || prevBrakeLeft > 0)
       const nextBrakeLeft = isConfusionSignal ? 1 : Math.max(0, prevBrakeLeft - 1)
@@ -11534,6 +11542,11 @@ export function apply(ctx, config) {
                 ...(brakeActive
                   ? [
                       '【困惑刹车·本轮生效（服务器状态）】孩子刚表示没听懂/还是不行：本轮严禁报答案、严禁下结论或替他端出新建模/新方向（如建一张图/建反图/改求临界极值/开一张表），严禁推进新概念；**若当前已在具体小例子上讨论，严禁换新样例或新数字，必须锁死当前同一组小例子拆清卡住的那 1 步**（仅当上一轮停在纯字母公式层时，才撤掉字母退回 1 组防撞数小例子或极简图），抛 1 个让他亲手算的问题；本轮不得输出 `[[CODE_GATE_READY]]`。',
+                    ]
+                  : []),
+                ...(isUnderstoodAck
+                  ? [
+                      '【听懂确认·防跳过护栏（服务器状态）】孩子仅回复了“听懂了/继续”类短确认：① 若上一轮是你刚做完纯答疑/澄清且尚未抛出待作答的 🎯 问题，现在立刻顺着当前同一组小例子推进下一步（只抛 1 个小问题）；② 若上一轮你已经抛出了待孩子作答的 🎯 思考题、算式或填空，严禁代答、严禁直接跳过进入下一步，温和回复“太棒了！那先用 1 个数字或 1 句话把刚才那个问题答出来，我就带你解锁下一步”并把刚才那个 🎯 问题简短复述一遍；③ 仅凭“听懂了”绝不输出 `[[CODE_GATE_READY]]` 或宣布打通。',
                     ]
                   : []),
                 ...(gateCtx.status === 'passed'

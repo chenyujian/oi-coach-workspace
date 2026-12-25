@@ -4035,9 +4035,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.28, stale wording cleanup & v1.6.28 Codex 4-issue remediation + v1.6.27..v1.6.19 assertions
+      // 5. Version 1.6.29, stale wording cleanup & v1.6.29..v1.6.19 assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.28', 'package.json version must be 1.6.28')
+      assert.equal(pkgJson.version, '1.6.29', 'package.json version must be 1.6.29')
       assert.ok(
         Array.isArray(pkgJson.files) && pkgJson.files.includes('gesp8_objective_meta.json'),
         'package.json files must include gesp8_objective_meta.json',
@@ -4049,7 +4049,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.28') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.28 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.29') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.29 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4084,7 +4084,8 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.6.28'",
+        "APP_VERSION = '1.6.29'",
+        '✅ 这步听懂了，继续',
         'apply_plan',
         'pacingGuide',
         'exposureStatus',
@@ -5649,15 +5650,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.28
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.28'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.28 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.29
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.29'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.29 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.28'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.28 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.29'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.29 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -14532,6 +14533,49 @@ print("V1628_PY_OK")
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
   }
   return 'v1.6.28 all 14 Codex re-audit scenarios verified (exposure, plan-first, cross-mock, date/midnight/early-finish binding, dynamic pacing, platform audits, oral!=coding, strict objective retest parity)'
+})
+
+await test('v1.6.29 understood quick-reply chip in exploration/modeling coach with server-side anti-skip guardrail', async () => {
+  assert.equal(typeof pluginMod.isUnderstoodAckMessage, 'function', 'index.js must export isUnderstoodAckMessage')
+  for (const pos of ['✅ 这步听懂了，继续', '听懂了', '好', '好的，继续']) {
+    assert.equal(pluginMod.isUnderstoodAckMessage(pos), true, `Expected true for understood ack: ${pos}`)
+  }
+  for (const neg of ['✏️ 没听懂，撤掉字母退回小数字/画图', '听懂了，倍数是 3', '不懂', '']) {
+    assert.equal(pluginMod.isUnderstoodAckMessage(neg), false, `Expected false for non-ack: ${neg}`)
+  }
+
+  const idxSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins/dsh-oi-coach/index.js'), 'utf8')
+  const confMatch = /const COACH_CONFUSION_RE = (\/.*\/)/.exec(idxSrc)
+  assert.ok(confMatch, 'COACH_CONFUSION_RE definition not found in index.js')
+  const confRe = new RegExp(confMatch[1].slice(1, -1))
+  assert.equal(confRe.test('✅ 这步听懂了，继续'), false, 'Understood chip must NOT trigger COACH_CONFUSION_RE brake')
+  assert.ok(
+    idxSrc.includes('【听懂确认·防跳过护栏（服务器状态）】') && idxSrc.includes('...(isUnderstoodAck'),
+    'index.js must inject anti-skip guardrail gated on isUnderstoodAck inside gateLines',
+  )
+
+  const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins/dsh-oi-coach/client.js'), 'utf8')
+  const retestBlockStart = clientSrc.indexOf('...(isRetestMode')
+  const retestBlockEnd = clientSrc.indexOf(": chat.subMode === 'concept-learn'", retestBlockStart)
+  const modelingBlockStart = clientSrc.indexOf("'✏️ 没听懂，撤掉字母退回小数字/画图'") - 160
+  const modelingBlockEnd = modelingBlockStart + 260
+  assert.ok(retestBlockStart > 0 && retestBlockEnd > retestBlockStart, 'isRetestMode quick-reply block not found')
+  assert.ok(
+    !clientSrc.slice(retestBlockStart, retestBlockEnd).includes('✅ 这步听懂了，继续'),
+    'Understood chip must NOT be added in isRetestMode',
+  )
+  assert.ok(
+    clientSrc.slice(modelingBlockStart, modelingBlockEnd).includes('✅ 这步听懂了，继续'),
+    'Understood chip must be placed in exploration/modeling chip array next to 没听懂',
+  )
+
+  const fbDoc = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training/student_feedback.json'), 'utf8'))
+  const fbItem = (fbDoc.items || []).find((x) => x.id === 'fb-1798185796491-d53135')
+  assert.ok(fbItem, 'Feedback fb-1798185796491-d53135 missing')
+  assert.equal(fbItem.status, 'adopted', 'Feedback fb-1798185796491-d53135 must be marked adopted')
+  assert.ok(String(fbItem.reply || '').trim().length > 10, 'Feedback fb-1798185796491-d53135 must include a non-empty reply')
+
+  return 'isUnderstoodAckMessage + confusion-free + anti-skip gateLines + modeling chip + feedback adopted verified'
 })
 
 // Summary
