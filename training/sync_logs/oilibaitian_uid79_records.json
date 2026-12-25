@@ -15982,5 +15982,20 @@
     "judgeAt": "2026-12-25T12:17:38.174Z",
     "rejudged": false,
     "files": {}
+  },
+  {
+    "_id": "6b2e764502002b80b372fb2c",
+    "status": 2,
+    "uid": 79,
+    "lang": "_",
+    "pid": 2718,
+    "domainId": "system",
+    "score": 42,
+    "time": 0,
+    "memory": 0,
+    "judger": 1,
+    "judgeAt": "2026-12-25T13:57:25.500Z",
+    "rejudged": false,
+    "files": {}
   }
 ]

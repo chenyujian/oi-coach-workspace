@@ -1,9 +1,9 @@
 {
   "version": 1,
   "asOfDate": "2026-12-25",
-  "updatedAt": "2026-12-25T20:49:24",
+  "updatedAt": "2026-12-25T21:58:26",
   "totals": {
-    "totalSubmissions": 2888,
+    "totalSubmissions": 2889,
     "solvedEntries": 821,
     "deduplicatedAc": 783,
     "trueUnsolved": 97
@@ -270,12 +270,13 @@
         "attemptsBeforeAc": 5,
         "matchedUserTurns": 25,
         "preAcUserTurns": 25,
-        "postAcReviewTurns": 4,
+        "postAcReviewTurns": 49,
         "matchedChatIds": [
           "2026-12-10-91039e18"
         ],
         "postAcChatIds": [
-          "2026-12-10-91039e18"
+          "2026-12-10-91039e18",
+          "2026-12-25-1e3b8f33"
         ],
         "maxCardAttempts": 0,
         "forcedCount": 0,
@@ -886,19 +887,28 @@
   "gesp8Readiness": {
     "objPapersAttempted": 10,
     "objPapersTotal": 11,
-    "objRecent3Avg50": 36.7,
+    "objRecent3Avg50": 40.0,
     "objRecent3AvgBasis": "regular_latest_3",
     "objMockAttempted": 2,
     "objClearedPapersCount": 10,
     "objHistClearedPapersCount": 10,
     "objHistFullClearedCount": 10,
     "objHistClearedGe5Count": 10,
-    "objLatestBatchFullyClearedCount": 9,
-    "objLatestBatchRemainingWrongTotal": 4,
-    "objResubmittedAboveTargetCount": 1,
-    "objRetestPassedCount": 1,
+    "objLatestBatchFullyClearedCount": 8,
+    "objLatestBatchRemainingWrongTotal": 8,
+    "objResubmittedAboveTargetCount": 2,
+    "objRetestPassedCount": 2,
     "objRetestEvidenceStatus": "score_only_unverified",
     "objQualifiedRetests": [
+      {
+        "pid": "2718",
+        "clearedDate": "2026-12-01",
+        "retestDate": "2026-12-25",
+        "priorScaled": 28.0,
+        "retestScaled": 42.0,
+        "cooldownDays": 3,
+        "closedBookEvidence": "score_only_unverified"
+      },
       {
         "pid": "1694",
         "clearedDate": "2026-12-15",
@@ -929,12 +939,12 @@
     },
     "math": {
       "status": "improving",
-      "summary": "八级普通客观卷已刷 10/11 套、近3套最新均分 36.7/50（当前批次全清 9 套，历史整卷清错 10 套，达标延迟复测 1 套[仅成绩可查]）；排列组合 24/24 关，几何第1关已完成、隔天复测 0/3 张。"
+      "summary": "八级普通客观卷已刷 10/11 套、近3套最新均分 40.0/50（当前批次全清 8 套，历史整卷清错 10 套，达标延迟复测 2 套[仅成绩可查]）；排列组合 24/24 关，几何第1关已完成、隔天复测 0/3 张。"
     },
     "habit": {
       "status": "watch",
       "summary": "近30天失控连交率 36%（18/50）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 11 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 12 题、辅导后AC 5 题、闭卷复测通过 0 题），近30天失控连交率 36%（CE 4 / TLE 10）；八级普通客观卷近3套最新均分 36.7/50，排列组合 24/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 11 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 12 题、辅导后AC 5 题、闭卷复测通过 0 题），近30天失控连交率 36%（CE 4 / TLE 10）；八级普通客观卷近3套最新均分 40.0/50，排列组合 24/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
