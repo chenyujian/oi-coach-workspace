@@ -27,9 +27,9 @@
   "coachBrake": {
     "turnsLeft": 0
   },
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-25T12:18:48.421Z",
-  "updatedAt": "2026-12-25T12:35:33.655Z",
+  "updatedAt": "2026-12-25T12:37:16.756Z",
   "messages": [
     {
       "role": "user",
@@ -126,6 +126,11 @@
       "model": "gpt-6.3-astra-medium",
       "duration": 33.4,
       "ts": "2026-12-25T12:35:33.655Z"
+    },
+    {
+      "role": "user",
+      "text": "✅ 这步听懂了，继续",
+      "ts": "2026-12-25T12:37:16.756Z"
     }
   ]
 }
