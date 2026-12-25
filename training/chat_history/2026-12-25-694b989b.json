@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-25-694b989b",
+  "title": "听课讲透 · 第 6 关 · 二项式展开、杨辉三角与经典计数辨析",
+  "mode": "coach",
+  "subMode": "concept-learn",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": true,
+  "createdAt": "2026-12-25T04:35:07.658Z",
+  "updatedAt": "2026-12-25T04:35:07.658Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "老师，我想先从大白话把【第 6 关 · 二项式展开、杨辉三角与经典计数辨析】彻底听懂！",
+      "ts": "2026-12-25T04:35:07.658Z"
+    }
+  ]
+}
