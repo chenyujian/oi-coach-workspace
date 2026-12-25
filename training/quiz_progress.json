@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-25T05:19:50.576Z",
+  "updatedAt": "2026-12-25T05:38:30.599Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -786,10 +786,106 @@
       }
     },
     "exam": {
-      "bestScore": null,
+      "bestScore": 6,
       "passed": false,
-      "attempts": [],
-      "lastResult": null
+      "attempts": [
+        {
+          "ts": "2026-12-25T05:38:30.599Z",
+          "score": 6,
+          "total": 12,
+          "passed": false
+        }
+      ],
+      "lastResult": {
+        "ts": "2026-12-25T05:38:30.599Z",
+        "score": 6,
+        "total": 12,
+        "passScore": 10,
+        "passed": false,
+        "results": {
+          "cb-ex-01": {
+            "pickedIdx": 1,
+            "correct": true,
+            "explanation": "只选两种菜类不排先后，共 6 对搭配相加：2×4 + 2×5 + 2×7 + 4×5 + 4×7 + 5×7 = 8 + 10 + 14 + 20 + 28 + 35 = 115（B）。"
+          },
+          "cb-ex-02": {
+            "pickedIdx": 2,
+            "correct": true,
+            "explanation": "先定 2 名卫生监督员（身份相同）：总选法 C(8, 2) = 28 减去全男生 C(4, 2) = 6，得 22 种；剩下 6 人选组长和记录员有 6 × 5 = 30 种。共 22 × 30 = 660（C）。"
+          },
+          "cb-ex-03": {
+            "pickedIdx": 2,
+            "correct": true,
+            "explanation": "把甲乙丙捆成 1 个整体，与另外 3 人共 4 个整体全排列有 4! = 24 种；捆起来的 3 个人内部可以任意排列有 3! = 6 种。总共 24 × 6 = 144（C）。"
+          },
+          "cb-ex-04": {
+            "pickedIdx": 0,
+            "correct": false
+          },
+          "cb-ex-05": {
+            "pickedIdx": 3,
+            "correct": false
+          },
+          "cb-ex-06": {
+            "pickedIdx": 2,
+            "correct": true,
+            "explanation": "3 个家庭围圈相对顺序 (3 - 1)! = 2 种；各家庭内部排法 3! × 2! × 1! = 6 × 2 × 1 = 12 种；因为 6 个名牌座位各不相同，把起点转 6 格均为新方案需再乘 6，共 6 × 2 × 12 = 144（C）。"
+          },
+          "cb-ex-07": {
+            "pickedIdx": 2,
+            "correct": true,
+            "explanation": "因为百位不能为 0，必须分两类看个位：① 个位是 0：百位和十位从 {1..5} 任选 2 个，共 5 × 4 = 20 个；② 个位是 2 或 4（2 种）：百位不能选 0 和已用的个位剩 4 种，十位剩 4 种（0 可用），共 2 × 4 × 4 = 32 个。合计 20 + 32 = 52（C）。"
+          },
+          "cb-ex-08": {
+            "pickedIdx": 2,
+            "correct": false
+          },
+          "cb-ex-09": {
+            "pickedIdx": 2,
+            "correct": false
+          },
+          "cb-ex-10": {
+            "pickedIdx": 2,
+            "correct": false
+          },
+          "cb-ex-11": {
+            "pickedIdx": 1,
+            "correct": true,
+            "explanation": "从 5 个括号里选 3 个出 (-2y)、2 个出 x：C(5, 3) × 1² × (-2)³ = 10 × 1 × (-8) = -80（B）。"
+          },
+          "cb-ex-12": {
+            "pickedIdx": 0,
+            "correct": false
+          }
+        },
+        "weakStages": [
+          {
+            "stageId": "s5",
+            "title": "第 5 关 · 网格走法、相同消重与隔板法",
+            "wrongCount": 2
+          },
+          {
+            "stageId": "s2",
+            "title": "第 2 关 · 捆绑法、插空法与交替排队",
+            "wrongCount": 1
+          },
+          {
+            "stageId": "s3",
+            "title": "第 3 关 · 圆桌排列（无编号 vs 带主座）",
+            "wrongCount": 1
+          },
+          {
+            "stageId": "s4",
+            "title": "第 4 关 · 数字位计数与有序循环代码",
+            "wrongCount": 1
+          },
+          {
+            "stageId": "s6",
+            "title": "第 6 关 · 二项式展开、杨辉三角与经典计数辨析",
+            "wrongCount": 1
+          }
+        ]
+      }
     }
   },
   "geoQuadPilot": {
