@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-25T05:38:30.599Z",
+  "updatedAt": "2026-12-25T05:40:07.887Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -786,7 +786,7 @@
       }
     },
     "exam": {
-      "bestScore": 6,
+      "bestScore": 9,
       "passed": false,
       "attempts": [
         {
@@ -794,11 +794,17 @@
           "score": 6,
           "total": 12,
           "passed": false
+        },
+        {
+          "ts": "2026-12-25T05:40:07.887Z",
+          "score": 9,
+          "total": 12,
+          "passed": false
         }
       ],
       "lastResult": {
-        "ts": "2026-12-25T05:38:30.599Z",
-        "score": 6,
+        "ts": "2026-12-25T05:40:07.887Z",
+        "score": 9,
         "total": 12,
         "passScore": 10,
         "passed": false,
@@ -819,11 +825,11 @@
             "explanation": "把甲乙丙捆成 1 个整体，与另外 3 人共 4 个整体全排列有 4! = 24 种；捆起来的 3 个人内部可以任意排列有 3! = 6 种。总共 24 × 6 = 144（C）。"
           },
           "cb-ex-04": {
-            "pickedIdx": 0,
+            "pickedIdx": 1,
             "correct": false
           },
           "cb-ex-05": {
-            "pickedIdx": 3,
+            "pickedIdx": 2,
             "correct": false
           },
           "cb-ex-06": {
@@ -837,16 +843,18 @@
             "explanation": "因为百位不能为 0，必须分两类看个位：① 个位是 0：百位和十位从 {1..5} 任选 2 个，共 5 × 4 = 20 个；② 个位是 2 或 4（2 种）：百位不能选 0 和已用的个位剩 4 种，十位剩 4 种（0 可用），共 2 × 4 × 4 = 32 个。合计 20 + 32 = 52（C）。"
           },
           "cb-ex-08": {
-            "pickedIdx": 2,
-            "correct": false
+            "pickedIdx": 1,
+            "correct": true,
+            "explanation": "注意 `x ≥ 1` 且 `x ≤ y ≤ z`、`x + y + z ≤ 10`。分类手数：x=1 时 y=1..4 对应 z 个数 8+6+4+2 = 20 个；x=2 时 y=2..4 对应 5+3+1 = 9 个；x=3 时 y=3 对应 (3,3,3) 和 (3,3,4) 共 2 个。合计 20 + 9 + 2 = 31（B）。"
           },
           "cb-ex-09": {
-            "pickedIdx": 2,
+            "pickedIdx": 3,
             "correct": false
           },
           "cb-ex-10": {
-            "pickedIdx": 2,
-            "correct": false
+            "pickedIdx": 1,
+            "correct": true,
+            "explanation": "先每人提前发 1 个橘子（共发掉 3 个），问题就立刻转化成「剩下的 6 个相同橘子分给 3 个人，每人至少再拿 1 个」，6 个橘子有 5 个内部空隙，插 2 块隔板，C(5, 2) = 10（B）。"
           },
           "cb-ex-11": {
             "pickedIdx": 1,
@@ -854,16 +862,12 @@
             "explanation": "从 5 个括号里选 3 个出 (-2y)、2 个出 x：C(5, 3) × 1² × (-2)³ = 10 × 1 × (-8) = -80（B）。"
           },
           "cb-ex-12": {
-            "pickedIdx": 0,
-            "correct": false
+            "pickedIdx": 1,
+            "correct": true,
+            "explanation": "错误（B）。当行、列均从 1 开始编号时，第 n 行第 m 项是 C(n - 1, m - 1)（例如 n=1, m=1 是 1 = C(0,0)），而题目给出的 `(a + b)^n` 中 `a^(n-m)·b^m` 项系数是 C(n, m)，错位了整整一行一列！"
           }
         },
         "weakStages": [
-          {
-            "stageId": "s5",
-            "title": "第 5 关 · 网格走法、相同消重与隔板法",
-            "wrongCount": 2
-          },
           {
             "stageId": "s2",
             "title": "第 2 关 · 捆绑法、插空法与交替排队",
@@ -875,13 +879,8 @@
             "wrongCount": 1
           },
           {
-            "stageId": "s4",
-            "title": "第 4 关 · 数字位计数与有序循环代码",
-            "wrongCount": 1
-          },
-          {
-            "stageId": "s6",
-            "title": "第 6 关 · 二项式展开、杨辉三角与经典计数辨析",
+            "stageId": "s5",
+            "title": "第 5 关 · 网格走法、相同消重与隔板法",
             "wrongCount": 1
           }
         ]
