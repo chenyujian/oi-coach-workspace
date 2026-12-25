@@ -9,9 +9,9 @@
   "activeProbKey": "",
   "noteFullInjectedFor": {},
   "skipProblemContext": true,
-  "pending": true,
+  "pending": false,
   "createdAt": "2026-12-25T13:58:38.214Z",
-  "updatedAt": "2026-12-25T14:12:23.607Z",
+  "updatedAt": "2026-12-25T14:12:39.831Z",
   "messages": [
     {
       "role": "user",
@@ -137,6 +137,13 @@
       "role": "user",
       "text": "先C再B最后A。",
       "ts": "2026-12-25T14:12:23.607Z"
+    },
+    {
+      "role": "assistant",
+      "text": "完全正确，就是 **`c → b → a`**（先出生的最后析构）。第二大块搞定！\n\n接着讲 **第三大块：`static` 与 `const`（第 14～16 条）**。\n\n### ① 一口气讲透原理（第 14～16 条）\n\n- **14. `static` 静态成员变量**：\n  普通成员像“每人桌上的铅笔盒”（3 个对象就有 3 个）；`static` 成员像“**教室角落的饮水机**”（全班 **1 台**，大家共用）。\n  - 不管造多少个对象，`static` 变量只有 **1 份**，谁改了，大家看到的都变了。\n  - **写法铁律**：**类内声明、类外初始化**（类外写 `int S::cnt = 0;`，类外别再写 `static`）。\n  - 没创建任何对象时，也能直接用 `类名::变量名` 访问（前提是 `public`）；而且它不计入 `sizeof(类)`。\n\n- **15. `static` 静态成员函数**：\n  不用创建对象，直接用 `类名::函数()` 就能调。\n  - **客观题必考坑**：它**没有 `this` 指针**！因为根本没指明是“哪个对象”，所以它**只能**直接访问 `static` 成员，**不能**直接访问普通成员变量或普通成员函数。\n\n- **16. `const` 常成员函数与 `const` 对象**：\n  - 在成员函数小括号**后面**加 `const`（比如 `int getHp() const`），等于贴了一张“**我保证不修改任何普通成员**”的只读标签（本质上是把隐藏的 `this` 锁成了只读指针）。\n  - 如果建了一个 **`const` 对象**（比如 `const S c;`），它**只能**调用贴了 `const` 标签的函数。就算某个普通函数里面其实一行没改，只要没写 `const`，`c` 调它照样**编译报错**。\n  - *（小例外：成员变量前加 `mutable`，在 `const` 函数里也允许改。）*\n\n### ② 极简语法小抄\n```cpp\nstruct S {\n    static int cnt;                       // 类内声明（全类共用 1 份）\n    int hp = 10;\n    static int getCnt() { return cnt; }   // 无 this，不能直接碰 hp\n    int getHp() const { return hp; }      // 常成员函数：承诺不改 hp\n};\nint S::cnt = 0;                           // 类外初始化（不写 static）\n```\n\n### ③ 10 秒小检验\n先有 `S a, b;`，再执行下面两行后，**`S::cnt` 现在是多少？**\n```cpp\na.cnt = 3;\nb.cnt += 2;\n```\n（答完我就讲下一大块：**四、继承（第 17～21 条）**。）",
+      "model": "gemini-helium-high",
+      "duration": 16.2,
+      "ts": "2026-12-25T14:12:39.831Z"
     }
   ]
 }
