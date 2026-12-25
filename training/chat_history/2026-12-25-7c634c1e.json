@@ -1,0 +1,33 @@
+{
+  "id": "2026-12-25-7c634c1e",
+  "title": "排列组合 · 第 2 关 · 捆绑法、插空法与交替排队",
+  "mode": "coach",
+  "subMode": "combo-lab-drill",
+  "comboLabId": "cb-ex-04",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-25T05:40:19.690Z",
+  "updatedAt": "2026-12-25T05:40:34.173Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "这题我错选了「B. 15」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！",
+      "ts": "2026-12-25T05:40:19.690Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎲 第 1 关：看清蓝球能放在哪里\n\n先把 5 个红球排好：\n🔴　🔴　🔴　🔴　🔴\n\n为了让蓝球不相邻，每个空隙最多放 1 个蓝球。\n\n**算上最左边和最右边，一共有几个空隙？其中要选几个放蓝球？**",
+      "model": "gpt-6.3-astra",
+      "duration": 14.4,
+      "ts": "2026-12-25T05:40:34.173Z"
+    }
+  ],
+  "codexThreadId": "01a2abb6-e5de-7941-b68c-ef9b2da30333",
+  "codexThreadHostTag": "8c6976e5",
+  "codexThreadMsgCount": 2
+}
