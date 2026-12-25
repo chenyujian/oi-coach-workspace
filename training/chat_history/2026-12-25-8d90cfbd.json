@@ -11,7 +11,7 @@
   "skipProblemContext": true,
   "pending": false,
   "createdAt": "2026-12-25T13:58:38.214Z",
-  "updatedAt": "2026-12-25T14:17:12.041Z",
+  "updatedAt": "2026-12-25T14:18:35.157Z",
   "messages": [
     {
       "role": "user",
@@ -180,6 +180,18 @@
       "model": "gemini-helium-high",
       "duration": 14.3,
       "ts": "2026-12-25T14:17:12.041Z"
+    },
+    {
+      "role": "user",
+      "text": "A",
+      "ts": "2026-12-25T14:18:09.202Z"
+    },
+    {
+      "role": "assistant",
+      "text": "答对了，就是 **`A`**！因为 `A::f()` 没加 `virtual`，走的是静态绑定，只看指针标签 `A*`。第五大块通关！\n\n最后一大块：**六、友元与运算符重载（第 27～28 条）**。\n\n### ① 一口气讲透原理（第 27～28 条）\n\n- **27. `friend` 友元函数与友元类**：\n  就像你给自己房间（`private`）的好朋友发了一张 **VIP 门禁卡**：在**自己的类里**写上 `friend`，对方就能直接读改你的 `private / protected` 成员。\n  **记住门禁卡的 3 个铁特性（客观题必考）**：\n  1. **单向**：你发卡给小明，不代表小明发卡给你。\n  2. **不传递**：A 是 B 的友元、B 是 C 的友元，不代表 A 是 C 的友元。\n  3. **不继承**：爸爸的友元不能直接进儿子的私有房间。\n  - *（注意：友元函数**不是**成员函数，没有 `this` 指针。）*\n\n- **28. 运算符重载规则**：\n  作用是让你写的类也能直接用 `a + b`、`a < b`、`cout << a`。记住 **4 条规矩**：\n  1. **不能造新符号**（比如不能自己发明 `**` 当乘方）。\n  2. **不能改优先级、结合性、操作数个数**。\n  3. **5 个绝不能重载的运算符**：`.`、`.*`、`::`、`?:`、`sizeof`。\n  4. **成员版 vs 友元/全局版**：\n     - 写成成员函数时，**左边的对象自动就是 `this`**，所以参数少写 1 个（`a + b` 只需传 `b`）。\n     - **左边不是自己类时**（如 `cout << a` 左边是 `ostream`，或 `3 + a` 左边是 `int`），必须写成**全局 / 友元函数**。\n  - **前置 `++a` vs 后置 `a++`（超爱考）**：\n    - **前置 `++a`**：`operator++()`（括号里**空着**，先加 1，返回自己引用 `&`）。\n    - **后置 `a++`**：`operator++(int)`（括号里**多一个占位的 `int`**，先存旧值再加 1，返回旧值）。\n\n### ② 极简语法小抄\n```cpp\nstruct Num {\n    int x;\n    Num operator+(const Num& o) const { return {x + o.x}; }   // 左边是 this\n    Num& operator++() { ++x; return *this; }                  // 前置 ++a\n    Num operator++(int) { Num old = *this; ++x; return old; } // 后置 a++\n    friend ostream& operator<<(ostream& os, const Num& n) {   // 左边是 cout\n        return os << n.x;\n    }\n};\n```\n\n### ③ 10 秒小检验（最后 1 题）\n把下面两个写法对号入座：**①** 和 **②** 里，哪一个是 **后置 `a++`**？\n- ① `Num& operator++()`\n- ② `Num operator++(int)`",
+      "model": "gemini-helium-high",
+      "duration": 25.9,
+      "ts": "2026-12-25T14:18:35.157Z"
     }
   ]
 }
