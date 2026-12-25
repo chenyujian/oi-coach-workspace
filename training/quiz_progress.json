@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-25T05:55:48.610Z",
+  "updatedAt": "2026-12-25T06:33:39.612Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -27,7 +27,19 @@
     "gm-6": 0,
     "cb-7": 1,
     "gr-7": 1,
-    "gm-7": 1
+    "gm-7": 1,
+    "tpl-dij-1": 0,
+    "tpl-dij-2": 1,
+    "tpl-dij-3": 1,
+    "tpl-mst-1": 1,
+    "tpl-mst-2": 1,
+    "tpl-mst-3": 1,
+    "tpl-lca-1": 0,
+    "tpl-lca-2": 0,
+    "tpl-lca-3": 1,
+    "tpl-cb-1": 0,
+    "tpl-cb-2": 1,
+    "tpl-cb-3": 1
   },
   "firstAttempts": {
     "gr-1": {
@@ -134,6 +146,66 @@
       "picked": 1,
       "correct": true,
       "ts": "2026-12-05T07:13:28.632Z"
+    },
+    "tpl-dij-1": {
+      "picked": 0,
+      "correct": true,
+      "ts": "2026-12-25T06:33:06.573Z"
+    },
+    "tpl-dij-2": {
+      "picked": 1,
+      "correct": true,
+      "ts": "2026-12-25T06:33:12.969Z"
+    },
+    "tpl-dij-3": {
+      "picked": 1,
+      "correct": true,
+      "ts": "2026-12-25T06:33:14.591Z"
+    },
+    "tpl-mst-1": {
+      "picked": 1,
+      "correct": true,
+      "ts": "2026-12-25T06:33:21.120Z"
+    },
+    "tpl-mst-2": {
+      "picked": 1,
+      "correct": true,
+      "ts": "2026-12-25T06:33:22.235Z"
+    },
+    "tpl-mst-3": {
+      "picked": 1,
+      "correct": true,
+      "ts": "2026-12-25T06:33:23.209Z"
+    },
+    "tpl-lca-1": {
+      "picked": 0,
+      "correct": true,
+      "ts": "2026-12-25T06:33:26.391Z"
+    },
+    "tpl-lca-2": {
+      "picked": 0,
+      "correct": true,
+      "ts": "2026-12-25T06:33:27.152Z"
+    },
+    "tpl-lca-3": {
+      "picked": 1,
+      "correct": true,
+      "ts": "2026-12-25T06:33:30.734Z"
+    },
+    "tpl-cb-1": {
+      "picked": 0,
+      "correct": true,
+      "ts": "2026-12-25T06:33:37.593Z"
+    },
+    "tpl-cb-2": {
+      "picked": 1,
+      "correct": true,
+      "ts": "2026-12-25T06:33:38.364Z"
+    },
+    "tpl-cb-3": {
+      "picked": 1,
+      "correct": true,
+      "ts": "2026-12-25T06:33:39.612Z"
     }
   },
   "history": [
@@ -422,6 +494,78 @@
     {
       "ts": "2026-12-05T07:13:58.134Z",
       "qid": "oop-5",
+      "picked": 1,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:06.573Z",
+      "qid": "tpl-dij-1",
+      "picked": 0,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:12.969Z",
+      "qid": "tpl-dij-2",
+      "picked": 1,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:14.591Z",
+      "qid": "tpl-dij-3",
+      "picked": 1,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:21.120Z",
+      "qid": "tpl-mst-1",
+      "picked": 1,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:22.235Z",
+      "qid": "tpl-mst-2",
+      "picked": 1,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:23.209Z",
+      "qid": "tpl-mst-3",
+      "picked": 1,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:26.391Z",
+      "qid": "tpl-lca-1",
+      "picked": 0,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:27.152Z",
+      "qid": "tpl-lca-2",
+      "picked": 0,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:30.734Z",
+      "qid": "tpl-lca-3",
+      "picked": 1,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:37.593Z",
+      "qid": "tpl-cb-1",
+      "picked": 0,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:38.364Z",
+      "qid": "tpl-cb-2",
+      "picked": 1,
+      "correct": true
+    },
+    {
+      "ts": "2026-12-25T06:33:39.612Z",
+      "qid": "tpl-cb-3",
       "picked": 1,
       "correct": true
     }
