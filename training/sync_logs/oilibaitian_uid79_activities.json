@@ -44,11 +44,18 @@
       {
         "pid": "801",
         "title": "[GESP202506 八级] 遍历计数",
-        "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "tags": [
+          "组合数学",
+          "图的存储与遍历",
+          "GESP八级"
+        ],
+        "submissions": 2,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "CE",
+          "AC"
+        ]
       }
     ]
   },

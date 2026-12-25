@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "asOfDate": "2026-12-24",
-  "updatedAt": "2026-12-24T21:42:06",
+  "asOfDate": "2026-12-25",
+  "updatedAt": "2026-12-25T16:46:40",
   "totals": {
-    "totalSubmissions": 2880,
-    "solvedEntries": 820,
-    "deduplicatedAc": 782,
+    "totalSubmissions": 2882,
+    "solvedEntries": 821,
+    "deduplicatedAc": 783,
     "trueUnsolved": 97
   },
   "atcoder": {
@@ -16,53 +16,54 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-18",
-    "endDate": "2026-12-24",
-    "progSubmissions": 23,
-    "progAttempted": 10,
-    "activeAttempted": 10,
-    "progFirstAcCount": 10,
+    "startDate": "2026-12-19",
+    "endDate": "2026-12-25",
+    "progSubmissions": 25,
+    "progAttempted": 11,
+    "activeAttempted": 11,
+    "progFirstAcCount": 11,
     "firstTryAcCount": 5,
-    "firstTryAcRate": 50,
+    "firstTryAcRate": 45,
     "runawayProbs": 3,
-    "runawayRate": 30,
-    "ceCount": 0,
+    "runawayRate": 27,
+    "ceCount": 1,
     "tleCount": 0,
     "reCount": 5
   },
   "window30d": {
-    "startDate": "2026-11-25",
-    "endDate": "2026-12-24",
-    "progSubmissions": 155,
-    "progAttempted": 51,
-    "activeAttempted": 51,
-    "progFirstAcCount": 51,
-    "firstTryAcCount": 22,
+    "startDate": "2026-11-26",
+    "endDate": "2026-12-25",
+    "progSubmissions": 150,
+    "progAttempted": 50,
+    "activeAttempted": 49,
+    "progFirstAcCount": 49,
+    "firstTryAcCount": 21,
     "firstTryAcRate": 43,
-    "runawayProbs": 18,
+    "runawayProbs": 17,
     "runawayRate": 35,
-    "ceCount": 3,
+    "ceCount": 4,
     "tleCount": 5,
     "reCount": 27
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-11",
-    "endDate": "2026-12-24",
+    "startDate": "2026-12-12",
+    "endDate": "2026-12-25",
     "counts": {
       "confirmed_independent": 0,
       "unverified": 12,
       "light_guided": 0,
       "light_guided_verified": 0,
       "light_guided_provisional": 0,
-      "heavy_guided": 4,
+      "heavy_guided": 5,
       "heavy_guided_verified": 0,
-      "heavy_guided_provisional": 4,
+      "heavy_guided_provisional": 5,
       "oral_retest_passed": 0,
       "variant_retest_passed": 0,
       "coding_retest_passed": 0,
       "subsequent_retest_passed": 0
     },
     "retestIds": [
+      "801",
       "2700",
       "1565",
       "1800",
@@ -71,6 +72,54 @@
       "1777"
     ],
     "items": [
+      {
+        "platform": "信奥李拜天",
+        "platformKey": "oilibaitian",
+        "pid": "801",
+        "title": "[GESP202506 八级] 遍历计数",
+        "acDate": "2026-12-25",
+        "firstAcAt": "2026-12-25T16:22:17.660000+08:00",
+        "attemptsBeforeAc": 2,
+        "matchedUserTurns": 29,
+        "preAcUserTurns": 29,
+        "postAcReviewTurns": 0,
+        "matchedChatIds": [
+          "2026-12-25-bff6f654"
+        ],
+        "postAcChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "heavy_guided",
+        "evidenceLevel": "L3_L4_provisional",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "多轮引导（待核验跃迁归属/待空白重写复测，暂定）",
+        "retestRequiredInitially": true,
+        "needsDelayedRetest": true,
+        "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": true,
+          "codingCleared": false,
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
+      },
       {
         "platform": "信奥李拜天",
         "platformKey": "oilibaitian",
@@ -822,11 +871,11 @@
     ]
   },
   "habits14d": {
-    "modelingSessions": 6,
+    "modelingSessions": 7,
     "objReviewSessions": 9,
-    "dailyModelingSessions": 2,
-    "comboDrillSessions": 16,
-    "gateRequestedCount": 3,
+    "dailyModelingSessions": 3,
+    "comboDrillSessions": 22,
+    "gateRequestedCount": 4,
     "gatePassedCount": 0,
     "photoGatePassedCount": 0,
     "highFrictionGateCount": 1,
@@ -860,10 +909,10 @@
         "closedBookEvidence": "score_only_unverified"
       }
     ],
-    "combinatoricsPassed": 20,
+    "combinatoricsPassed": 24,
     "combinatoricsTotal": 24,
     "combinatoricsLocked": 0,
-    "combinatoricsExamPassed": false,
+    "combinatoricsExamPassed": true,
     "geoQuadStage1Done": true,
     "geoQuadRetestPassed": 0,
     "geoQuadRetestTotal": 3,
@@ -871,21 +920,21 @@
   },
   "fourDimensions": {
     "coding": {
-      "status": "improving",
-      "summary": "近30天编程提交 155 次，CE 3 次、TLE 5 次、RE 27 次；近7天1A率 50%（5/10）。"
+      "status": "steady",
+      "summary": "近30天编程提交 150 次，CE 4 次、TLE 5 次、RE 27 次；近7天1A率 45%（5/11）。"
     },
     "algorithm": {
       "status": "watch",
-      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 12 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）4 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 6 题）。"
+      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 12 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）5 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 7 题）。"
     },
     "math": {
       "status": "improving",
-      "summary": "八级普通客观卷已刷 10/11 套、近3套最新均分 36.7/50（当前批次全清 9 套，历史整卷清错 10 套，达标延迟复测 1 套[仅成绩可查]）；排列组合 20/24 关，几何第1关已完成、隔天复测 0/3 张。"
+      "summary": "八级普通客观卷已刷 10/11 套、近3套最新均分 36.7/50（当前批次全清 9 套，历史整卷清错 10 套，达标延迟复测 1 套[仅成绩可查]）；排列组合 24/24 关，几何第1关已完成、隔天复测 0/3 张。"
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 35%（18/51）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 35%（17/49）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 10 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 12 题、辅导后AC 4 题、闭卷复测通过 0 题），近30天失控连交率 35%（CE 3 / TLE 5）；八级普通客观卷近3套最新均分 36.7/50，排列组合 20/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 11 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 12 题、辅导后AC 5 题、闭卷复测通过 0 题），近30天失控连交率 35%（CE 4 / TLE 5）；八级普通客观卷近3套最新均分 36.7/50，排列组合 24/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
