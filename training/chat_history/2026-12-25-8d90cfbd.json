@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-25-8d90cfbd",
+  "title": "听课学知识点 · 给我教一教8级类与对象这一个知识点。",
+  "mode": "coach",
+  "subMode": "concept-learn",
+  "model": "gemini-helium-high",
+  "conversationId": null,
+  "previewQuery": "给我教一教8级类与对象这一个知识点。所有的都要教。\n一步一步来，那些简单的我应该都会，你问我一下就行了。就是问我一下会不会。",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": true,
+  "createdAt": "2026-12-25T13:58:38.214Z",
+  "updatedAt": "2026-12-25T13:58:38.214Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "给我教一教8级类与对象这一个知识点。所有的都要教。\n一步一步来，那些简单的我应该都会，你问我一下就行了。就是问我一下会不会。",
+      "ts": "2026-12-25T13:58:38.214Z"
+    }
+  ]
+}
