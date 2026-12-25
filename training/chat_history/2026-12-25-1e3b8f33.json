@@ -1,0 +1,47 @@
+{
+  "id": "2026-12-25-1e3b8f33",
+  "title": "探索建模 · [GESP202509 八级] 最小",
+  "mode": "coach",
+  "subMode": "",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "1345",
+  "activeProbKey": "1345",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": false,
+  "createdAt": "2026-12-25T12:18:48.421Z",
+  "updatedAt": "2026-12-25T12:19:18.075Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "[GESP202509 八级] 最小生成树#include<bits/stdc++.h>\n#define int long long\nusing namespace std;\nstruct node{\n\tint x,y,z,id;\n};\nvector<node>v;\nvector<node>g;\nint a[111111],b[111111],c[111111];\nbool l[111111];\nint f[111111];\nbool cmp(node x,node y){\n\treturn x.z<y.z;\n}\nint find(int x){\n\tif(x!=f[x]){\n\t\treturn f[x]=find(f[x]);\n\t}else{\n\t\treturn x;\n\t}\n}\nsigned main(){\n\tios::sync_with_stdio(0);cin.tie(0);cout.tie(0);\n\tint n,m;\n\tcin>>n>>m;\n\tvector<node>e;\n\tfor(int i=1;i<=m;i++){\n\t\tint x,y,z;\n\t\tcin>>x>>y>>z;\n\t\tv.push_back({x,y,z,i-1});\n\t\te.push_back({x,y,z,i});\n\t}\n\tfor(int i=1;i<=n;i++){\n\t\tf[i]=i;\n\t}\n\tsort(v.begin(),v.end(),cmp);\n//\tfor(int i=0;i<g.size();i++){\n//\t\ta[i]=g[i].x;\n//\t\tb[i]=g[i].y;\n//\t\tc[i]=g[i].z;\n//\t\tcout<<a[i]<<\" \"<<b[i]<<\" \"<<c[i]<<endl;\n//\t}\n\tint ssum=0,kk=0;\n\tfor(int j=0;j<v.size();j++){\n\t\t\n\t\tint fx=find(v[j].x),fy=find(v[j].y);\n\t\tif(fx!=fy){\n\t\t\tf[fx]=fy; \n\t\t\tl[v[j].id]=1;\n//\t\t\tcout<<j<<\" \";\n\t\t\tssum+=v[j].z;\n//\t\t\tcout<<ssum<<endl;\n\t\t\tkk++;\n\t\t}\n\t\tif(kk==n-1){\n\t\t\tbreak;\n\t\t}\n\t}\n//\tfor(int i=0;i<m;i++){\n//\t\tcout<<l[i]<<\" \";\n//\t}\n//\tcout<<endl;\n\tfor(int i=0;i<m;i++){\n\t\tif(l[i]==0){\n\t\t\tcout<<ssum<<endl;\n\t\t\tcontinue;\n\t\t}\n\t\tint k=0,sum=0;\n\t\tfor(int i=1;i<=n;i++){\n\t\t\tf[i]=i;\n\t\t}\n\t\tfor(int j=0;j<v.size();j++){\n\t\t\tif(v[j].id==i){\n\t\t\t\tcontinue;\n\t\t\t}\n\t\t\t\n\t\t\tint fx=find(v[j].x),fy=find(v[j].y);\n\t\t\tif(fx!=fy){\n\t\t\t\tf[fx]=fy; \n\t\t\t\tsum+=v[j].z;\n\t\t\t\tk++;\n\t\t\t}\n\t\t\tif(k==n-1){\n\t\t\t\tbreak;\n\t\t\t}\n\t\t}\n\t\tcout<<(k==n-1?sum:-1)<<endl;\n\t}\n\treturn 0;\n}",
+      "ts": "2026-12-25T12:18:48.421Z"
+    },
+    {
+      "role": "assistant",
+      "text": "麒麒，你已经拿到 53 分了，我们用小图手算，找找超时的原因。\n\n第 1 步：在演草纸上画一个四边形，括号里是边权。\n①—②（5），②—③（6），③—④（7），④—①（9）。\n\n先删掉边①—②，再恢复原图，单独删掉边②—③。\n这两次分别选中了哪三条边？直接报两组边权就行。",
+      "model": "gpt-6.3-astra",
+      "duration": 28.9,
+      "ts": "2026-12-25T12:19:18.075Z"
+    }
+  ],
+  "codexThreadId": "01a2ad23-bbde-79a1-bfa8-36b1e32e5f7a",
+  "codexThreadHostTag": "8c6976e5",
+  "codexThreadMsgCount": 2,
+  "codeGate": {
+    "1345": {
+      "status": "locked",
+      "requestedAt": null,
+      "passedAt": null,
+      "cardAttempts": 0,
+      "photoCardAttempts": 0,
+      "passedByPhoto": false,
+      "forcedCount": 0,
+      "codeBeforePass": true
+    }
+  },
+  "coachBrake": {
+    "turnsLeft": 0
+  }
+}
