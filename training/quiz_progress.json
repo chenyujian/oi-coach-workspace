@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-25T05:40:07.887Z",
+  "updatedAt": "2026-12-25T05:54:16.296Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -786,8 +786,8 @@
       }
     },
     "exam": {
-      "bestScore": 9,
-      "passed": false,
+      "bestScore": 10,
+      "passed": true,
       "attempts": [
         {
           "ts": "2026-12-25T05:38:30.599Z",
@@ -800,14 +800,20 @@
           "score": 9,
           "total": 12,
           "passed": false
+        },
+        {
+          "ts": "2026-12-25T05:54:16.296Z",
+          "score": 10,
+          "total": 12,
+          "passed": true
         }
       ],
       "lastResult": {
-        "ts": "2026-12-25T05:40:07.887Z",
-        "score": 9,
+        "ts": "2026-12-25T05:54:16.296Z",
+        "score": 10,
         "total": 12,
         "passScore": 10,
-        "passed": false,
+        "passed": true,
         "results": {
           "cb-ex-01": {
             "pickedIdx": 1,
@@ -829,8 +835,9 @@
             "correct": false
           },
           "cb-ex-05": {
-            "pickedIdx": 2,
-            "correct": false
+            "pickedIdx": 1,
+            "correct": true,
+            "explanation": "甲乙捆成 1 团后共有 6 个整体围无编号圆桌，圆排列方案数 (6 - 1)! = 5! = 120 种；乘以包裹内甲乙交换 2 种，共 120 × 2 = 240（B）。"
           },
           "cb-ex-06": {
             "pickedIdx": 2,
@@ -848,7 +855,7 @@
             "explanation": "注意 `x ≥ 1` 且 `x ≤ y ≤ z`、`x + y + z ≤ 10`。分类手数：x=1 时 y=1..4 对应 z 个数 8+6+4+2 = 20 个；x=2 时 y=2..4 对应 5+3+1 = 9 个；x=3 时 y=3 对应 (3,3,3) 和 (3,3,4) 共 2 个。合计 20 + 9 + 2 = 31（B）。"
           },
           "cb-ex-09": {
-            "pickedIdx": 3,
+            "pickedIdx": 2,
             "correct": false
           },
           "cb-ex-10": {
@@ -871,11 +878,6 @@
           {
             "stageId": "s2",
             "title": "第 2 关 · 捆绑法、插空法与交替排队",
-            "wrongCount": 1
-          },
-          {
-            "stageId": "s3",
-            "title": "第 3 关 · 圆桌排列（无编号 vs 带主座）",
             "wrongCount": 1
           },
           {
