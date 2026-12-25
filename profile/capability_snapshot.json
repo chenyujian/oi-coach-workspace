@@ -1,9 +1,9 @@
 {
   "version": 1,
   "asOfDate": "2026-12-25",
-  "updatedAt": "2026-12-25T16:46:40",
+  "updatedAt": "2026-12-25T20:49:24",
   "totals": {
-    "totalSubmissions": 2882,
+    "totalSubmissions": 2888,
     "solvedEntries": 821,
     "deduplicatedAc": 783,
     "trueUnsolved": 97
@@ -18,31 +18,31 @@
   "window7d": {
     "startDate": "2026-12-19",
     "endDate": "2026-12-25",
-    "progSubmissions": 25,
-    "progAttempted": 11,
-    "activeAttempted": 11,
+    "progSubmissions": 31,
+    "progAttempted": 12,
+    "activeAttempted": 12,
     "progFirstAcCount": 11,
     "firstTryAcCount": 5,
     "firstTryAcRate": 45,
-    "runawayProbs": 3,
-    "runawayRate": 27,
+    "runawayProbs": 4,
+    "runawayRate": 33,
     "ceCount": 1,
-    "tleCount": 0,
+    "tleCount": 5,
     "reCount": 5
   },
   "window30d": {
     "startDate": "2026-11-26",
     "endDate": "2026-12-25",
-    "progSubmissions": 150,
-    "progAttempted": 50,
-    "activeAttempted": 49,
+    "progSubmissions": 156,
+    "progAttempted": 51,
+    "activeAttempted": 50,
     "progFirstAcCount": 49,
     "firstTryAcCount": 21,
     "firstTryAcRate": 43,
-    "runawayProbs": 17,
-    "runawayRate": 35,
+    "runawayProbs": 18,
+    "runawayRate": 36,
     "ceCount": 4,
-    "tleCount": 5,
+    "tleCount": 10,
     "reCount": 27
   },
   "recent14dAcBreakdown": {
@@ -871,7 +871,7 @@
     ]
   },
   "habits14d": {
-    "modelingSessions": 7,
+    "modelingSessions": 8,
     "objReviewSessions": 9,
     "dailyModelingSessions": 3,
     "comboDrillSessions": 22,
@@ -921,7 +921,7 @@
   "fourDimensions": {
     "coding": {
       "status": "steady",
-      "summary": "近30天编程提交 150 次，CE 4 次、TLE 5 次、RE 27 次；近7天1A率 45%（5/11）。"
+      "summary": "近30天编程提交 156 次，CE 4 次、TLE 10 次、RE 27 次；近7天1A率 45%（5/11）。"
     },
     "algorithm": {
       "status": "watch",
@@ -933,8 +933,8 @@
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 35%（17/49）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 36%（18/50）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 11 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 12 题、辅导后AC 5 题、闭卷复测通过 0 题），近30天失控连交率 35%（CE 4 / TLE 5）；八级普通客观卷近3套最新均分 36.7/50，排列组合 24/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 11 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 12 题、辅导后AC 5 题、闭卷复测通过 0 题），近30天失控连交率 36%（CE 4 / TLE 10）；八级普通客观卷近3套最新均分 36.7/50，排列组合 24/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
