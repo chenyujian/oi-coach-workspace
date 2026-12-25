@@ -1,0 +1,57 @@
+{
+  "id": "2026-12-25-d7e07404",
+  "title": "排列组合 · 第 5 关 · 网格走法、相同消重与隔板法",
+  "mode": "coach",
+  "subMode": "combo-lab-drill",
+  "comboLabId": "cb-ex-09",
+  "model": "gpt-6.3-astra-medium",
+  "conversationId": null,
+  "codexThreadId": "01a2abbe-8671-7ca3-ac11-5ecdf0a7d6e7",
+  "codexThreadHostTag": "8c6976e5",
+  "codexThreadMsgCount": 6,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-25T05:48:39.445Z",
+  "updatedAt": "2026-12-25T05:51:28.277Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "这题我错选了「D. 720」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！",
+      "ts": "2026-12-25T05:48:39.445Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎯 第 1 关：找出重复计算的地方\n\n你刚才的算法，把每张字母卡都当成了不同的卡片。\n我们只交换其中两张 A 卡，其他位置不动：\n\n交换前：B A① N A② N A\n交换后：B A② N A① N A\n\n擦掉编号后，这两排应该算几种不同的字母串？为什么？",
+      "model": "gpt-6.3-astra",
+      "duration": 13.2,
+      "ts": "2026-12-25T05:48:52.762Z"
+    },
+    {
+      "role": "user",
+      "text": "一种，因为无法区分这两个。",
+      "ts": "2026-12-25T05:49:59.019Z"
+    },
+    {
+      "role": "assistant",
+      "text": "✅ 第 1 关通过！相同字母互换不会产生新排列，所以每组相同字母都要消重。\n\n🎯 第 2 关：独立变式挑战\n\n把 `APPLE` 的 5 个字母全部重新排列，能组成多少个不同的字母串？\n\nA. 24　　B. 30　　C. 60　　D. 120\n\n请回答「选项 + 简短算式」。",
+      "model": "gpt-6.3-astra-medium",
+      "duration": 9.1,
+      "ts": "2026-12-25T05:50:08.177Z"
+    },
+    {
+      "role": "user",
+      "text": "5!÷4",
+      "ts": "2026-12-25T05:51:19.840Z"
+    },
+    {
+      "role": "assistant",
+      "text": "5! 这一步对了，我们检查一下为什么要除以 4。\n\nAPPLE 中只有两个 P 完全相同。\n固定其他字母，P① 和 P② 互相交换，一共有几种排列？",
+      "model": "gpt-6.3-astra-medium",
+      "duration": 8.4,
+      "ts": "2026-12-25T05:51:28.277Z"
+    }
+  ]
+}
