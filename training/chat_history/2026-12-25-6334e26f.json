@@ -1,0 +1,33 @@
+{
+  "id": "2026-12-25-6334e26f",
+  "title": "排列组合 · 第 3 关 · 圆桌排列（无编号 vs 带主座）",
+  "mode": "coach",
+  "subMode": "combo-lab-drill",
+  "comboLabId": "cb-ex-05",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-25T05:46:30.547Z",
+  "updatedAt": "2026-12-25T05:46:45.583Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "这题我错选了「C. 720」，请先用小数字带我看清错因，再出一道同考点小变式帮我解锁！",
+      "ts": "2026-12-25T05:46:30.547Z"
+    },
+    {
+      "role": "assistant",
+      "text": "🎯 第 1 关：拆清圆桌和相邻的规则。\n\n假设只有甲、乙、丙、丁 4 个人，甲乙必须相邻。\n先把甲乙捆成一团，桌上就有【甲乙】【丙】【丁】3 团。\n注意，无编号圆桌整体转一圈，坐法不变。\n\n如果固定【丙】作为参照，剩下两团有几种排法？（暂时不考虑甲乙内部交换）",
+      "model": "gpt-6.3-astra",
+      "duration": 14.9,
+      "ts": "2026-12-25T05:46:45.583Z"
+    }
+  ],
+  "codexThreadId": "01a2abbc-8f07-7061-8370-7648234bdce5",
+  "codexThreadHostTag": "8c6976e5",
+  "codexThreadMsgCount": 2
+}
