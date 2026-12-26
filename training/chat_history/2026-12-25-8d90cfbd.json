@@ -11,7 +11,7 @@
   "skipProblemContext": true,
   "pending": false,
   "createdAt": "2026-12-25T13:58:38.214Z",
-  "updatedAt": "2026-12-25T14:20:13.786Z",
+  "updatedAt": "2026-12-26T01:42:05.370Z",
   "messages": [
     {
       "role": "user",
@@ -204,6 +204,18 @@
       "model": "gemini-helium-high",
       "duration": 7.9,
       "ts": "2026-12-25T14:20:13.786Z"
+    },
+    {
+      "role": "user",
+      "text": "你根据这些知识点给我出10道题吧。（选测）",
+      "ts": "2026-12-26T01:41:34.582Z"
+    },
+    {
+      "role": "assistant",
+      "text": "好，按我们刚讲完的 **28 条**，给你出了 **10 道 GESP 8 级风格的选择题**（重点覆盖了所有常考坑和你刚才停顿过的 3 个点）。\n\n先别急着查资料，凭直觉一口气答完，回复我 **10 个字母**就行（比如 `1A 2B ...`），我统一帮你批改、把错题拆清楚：\n\n---\n\n**1.** 看下面两行代码，下列说法正确的是：\n```cpp\nstruct A { int x = 1; };\nclass B : A { int y = 2; };\n```\n- A. `struct A` 里面不能写构造函数\n- B. `B` 中 `x` 的访问权限是 `public`\n- C. `class B` 冒号后面没写权限词时，默认是 `protected` 继承\n- D. `B` 中 `x` 的访问权限是 `private`\n\n**2.** 执行 `Counter c; c.add(2).add(3);` 之后，`c.n` 的值是：\n```cpp\nstruct Counter {\n    int n = 1;\n    Counter add(int d) {\n        n += d;\n        return *this;\n    }\n};\n```\n- A. `1`\n- B. `3`\n- C. `5`\n- D. `6`\n\n**3.** 常见 64 位平台上（`char` 占 1 字节，`int` 占 4 字节），`sizeof(Item)` 的值是：\n```cpp\nstruct Item {\n    static int total;\n    char a;\n    int b;\n    char c;\n    void print() {}\n};\n```\n- A. `6`\n- B. `8`\n- C. `12`\n- D. `16`\n\n**4.** 下列关于构造函数的说法中，**错误**的是：\n- A. 初始化列表里的成员初始化顺序，严格按照冒号后面书写的先后顺序\n- B. 类里的 `const` 成员变量必须在初始化列表中初始化\n- C. 类里写了带参构造函数后，编译器不再自动生成无参默认构造函数\n- D. 构造函数没有返回值类型，连 `void` 也不能写\n\n**5.** 已知 `Box` 是普通类，看下面 4 行代码，说法正确的是：\n```cpp\nBox a;\nBox b = a;\nBox c;\nc = a;\n```\n- A. 第 2 行和第 4 行都调用了拷贝构造函数\n- B. 只有第 2 行调用了拷贝构造函数，第 4 行调用的是赋值运算符\n- C. 只有第 4 行调用了拷贝构造函数，第 2 行调用的是赋值运算符\n- D. 拷贝构造函数的参数可以写成 `Box(const Box o)`（不加 `&`）\n\n**6.** 下面代码里，哪一项会**编译报错**？\n```cpp\nstruct S {\n    static int cnt;\n    int hp = 10;\n    static int f1() { return cnt; }\n    static int f2() { return hp; }\n    int f3() const { return hp; }\n};\nint S::cnt = 0;\n```\n- A. `S::f2()` 的函数体 `return hp;`\n- B. `S::f1()` 的函数体 `return cnt;`\n- C. `const S x; x.f3();`\n- D. `S::cnt = 5;`\n\n**7.** `class Sub : public Base` 里面包含一个成员对象 `Part p;`。局部对象 `Sub s;` 离开作用域销毁时，**析构函数**的执行顺序是：\n- A. `Base → Part → Sub`\n- B. `Sub → Base → Part`\n- C. `Sub → Part → Base`\n- D. `Part → Base → Sub`\n\n**8.** 看下面定义，哪一段代码运行后**输出 `A` 而不是 `C`**？\n```cpp\nstruct Animal {\n    virtual void say() { cout << \"A\"; }\n};\nstruct Cat : Animal {\n    void say() override { cout << \"C\"; }\n};\n```\n- A. `Animal* p = new Cat(); p->say();`\n- B. `Cat c; Animal& r = c; r.say();`\n- C. `Cat c; Cat* p = &c; p->say();`\n- D. `Cat c; Animal a = c; a.say();`\n\n**9.** 下列关于纯虚函数、重载、重写、隐藏的说法，正确的是：\n- A. 包含纯虚函数的类可以直接创建对象（如 `Shape s;`）\n- B. 父类中写了 `virtual void draw() = 0;`，子类若没实现 `draw()`，子类仍然是抽象类\n- C. 同一类里，函数名和参数完全相同、只有返回值不同，构成函数重载\n- D. 父类中没加 `virtual` 的函数，子类写了同名同参函数，这叫“重写（override）”\n\n**10.** 下列关于友元与运算符重载的说法，正确的是：\n- A. 若 A 是 B 的友元、B 是 C 的友元，则 A 也是 C 的友元\n- B. 父类的友元函数，可以直接访问子类新增的 `private` 成员\n- C. `sizeof` 和 `::` 都不能被重载\n- D. 重载后置 `a++` 时，函数参数列表为空，如 `Num& operator++()`",
+      "model": "gemini-helium-high",
+      "duration": 24.4,
+      "ts": "2026-12-26T01:42:05.370Z"
     }
   ]
 }
