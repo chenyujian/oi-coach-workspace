@@ -7,14 +7,14 @@
   "conversationId": null,
   "codexThreadId": "01a2b021-9978-73c1-afd8-15cffc88f20a",
   "codexThreadHostTag": "8c6976e5",
-  "codexThreadMsgCount": 4,
+  "codexThreadMsgCount": 6,
   "previewQuery": "八级客观卷全量错题诊断",
   "activeProbKey": "",
   "noteFullInjectedFor": {},
   "skipProblemContext": true,
-  "pending": true,
+  "pending": false,
   "createdAt": "2026-12-26T02:15:21.248Z",
-  "updatedAt": "2026-12-26T02:21:31.275Z",
+  "updatedAt": "2026-12-26T02:21:55.908Z",
   "messages": [
     {
       "role": "user",
@@ -44,6 +44,13 @@
       "role": "user",
       "text": "好",
       "ts": "2026-12-26T02:21:31.275Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 第 2 课：最短路的高频陷阱\n\n你在 #2269、#1694 都丢过最短路的分，今天重点搞懂三个考点。\n\n### ① 最短路最多经过几条边？\n\n假设有 4 个城市：\n\n```text\nA ──2── B ──3── C ──5── D\n```\n\n从 A 到 D：\n- 经过 4 个顶点\n- 经过 3 条边\n- 总距离为 10\n\n为什么不会需要更多边？因为没有负权环时，如果绕了一圈又回到原地，删掉这一圈，距离不会变大。\n\n**记住：N 个顶点，最短简单路径最多 N − 1 条边。**\n\n### ② Dijkstra、Floyd、Bellman-Ford 怎么区分？\n\n| 算法 | 求什么 | 允许负边 | 时间复杂度 |\n|---|---|---|---|\n| Dijkstra（堆优化） | 一个起点到所有点 | ❌ | O((n+m)log n) |\n| Floyd | 所有点之间 | ✅ | O(n³) |\n| Bellman-Ford | 一个起点到所有点 | ✅ | O(nm) |\n\nn 是顶点数，m 是边数。\n\n注意：允许负边不代表经过负权环仍有有限的最短距离。\n\n### ③ Floyd 为什么中转点必须放最外层？\n\n```text\nA ──2── B ──3── C\n \\_____________/\n        9\n```\n\n从 A 到 C，直接走需要 9。\n\n允许经过 B 中转后，只需 2 + 3 = 5。\n\n于是更新距离：\n\n`dist[A][C] = min(9, 2 + 3) = 5`\n\nFloyd 就像逐个开放中转站：\n\n- 第一轮：允许经过 A 中转。\n- 第二轮：允许经过 A、B 中转。\n- 第三轮：允许经过 A、B、C 中转。\n\n每轮都要把所有起点和终点更新完，下一轮才能放心使用上一轮的成果。\n\n**考场口诀：先开中转站，再更新所有路线。标准 Floyd 循环顺序是 k、i、j。**\n\n## ⚡ 10 秒快测\n\n一张有 8 个顶点的有向图，存在负权边，但不存在负权环。\n\n任意两个可达顶点之间的最短简单路径，最多包含多少条边？",
+      "model": "gpt-6.3-astra-medium",
+      "duration": 24.6,
+      "ts": "2026-12-26T02:21:55.908Z"
     }
   ]
 }
