@@ -7,14 +7,14 @@
   "conversationId": null,
   "codexThreadId": "01a2b021-9978-73c1-afd8-15cffc88f20a",
   "codexThreadHostTag": "8c6976e5",
-  "codexThreadMsgCount": 52,
+  "codexThreadMsgCount": 54,
   "previewQuery": "八级客观卷全量错题诊断",
   "activeProbKey": "",
   "noteFullInjectedFor": {},
   "skipProblemContext": true,
-  "pending": true,
+  "pending": false,
   "createdAt": "2026-12-26T02:15:21.248Z",
-  "updatedAt": "2026-12-26T02:53:19.431Z",
+  "updatedAt": "2026-12-26T02:53:40.813Z",
   "messages": [
     {
       "role": "user",
@@ -332,6 +332,13 @@
       "role": "user",
       "text": "好",
       "ts": "2026-12-26T02:53:19.431Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 第 11 课：判断点在圆内，为什么不用开平方？\n\n这是你在 #2632 第 23 题遇到的考点。\n\n### ① 坐标距离其实就是勾股定理\n\n假设圆心在原点 (0,0)，半径为 6，有一个点 P(3,4)。\n\n```text\n        P(3,4)\n       /|\n      / |\n     /  | 4\n    /   |\n   O────┘\n      3\n```\n\n根据勾股定理：\n\n距离的平方 = 3² + 4² = 25\n\n实际距离 = √25 = 5。\n\n因为 5 ＜ 6，所以 P 在圆内。\n\n### ② 为什么可以省掉开平方？\n\n距离和半径都是非负数，平方后大小关系不会改变。\n\n- 比较距离：5 ＜ 6\n- 比较平方：25 ＜ 36\n\n结论完全一样！\n\n因此，当圆心为 (0,0)，半径为 r 时：\n\n| 判断条件 | 点的位置 |\n|---|---|\n| x² + y² ＜ r² | 圆内 |\n| x² + y² = r² | 圆上 |\n| x² + y² ＞ r² | 圆外 |\n\n直接比较平方还能避免开平方带来的浮点误差。写程序时注意平方运算别溢出。\n\n**考场防坑：圆内用 ＜，圆内或圆上用 ≤。**\n\n### ③ ⚡ 10 秒快测\n\n圆心为 (0,0)，半径为 5，点 P 的坐标是 (4,4)。\n\n不开平方，判断它在圆内、圆上还是圆外？",
+      "model": "gpt-6.3-astra-medium",
+      "duration": 21.3,
+      "ts": "2026-12-26T02:53:40.813Z"
     }
   ]
 }
