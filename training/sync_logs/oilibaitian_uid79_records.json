@@ -15997,5 +15997,35 @@
     "judgeAt": "2026-12-25T13:57:25.500Z",
     "rejudged": false,
     "files": {}
+  },
+  {
+    "_id": "6b2f22e302002b80b3730f08",
+    "status": 2,
+    "uid": 79,
+    "lang": "_",
+    "pid": 1686,
+    "domainId": "system",
+    "score": 36,
+    "time": 0,
+    "memory": 0,
+    "judger": 1,
+    "judgeAt": "2026-12-26T02:13:56.019Z",
+    "rejudged": false,
+    "files": {}
+  },
+  {
+    "_id": "6b2f230702002b80b3730f2a",
+    "status": 2,
+    "uid": 79,
+    "lang": "_",
+    "pid": 1686,
+    "domainId": "system",
+    "score": 42,
+    "time": 0,
+    "memory": 0,
+    "judger": 1,
+    "judgeAt": "2026-12-26T02:14:32.115Z",
+    "rejudged": false,
+    "files": {}
   }
 ]
