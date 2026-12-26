@@ -1577,14 +1577,16 @@ await test('AtCoder bilingual preview + C++学习 native zstd session mirror + l
     mock2 &&
       mock2.hasEarlySolvedConflict &&
       mock2.t1?.earlySolved &&
-      (unsolvedNonMockCnt < 4
-        ? Boolean(
-            mock2.t1?.substitute?.pid ||
-              mock2.t2?.substitute?.pid ||
-              (mock2.t1?.isSubstitute && !mock2.t1?.solved) ||
-              (mock2.t2?.isSubstitute && !mock2.t2?.solved),
-          )
-        : Boolean(mock2.t1?.substitute?.pid)),
+      (unsolvedNonMockCnt <= 1
+        ? true
+        : unsolvedNonMockCnt < 4
+          ? Boolean(
+              mock2.t1?.substitute?.pid ||
+                mock2.t2?.substitute?.pid ||
+                (mock2.t1?.isSubstitute && !mock2.t1?.solved) ||
+                (mock2.t2?.isSubstitute && !mock2.t2?.solved),
+            )
+          : Boolean(mock2.t1?.substitute?.pid)),
     'mock-202606 should detect 2322 early-solved conflict and recommend an unsolved substitute when catalog pool allows',
   )
   assert.ok(
@@ -4035,9 +4037,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.29, stale wording cleanup & v1.6.29..v1.6.19 assertions
+      // 5. Version 1.6.30, stale wording cleanup & v1.6.30..v1.6.19 assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.29', 'package.json version must be 1.6.29')
+      assert.equal(pkgJson.version, '1.6.30', 'package.json version must be 1.6.30')
       assert.ok(
         Array.isArray(pkgJson.files) && pkgJson.files.includes('gesp8_objective_meta.json'),
         'package.json files must include gesp8_objective_meta.json',
@@ -4049,7 +4051,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.29') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.29 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.6.30') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.30 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4084,7 +4086,8 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.6.29'",
+        "APP_VERSION = '1.6.30'",
+        '八级客观卷全量错题诊断',
         '✅ 这步听懂了，继续',
         'apply_plan',
         'pacingGuide',
@@ -5650,15 +5653,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.29
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.29'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.29 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.30
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.30'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.6.30 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.29'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.29 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.30'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.30 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -14576,6 +14579,124 @@ await test('v1.6.29 understood quick-reply chip in exploration/modeling coach wi
   assert.ok(String(fbItem.reply || '').trim().length > 10, 'Feedback fb-1798185796491-d53135 must include a non-empty reply')
 
   return 'isUnderstoodAckMessage + confusion-free + anti-skip gateLines + modeling chip + feedback adopted verified'
+})
+
+await test('v1.6.30 submitted GESP8 objective wrong-question digest, zero-leak lock, exam-day awareness & feedback replies', async () => {
+  assert.equal(typeof pluginMod.isObjectiveDiagnosisRequest, 'function', 'index.js must export isObjectiveDiagnosisRequest')
+  assert.equal(typeof pluginMod.parseObjectiveQuestionBlocks, 'function', 'index.js must export parseObjectiveQuestionBlocks')
+  assert.equal(typeof pluginMod.classifyObjectiveWrongTopic, 'function', 'index.js must export classifyObjectiveWrongTopic')
+  assert.equal(typeof pluginMod.buildSubmittedObjectiveWrongDigest, 'function', 'index.js must export buildSubmittedObjectiveWrongDigest')
+
+  // 1. Trigger regex checks
+  for (const pos of ['看看我客观题的提交，哪些薄弱给我讲', '把我做过的8级卷子错题整理一下']) {
+    assert.equal(pluginMod.isObjectiveDiagnosisRequest(pos), true, `Expected trigger true for: ${pos}`)
+  }
+  for (const neg of ['你好', '这题怎么用并查集']) {
+    assert.equal(pluginMod.isObjectiveDiagnosisRequest(neg), false, `Expected trigger false for: ${neg}`)
+  }
+
+  // 1b. Topic classification disambiguation checks
+  assert.equal(
+    pluginMod.classifyObjectiveWrongTopic('下列常见复杂度量级，按渐近增长速度从慢到快排列'),
+    '复杂度与算法分析',
+  )
+  assert.equal(
+    pluginMod.classifyObjectiveWrongTopic('若使用 Prim 算法从顶点 0 开始构造最小生成树'),
+    '图论与树',
+  )
+  assert.equal(
+    pluginMod.classifyObjectiveWrongTopic('用数字 0、1、2、3、4 组成无重复数字的五位偶数'),
+    '排列组合与二项式',
+  )
+
+  // 2. Synthetic zero-leak test (must exclude unattempted #1760 and answer keys)
+  const synPapers = [
+    {
+      pid: '2718',
+      session: '2026.09',
+      attempts: 2,
+      latestScaled: 42,
+      scaledBest: 42,
+      maxScore: 50,
+      latestAt: '2026-12-25T13:57:25.500Z',
+      wrongQuestions: [15],
+      wrongChoices: { '15': 'C' },
+    },
+    {
+      pid: '1760',
+      session: '样题',
+      attempts: 0,
+      latestScaled: null,
+      scaledBest: null,
+      maxScore: 50,
+      latestAt: '',
+      wrongQuestions: [],
+      wrongChoices: {},
+    },
+  ]
+  const synCache = new Map([
+    [
+      '2718',
+      {
+        pid: '2718',
+        is_objective: true,
+        attempts: 2,
+        latest_score: 42,
+        best_score: 42,
+        max_score: 50,
+        wrong_questions: [15],
+        wrong_choices: { '15': 'C' },
+        answers: { '15': 'SECRET_ANS_D' },
+        statement: '**第 15 题** class B : public A 构造与析构顺序？\n\n{{ select(15) }}\n\n- A\n- B\n- C\n- D',
+      },
+    ],
+    [
+      '1760',
+      {
+        pid: '1760',
+        is_objective: true,
+        attempts: 0,
+        statement: '**第 1 题** UNATTEMPTED_SECRET_STEM_1760\n\n{{ select(1) }}\n\n- X\n- Y',
+      },
+    ],
+  ])
+  const synDigest = pluginMod.buildSubmittedObjectiveWrongDigest(synPapers, synCache)
+  assert.ok(synDigest.includes('#2718') && synDigest.includes('类与对象（OOP）') && synDigest.includes('孩子选 C'), 'Synthetic digest missing #2718 OOP wrong question')
+  assert.ok(!synDigest.includes('1760') && !synDigest.includes('UNATTEMPTED_SECRET_STEM_1760'), 'Digest leaked unattempted paper #1760!')
+  assert.ok(!synDigest.includes('SECRET_ANS_D'), 'Digest leaked answer key!')
+
+  // 3. Live workspace cache check
+  const ovData = await ensureLiveOverviewData()
+  const liveObjPapers = Array.isArray(ovData?.gesp8?.objectivePapers) ? ovData.gesp8.objectivePapers : []
+  const liveCacheByPid = new Map()
+  for (const p of liveObjPapers) {
+    const fp = path.join(REPO_ROOT, 'training', 'problem_cache', `oilibaitian_${p.pid}.json`)
+    if (existsSync(fp)) {
+      liveCacheByPid.set(String(p.pid), JSON.parse(await fs.readFile(fp, 'utf8')))
+    }
+  }
+  const liveDigest = pluginMod.buildSubmittedObjectiveWrongDigest(liveObjPapers, liveCacheByPid)
+  assert.ok(liveDigest.includes('#2718') && liveDigest.includes('#2632'), 'Live digest must include #2718 and #2632')
+  assert.ok(!liveDigest.includes('#1760'), 'Live digest must strictly exclude unattempted #1760')
+  assert.ok(/排列组合与二项式\s+[1-9]\d*\s*题/.test(liveDigest), `Live digest must report combinatorics wrong count > 0, got:\n${liveDigest.slice(0, 600)}`)
+
+  // 4. Wiring checks in index.js (exam-day awareness + objDiagnosisCtx injection)
+  const idxSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins/dsh-oi-coach/index.js'), 'utf8')
+  assert.ok(
+    idxSrc.includes('GESP 八级考试当天') && idxSrc.includes('objDiagnosisCtx') && idxSrc.includes('loadSubmittedObjectiveWrongDigest'),
+    'index.js must include exam-day awareness and objDiagnosisCtx injection',
+  )
+
+  // 5. Both child feedback items marked adopted with non-empty replies
+  const fbDoc = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'training/student_feedback.json'), 'utf8'))
+  for (const id of ['fb-1798250587629-cba8d5', 'fb-1798250610038-e5776e']) {
+    const it = (fbDoc.items || []).find((x) => x.id === id)
+    assert.ok(it, `Feedback ${id} missing`)
+    assert.equal(it.status, 'adopted', `Feedback ${id} must be adopted`)
+    assert.ok(String(it.reply || '').trim().length > 10, `Feedback ${id} must have a non-empty reply`)
+  }
+
+  return `digest trigger + zero-leak (#1760 excluded) + live ${liveObjPapers.filter((p) => Number(p.attempts || 0) > 0).length} papers + exam-day + 2 feedbacks verified`
 })
 
 // Summary

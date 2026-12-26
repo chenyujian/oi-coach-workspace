@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.29'
+    const APP_VERSION = '1.6.30'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.6.30',
+        date: '2026-12-26',
+        items: [
+          '🩺 采纳麒麒建议：现在 AI 教练能直接看到你**全部已提交**的 GESP 八级客观卷与历史错题啦！① 在「八级客观真题卷」顶部新增「🩺 让 AI 看全部 X 套已交卷错题 · 诊断薄弱点 →」一键直达按钮；② 在普通聊天/听课/八级冲刺模式里直接问“看看我客观题提交和薄弱点”也会自动按考点汇总全部已交卷错题（严守防剧透：未提交锁卷与标准答案绝不泄出）；③ 同步加上考试当天倒计时感知与“排列组合 24/24 不等于零失误”提醒，考前冲刺绝不再误跳过排列组合或乱说“3~5 天后再复习”！',
+        ],
+      },
       {
         version: 'v1.6.29',
         date: '2026-12-25',
@@ -15587,12 +15594,41 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { className: 'oi-card', style: { display: 'grid', gap: 12 } },
-                    h(
-                      'div',
-                      { style: { display: 'grid', gap: 4 } },
-                      h('div', { style: { fontWeight: 800, fontSize: 15.5 } }, '📋 第二步：信奥李拜天 11 套历年八级客观真题卷实战清零台（目标 ≥ 44/50 分）'),
-                      h('div', { style: { fontSize: 13, color: C.sub } }, '点击「去李拜天作答」限时 30 分钟提交 → 系统自动同步折算为 50 分制成绩 → 交卷后点「错题逐题慢放复盘」把每道错题彻底吃透！（另有 2 套最新卷封存在全真模考舱）'),
-                    ),
+                    (() => {
+                      const submittedObjCount = (g.objectivePapers || []).filter((p) => Number(p?.attempts || 0) > 0).length
+                      return h(
+                        'div',
+                        { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' } },
+                        h(
+                          'div',
+                          { style: { display: 'grid', gap: 4, flex: '1 1 320px' } },
+                          h('div', { style: { fontWeight: 800, fontSize: 15.5 } }, '📋 第二步：信奥李拜天 11 套历年八级客观真题卷实战清零台（目标 ≥ 44/50 分）'),
+                          h('div', { style: { fontSize: 13, color: C.sub } }, '点击「去李拜天作答」限时 30 分钟提交 → 系统自动同步折算为 50 分制成绩 → 交卷后点「错题逐题慢放复盘」把每道错题彻底吃透！（另有 2 套最新卷封存在全真模考舱）'),
+                        ),
+                        submittedObjCount > 0
+                          ? h(
+                              'button',
+                              {
+                                type: 'button',
+                                className: 'oi-btn oi-btn-primary',
+                                style: { fontSize: 12.5, padding: '7px 14px', whiteSpace: 'nowrap' },
+                                disabled: !!st.busy,
+                                onClick: () =>
+                                  void launchCoachSession({
+                                    presetId: 'oi-coach',
+                                    subMode: 'concept-learn',
+                                    title: '八级客观卷全量错题诊断',
+                                    displayText: `🩺 请查看我全部 ${submittedObjCount} 套已交八级客观卷的错题，诊断薄弱考点并逐个讲透！`,
+                                    skipProblemContext: true,
+                                    returnNav: { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' },
+                                    prompt: '请查看我全部已提交的 GESP 八级客观卷提交记录与历史错题，帮我按知识点归类整理出最薄弱的 3~5 个考点（从最容易丢分的开始），不要跳过排列组合，然后从第 1 个薄弱考点开始用大白话 + 小例子逐个给我讲透并出 1 道快测题检验！',
+                                  }),
+                              },
+                              `🩺 让 AI 看全部 ${submittedObjCount} 套已交卷错题 · 诊断薄弱点 →`,
+                            )
+                          : null,
+                      )
+                    })(),
                     h(
                       'div',
                       { className: 'oi-grid-2' },

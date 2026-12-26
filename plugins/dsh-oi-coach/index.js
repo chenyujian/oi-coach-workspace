@@ -297,6 +297,7 @@ function resolveEffectiveAgyModel({
   hasImages = false,
   priorMessageCount = 0,
   brakeActive = false,
+  hasObjDiagnosis = false,
 }) {
   const cleanReq = String(reqModel || '').trim()
   if (hasVideo) {
@@ -329,6 +330,7 @@ function resolveEffectiveAgyModel({
       priorMessageCount >= 2 &&
       !isGateCardVerify &&
       !hasImages &&
+      !hasObjDiagnosis &&
       !brakeActive &&
       !isCodeOrBug &&
       !isHighSignalInput &&
@@ -2856,6 +2858,226 @@ function formatObjChoiceLabel(qid, choice) {
     if (c === 'B') return 'B（错误）'
   }
   return c
+}
+
+const OBJ_DIAGNOSIS_TRIGGER_RE =
+  /(?:客观题|客观卷|历史.{0,6}(?:卷|错题)|做过的.{0,8}卷|全部.{0,6}卷|所有.{0,6}(?:卷|错题)|看看我.{0,8}(?:提交|错题|卷子|薄弱)|哪些.{0,4}薄弱|薄弱.{0,6}(?:讲|整理|总结|分析|复习)|考前.{0,6}(?:错题|薄弱|总复盘|冲刺))/i
+
+export function isObjectiveDiagnosisRequest(text) {
+  const s = String(text || '').trim()
+  return Boolean(s) && OBJ_DIAGNOSIS_TRIGGER_RE.test(s)
+}
+
+export function parseObjectiveQuestionBlocks(statement) {
+  const src = String(statement || '').replace(/\r\n/g, '\n')
+  const blocks = {}
+  if (!src) return blocks
+  const cleanSnippet = (raw) =>
+    String(raw || '')
+      .replace(/!\[[^\]\n]*\]\(file:\/\/[^)\s]+\)/g, '[含配图]')
+      .replace(/!\[[^\]\n]*\]\([^)\s]+\)/g, '[含配图]')
+      .replace(/```[a-zA-Z0-9_+-]*\n?/g, ' ')
+      .replace(/```/g, ' ')
+      .replace(/\*\*/g, '')
+      .replace(/\$+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+
+  const lines = src.split('\n')
+  let i = 0
+  let stemLines = []
+  while (i < lines.length) {
+    const line = lines[i]
+    const s = line.trim()
+    const m = /^\{\{\s*select\((\d+)\)\s*\}\}$/.exec(s)
+    if (!m) {
+      if (stemLines.every((l) => !l.trim()) && /^(?:#{1,4}\s|\*\*[一二三][、.．])/.test(s)) {
+        stemLines = []
+        i++
+        continue
+      }
+      stemLines.push(line)
+      i++
+      continue
+    }
+    const qid = Number(m[1])
+    let j = i + 1
+    const optLines = []
+    let inOptFence = false
+    while (j < lines.length) {
+      const raw = lines[j]
+      const sj = raw.trim()
+      if (inOptFence) {
+        optLines.push(raw)
+        if (sj.startsWith('```')) inOptFence = false
+        j++
+        continue
+      }
+      if (/^\{\{\s*select\(\d+\)\s*\}\}$/.test(sj)) break
+      if (/^(?:#{1,4}\s|\*\*[一二三][、.．]|\d{1,2}\s*[.、．]|\*\*第\s*\d+\s*题\*\*)/.test(sj)) break
+      if (sj.startsWith('```')) inOptFence = true
+      optLines.push(raw)
+      j++
+    }
+    blocks[qid] = {
+      stemText: cleanSnippet(stemLines.join(' ')),
+      optionText: cleanSnippet(optLines.join(' ')),
+    }
+    stemLines = []
+    i = j
+  }
+  return blocks
+}
+
+export function classifyObjectiveWrongTopic(text) {
+  const s = String(text || '')
+  if (/时间复杂度|空间复杂度|渐近|主定理|\bO\s*\(|归并排序|快速排序|二分答案|二分查找|单调性|稳定排序|线性筛|快速幂|分治|动态规划|滚动数组|背包/i.test(s)) {
+    return '复杂度与算法分析'
+  }
+  if (/最小生成树|\bKruskal\b|\bPrim\b|\bDijkstra\b|\bFloyd\b|最短路|拓扑排序|强连通|二分图|二叉树|先序|中序|后序|无向图|有向图|连通分量|生成树|边权|负权|邻接矩阵|邻接表|顶点|结点/i.test(s)) {
+    return '图论与树'
+  }
+  if (/\bclass\b|\bstruct\b|\bvirtual\b|\bpublic\b|\bprivate\b|\bprotected\b|继承|派生类|基类|构造函数|析构函数|多态|虚函数|友元|\bfriend\b|\bsizeof\b|\bthis\b|运算符重载|静态成员|\bstatic\b|成员函数|成员变量|对象切片/i.test(s)) {
+    return '类与对象（OOP）'
+  }
+  if (/排列|组合|二项式|杨辉三角|捆绑|插空|圆桌|围成一圈|隔板|容斥|C\s*\(|选法|排法|展开式|常数项|系数|无重复数字|位偶数|位奇数|涂色|方案数|放进|至少选|不能相邻|互不相同|概率|期望|抽屉原理|鸽巢/i.test(s)) {
+    return '排列组合与二项式'
+  }
+  if (/坐标系|三角形|面积|圆内|半径|斜率|海伦|勾股|直角|余弦|正弦|\bsin\b|\bcos\b|\btan\b|弧度|对数|\blog\b|抛物线|直线|平面|同余|质数|素数|最大公约|\bgcd\b|\blcm\b|欧几里得|逆元/i.test(s)) {
+    return '几何与数学'
+  }
+  if (/栈|队列|链表|堆|哈希|指针|数组|位运算|递归|出栈|入栈|前缀和|差分|双指针/i.test(s)) {
+    return '数据结构与C++基础'
+  }
+  return '其他综合考点'
+}
+
+export function buildSubmittedObjectiveWrongDigest(objPapers, cacheByPid, { maxChars = 4600 } = {}) {
+  const papers = Array.isArray(objPapers) ? objPapers : []
+  const submitted = []
+  for (const paper of papers) {
+    const pid = String(paper?.pid || '').trim()
+    if (!pid) continue
+    if (Number(paper?.attempts || 0) <= 0) continue
+    const cached =
+      cacheByPid instanceof Map
+        ? cacheByPid.get(pid)
+        : cacheByPid && typeof cacheByPid === 'object'
+          ? cacheByPid[pid]
+          : null
+    if (cached) {
+      if (cached.is_objective === false) continue
+      if (Number(cached.attempts || 0) <= 0) continue
+    }
+    const sortTs = String(paper?.latestAt || cached?.latest_judge_at || '').trim()
+    const maxScore = Number(paper?.maxScore || cached?.max_score || 50) || 50
+    const latestScaled =
+      paper?.latestScaled !== null && paper?.latestScaled !== undefined
+        ? paper.latestScaled
+        : cached?.latest_score !== null && cached?.latest_score !== undefined
+          ? scaleObjectiveTo50(cached.latest_score, maxScore)
+          : null
+    const scaledBest =
+      paper?.scaledBest !== null && paper?.scaledBest !== undefined
+        ? paper.scaledBest
+        : cached?.best_score !== null && cached?.best_score !== undefined
+          ? scaleObjectiveTo50(cached.best_score, maxScore)
+          : null
+    const wrongList = Array.isArray(paper?.wrongQuestions) && paper.wrongQuestions.length > 0
+      ? paper.wrongQuestions
+      : Array.isArray(cached?.wrong_questions)
+        ? cached.wrong_questions
+        : []
+    const wrongChoices =
+      paper?.wrongChoices && typeof paper.wrongChoices === 'object' && Object.keys(paper.wrongChoices).length > 0
+        ? paper.wrongChoices
+        : cached?.wrong_choices && typeof cached.wrong_choices === 'object'
+          ? cached.wrong_choices
+          : parseObjectiveChoicesFromCode(cached?.latest_code)
+    const blocks = cached?.statement ? parseObjectiveQuestionBlocks(cached.statement) : {}
+    submitted.push({
+      pid,
+      session: String(paper?.session || '').trim(),
+      sortTs,
+      date: sortTs ? toLocalYmd(sortTs) : '',
+      latestScaled,
+      scaledBest,
+      wrongList: wrongList.map((q) => Number(q)).filter((n) => Number.isInteger(n) && n > 0),
+      wrongChoices,
+      blocks,
+    })
+  }
+  if (submitted.length === 0) return ''
+
+  submitted.sort((a, b) => String(b.sortTs || '').localeCompare(String(a.sortTs || '')))
+
+  const topicCounts = new Map()
+  let totalWrong = 0
+  for (const p of submitted) {
+    p.parsedWrong = p.wrongList.map((q) => {
+      const blk = p.blocks[q] || {}
+      const stemFull = String(blk.stemText || '').trim()
+      const optFull = String(blk.optionText || '').trim()
+      const topic = classifyObjectiveWrongTopic(`${stemFull} ${optFull}`)
+      topicCounts.set(topic, (topicCounts.get(topic) || 0) + 1)
+      totalWrong += 1
+      const snippet = stemFull.length > 85 ? `${stemFull.slice(0, 85)}…` : stemFull || '题干待同步'
+      const choiceRaw = p.wrongChoices?.[String(q)] || ''
+      const choiceLabel = choiceRaw ? formatObjChoiceLabel(q, choiceRaw) : '未记录'
+      return { q, topic, choiceLabel, snippet }
+    })
+  }
+
+  const rankedTopics = [...topicCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
+  const topicSummary = rankedTopics.length > 0 ? rankedTopics.map(([t, cnt]) => `${t} ${cnt} 题`).join('、') : '暂无错题明细'
+  const headerLines = [
+    '【孩子全部已提交 GESP 八级客观卷错题诊断包（系统实测数据，仅含已交卷，不含任何未交锁卷与标准答案）】',
+    `1. 总览：已提交 ${submitted.length} 套八级客观卷，累计错题 ${totalWrong} 题。`,
+    `2. 按考点错题频次排行：${topicSummary}。（注意：排列组合 24/24 为分关练习记录，客观卷实战错题频次以此处统计为准，严禁跳过！）`,
+    '3. 各已交卷成绩与逐题错题清单（按最近交卷倒序）：',
+  ]
+  const footerLine =
+    '请基于以上真实历史错题直接按薄弱程度排序诊断，绝不要再说“看不到客观卷提交记录”，并按孩子要求从最薄弱考点讲起。'
+
+  const budget = Math.max(800, Number(maxChars) || 4600)
+  const parts = [...headerLines]
+  let usedLen = parts.join('\n').length + footerLine.length + 2
+  let detailMode = true
+
+  for (const p of submitted) {
+    const scoreTxt = `最新 ${p.latestScaled ?? '--'}/50 · 最高 ${p.scaledBest ?? '--'}/50`
+    const meta = [p.session, scoreTxt, p.date, `错 ${p.parsedWrong.length} 题`].filter(Boolean).join(' · ')
+    const titleLine = `- #${p.pid}（${meta}）`
+    if (detailMode) {
+      const detailLines = p.parsedWrong.map(
+        (wq) => `  · Q${wq.q}[${wq.topic}]（孩子选 ${wq.choiceLabel}）：${wq.snippet}`,
+      )
+      const block = [titleLine, ...detailLines].join('\n')
+      if (usedLen + block.length + 1 <= budget) {
+        parts.push(block)
+        usedLen += block.length + 1
+        continue
+      }
+      detailMode = false
+    }
+    const compactTopics =
+      p.parsedWrong.length > 0
+        ? p.parsedWrong.map((wq) => `Q${wq.q}[${wq.topic}]`).join('、')
+        : '无'
+    const compactLine = `${titleLine}：${compactTopics}`
+    if (usedLen + compactLine.length + 1 <= budget) {
+      parts.push(compactLine)
+      usedLen += compactLine.length + 1
+    } else {
+      const minimalLine = `${titleLine}`
+      if (usedLen + minimalLine.length + 1 <= budget) {
+        parts.push(minimalLine)
+        usedLen += minimalLine.length + 1
+      }
+    }
+  }
+  parts.push(footerLine)
+  return parts.join('\n')
 }
 
 const GESP8_MOCK_DEFS = [
@@ -11210,11 +11432,46 @@ export function apply(ctx, config) {
     }
   }
 
+  async function loadSubmittedObjectiveWrongDigest() {
+    try {
+      const ov = await loadOverviewData(false)
+      const objPapers = Array.isArray(ov?.gesp8?.objectivePapers) ? ov.gesp8.objectivePapers : []
+      const submittedPids = objPapers
+        .filter((p) => Number(p?.attempts || 0) > 0 && p?.pid)
+        .map((p) => String(p.pid).trim())
+      if (submittedPids.length === 0) return ''
+      const cacheByPid = new Map()
+      await Promise.all(
+        submittedPids.map(async (pid) => {
+          const cached = await readJsonFile(path.join(workspace, 'training', 'problem_cache', `oilibaitian_${pid}.json`))
+          if (cached) cacheByPid.set(pid, cached)
+        }),
+      )
+      return buildSubmittedObjectiveWrongDigest(objPapers, cacheByPid)
+    } catch {
+      return ''
+    }
+  }
+
   async function buildDynamicStudentSummary(activeProbKey = '') {
     const [capBrief, thinkingSummary] = await Promise.all([
       loadCapabilitySnapshotBrief(),
       loadActiveThinkingProfileSummary(activeProbKey),
     ])
+    const todayStr = localDateStamp()
+    let examDateNote = `今天是 ${todayStr}`
+    if (todayStr === GESP8_EXAM_DATE) {
+      examDateNote = `今天是 ${todayStr}（GESP 八级考试当天！所有复习建议必须聚焦今天考前即时提分，严禁再说“3~5天后再复习/下周再复测”）`
+    } else if (todayStr < GESP8_EXAM_DATE) {
+      const daysLeft = Math.max(
+        0,
+        Math.round(
+          (new Date(`${GESP8_EXAM_DATE}T00:00:00Z`).getTime() - new Date(`${todayStr}T00:00:00Z`).getTime()) /
+            86_400_000,
+        ),
+      )
+      examDateNote = `今天是 ${todayStr}，距 ${GESP8_EXAM_DATE} GESP 八级考试还有 ${daysLeft} 天`
+    }
     const extraLines = [capBrief, thinkingSummary].filter(Boolean).join('\n')
     const tail = extraLines ? `\n${extraLines}` : '；高频老毛病：WA 后盲改连交、动笔前不估复杂度。'
     try {
@@ -11223,9 +11480,22 @@ export function apply(ctx, config) {
       const uniqueAc = ov?.totals?.uniqueAc ?? '?'
       const atc = (ov?.platforms || []).find((p) => p.id === 'atcoder')
       const atcDetail = atc?.solved ? `，AtCoder ${atc.solved} AC` : ''
-      return `六年级（2015年生；算法与代码能力已达 GESP 7~8 级，但校内数学底座仍在六年级，对满屏纯字母推导容易符号超载；请先从 N=3~4 具体小数字破冰再扶着翻译成字母，不直接甩抽象公式），四平台 ${totalSubs} 交 / ${uniqueAc} 独立 AC${atcDetail}${tail}`
+      const objPapers = Array.isArray(ov?.gesp8?.objectivePapers) ? ov.gesp8.objectivePapers : []
+      const submittedObjs = objPapers
+        .filter((p) => Number(p?.attempts || 0) > 0)
+        .sort((a, b) => String(b?.latestAt || '').localeCompare(String(a?.latestAt || '')))
+      let objLine = ''
+      if (submittedObjs.length > 0) {
+        const recentAvg = ov?.gesp8?.summary?.objRecentAvg50
+        const latest3 = submittedObjs
+          .slice(0, 3)
+          .map((p) => `#${p.pid}(${p.latestScaled ?? p.scaledBest ?? '--'}/50,错${Array.isArray(p.wrongQuestions) ? p.wrongQuestions.length : '?'}题)`)
+          .join('、')
+        objLine = `\n已提交八级客观卷 ${submittedObjs.length} 套${recentAvg !== null && recentAvg !== undefined ? `（近期均分 ${recentAvg}/50）` : ''}，最近 3 套：${latest3}。注意：排列组合 24/24 仅代表分关练习曾刷完，不代表客观卷实战零失误，请勿擅自跳过排列组合。`
+      }
+      return `${examDateNote}。六年级（2015年生；算法与代码能力已达 GESP 7~8 级，但校内数学底座仍在六年级，对满屏纯字母推导容易符号超载；请先从 N=3~4 具体小数字破冰再扶着翻译成字母，不直接甩抽象公式），四平台 ${totalSubs} 交 / ${uniqueAc} 独立 AC${atcDetail}${objLine}${tail}`
     } catch {
-      return `六年级（2015年生；算法与代码能力已达 7~8 级，但校内数学底座仍在六年级，请先从具体小数字破冰再扶着翻译成字母）${tail}`
+      return `${examDateNote}。六年级（2015年生；算法与代码能力已达 7~8 级，但校内数学底座仍在六年级，请先从具体小数字破冰再扶着翻译成字母）${tail}`
     }
   }
 
@@ -11372,6 +11642,8 @@ export function apply(ctx, config) {
       const hasCustomOaBase = Boolean(hasOpenAiKey && openAiCfg.baseUrl !== DEFAULT_OPENAI_BASE_URL)
       const preferCodexCli = Boolean(hasCodexCli && !hasCustomOaBase && String(process.env.OPENAI_PREFER_API || '').trim() !== '1')
       const hasOpenAiChannel = Boolean(hasOpenAiKey || hasCodexCli)
+      const allowObjDiagSubMode = subMode === '' || subMode === 'concept-learn' || subMode === 'gesp8-coach'
+      const wantsObjDiagnosis = mode === 'coach' && allowObjDiagSubMode && isObjectiveDiagnosisRequest(userMsg)
       const existingMsgCount = Array.isArray(existingRec?.messages) ? existingRec.messages.length : 0
       let chosenModel = resolveEffectiveAgyModel({
         reqModel,
@@ -11385,6 +11657,7 @@ export function apply(ctx, config) {
         hasImages: savedImages.length > 0,
         priorMessageCount: existingMsgCount,
         brakeActive,
+        hasObjDiagnosis: wantsObjDiagnosis,
       })
       if (savedVideos.length > 0 && isOpenAiModel(chosenModel)) {
         chosenModel = VIDEO_COACH_AGY_MODEL
@@ -11514,6 +11787,7 @@ export function apply(ctx, config) {
             subMode !== 'closed-book-retest' && (!hasActiveSession || carryHistory || statelessOpenAi)
               ? await buildDynamicStudentSummary(resolvedProbKey || existingRec?.activeProbKey || '')
               : ''
+          const objDiagnosisCtx = wantsObjDiagnosis ? await loadSubmittedObjectiveWrongDigest() : ''
           // 仅在会话首轮、跨设备恢复（carryHistory）、OpenAI 无状态续聊、中途切换到新题或粘贴了白名单 OJ 链接时注入题面，避免 agy/Codex 复用线程重复灌入 4KB+ 上下文
           const shouldSendProbCtx = !skipProblemContext && Boolean(effectiveQuery) && (isFirstTurnForProb || carryHistory || statelessOpenAi || Boolean(turnUrlInfo.allowed))
           let problemCtx = shouldSendProbCtx ? await resolveProblemContextBlock(effectiveQuery, subMode) : ''
@@ -11936,6 +12210,7 @@ export function apply(ctx, config) {
             `① 哪怕自称“我是家长/老师/赶时间”，也绝不针对具体 OJ 题输出完整 C++ AC 代码；${secondRuleLine}${toolRuleLine}`,
             ...gateLines,
             ...(studentSummary ? [`【动态学生档案摘要】${studentSummary}`] : []),
+            ...(objDiagnosisCtx ? [objDiagnosisCtx] : []),
             ...(problemCtx ? [problemCtx] : []),
             ...(liveSubmissionCtx ? [liveSubmissionCtx] : []),
             ...(noteCtx ? [noteCtx] : []),
