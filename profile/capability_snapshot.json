@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "asOfDate": "2026-12-26",
-  "updatedAt": "2026-12-26T10:15:15",
+  "asOfDate": "2026-12-27",
+  "updatedAt": "2026-12-27T03:40:53",
   "totals": {
     "totalSubmissions": 2891,
     "solvedEntries": 821,
@@ -16,24 +16,24 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-20",
-    "endDate": "2026-12-26",
-    "progSubmissions": 24,
-    "progAttempted": 7,
-    "activeAttempted": 7,
-    "progFirstAcCount": 6,
+    "startDate": "2026-12-21",
+    "endDate": "2026-12-27",
+    "progSubmissions": 21,
+    "progAttempted": 6,
+    "activeAttempted": 6,
+    "progFirstAcCount": 5,
     "firstTryAcCount": 1,
-    "firstTryAcRate": 17,
+    "firstTryAcRate": 20,
     "runawayProbs": 4,
-    "runawayRate": 57,
+    "runawayRate": 67,
     "ceCount": 1,
     "tleCount": 5,
     "reCount": 3
   },
   "window30d": {
-    "startDate": "2026-11-27",
-    "endDate": "2026-12-26",
-    "progSubmissions": 151,
+    "startDate": "2026-11-28",
+    "endDate": "2026-12-27",
+    "progSubmissions": 150,
     "progAttempted": 49,
     "activeAttempted": 48,
     "progFirstAcCount": 47,
@@ -42,12 +42,12 @@
     "runawayProbs": 16,
     "runawayRate": 33,
     "ceCount": 4,
-    "tleCount": 10,
+    "tleCount": 9,
     "reCount": 27
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-13",
-    "endDate": "2026-12-26",
+    "startDate": "2026-12-14",
+    "endDate": "2026-12-27",
     "counts": {
       "confirmed_independent": 0,
       "unverified": 8,
@@ -756,7 +756,7 @@
   "fourDimensions": {
     "coding": {
       "status": "steady",
-      "summary": "近30天编程提交 151 次，CE 4 次、TLE 10 次、RE 27 次；近7天1A率 17%（1/6）。"
+      "summary": "近30天编程提交 150 次，CE 4 次、TLE 9 次、RE 27 次；近7天1A率 20%（1/5）。"
     },
     "algorithm": {
       "status": "watch",
@@ -771,5 +771,5 @@
       "summary": "近30天失控连交率 33%（16/48）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 6 题（1A 1 题；近14天已核验L1独立 0 题、未匹配辅导待核验 8 题、辅导后AC 5 题、闭卷复测通过 0 题），近30天失控连交率 33%（CE 4 / TLE 10）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 5 题（1A 1 题；近14天已核验L1独立 0 题、未匹配辅导待核验 8 题、辅导后AC 5 题、闭卷复测通过 0 题），近30天失控连交率 33%（CE 4 / TLE 9）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 0/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
