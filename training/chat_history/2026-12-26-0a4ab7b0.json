@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-26-0a4ab7b0",
+  "title": "八级客观卷全量错题诊断",
+  "mode": "coach",
+  "subMode": "concept-learn",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "八级客观卷全量错题诊断",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": true,
+  "createdAt": "2026-12-26T02:15:21.248Z",
+  "updatedAt": "2026-12-26T02:15:21.248Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "🩺 请查看我全部 12 套已交八级客观卷的错题，诊断薄弱考点并逐个讲透！",
+      "ts": "2026-12-26T02:15:21.248Z"
+    }
+  ]
+}
