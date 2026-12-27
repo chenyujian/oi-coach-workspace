@@ -1784,7 +1784,31 @@ try {
   // link: 软链目录下使用等价 JSON Schema 编译器兜底
 }
 
-export const name = 'oi-coach-board'
+import {
+  MEMORY_POLICY_VERSION,
+  SAFE_MEMORY_ACTIONS,
+  FORBIDDEN_BUNDLE_KEYS,
+  validateMemoryBundle,
+  selectSafeMemoryInjection,
+  buildThreadIsolationKey,
+  canReuseIsolatedThread,
+  filterPriorMessagesForContext,
+  isProtectedDocPath,
+  resolveContextScope,
+} from './memory-policy.js'
+
+export {
+  MEMORY_POLICY_VERSION,
+  SAFE_MEMORY_ACTIONS,
+  FORBIDDEN_BUNDLE_KEYS,
+  validateMemoryBundle,
+  selectSafeMemoryInjection,
+  buildThreadIsolationKey,
+  canReuseIsolatedThread,
+  filterPriorMessagesForContext,
+  isProtectedDocPath,
+  resolveContextScope,
+}
 
 const API_BASE = '/dsh-oi-coach/api'
 const ALLOWED_PRESETS = new Set(['oi-coach', 'oi-parent'])
@@ -5334,7 +5358,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
           suggestedPostExamDate: (() => {
             const postExam = addLocalDays(GESP8_EXAM_DATE, 1)
             const tomorrow = addLocalDays(todayStr, 1)
-            const base = postExam >= todayStr ? postExam : tomorrow
+            const base = postExam > todayStr ? postExam : tomorrow
             return actionableDueReviewItem.due && String(actionableDueReviewItem.due) > base
               ? String(actionableDueReviewItem.due)
               : base
@@ -8466,21 +8490,8 @@ export function apply(ctx, config) {
         return sendJson(res, { ok: false, error: '路径越界' }, 403)
       }
       const realLowerRel = path.relative(realWs, realAbs).replace(/\\/g, '/').toLowerCase()
-      // 每日 5 分钟无代码建模题库、排列组合题库、几何看图读式题库、每日任务单与后台能力快照严禁通过 /api/doc 直接读取
-      if (
-        lowerRel.startsWith('training/review_events/') ||
-        realLowerRel.startsWith('training/review_events/') ||
-        lowerRel === 'profile/daily_modeling.json' ||
-        realLowerRel === 'profile/daily_modeling.json' ||
-        lowerRel === 'profile/combinatorics_lab.json' ||
-        realLowerRel === 'profile/combinatorics_lab.json' ||
-        lowerRel === 'profile/geo_quad_lab.json' ||
-        realLowerRel === 'profile/geo_quad_lab.json' ||
-        lowerRel === 'profile/daily_plan.json' ||
-        realLowerRel === 'profile/daily_plan.json' ||
-        lowerRel === 'profile/capability_snapshot.json' ||
-        realLowerRel === 'profile/capability_snapshot.json'
-      ) {
+      // 每日 5 分钟无代码建模题库、排列组合题库、几何看图读式题库、每日任务单、后台能力快照与安全记忆投影严禁通过 /api/doc 直接读取
+      if (isProtectedDocPath(lowerRel, realLowerRel)) {
         return sendJson(res, { ok: false, error: '受保护学习配置与题库文件不允许直接读取' }, 403)
       }
       // 家长诊断报告仅允许 Mac 家长端凭有效口令读取（规范化+忽略大小写+解析真实路径，彻底拦截 //、/./、Reports 等绕过）
@@ -11270,7 +11281,7 @@ export function apply(ctx, config) {
             taskType,
             isObjective: isObjRetest,
             reason,
-            ...((opts?.includeParentNotes || verifiedPassed) && rawParentNote ? { parentNote: rawParentNote } : {}),
+            ...(opts?.includeParentNotes && rawParentNote ? { parentNote: rawParentNote } : {}),
             sourceDate,
             firstAcDate,
             dueDate,
@@ -11644,6 +11655,21 @@ export function apply(ctx, config) {
       const hasOpenAiChannel = Boolean(hasOpenAiKey || hasCodexCli)
       const allowObjDiagSubMode = subMode === '' || subMode === 'concept-learn' || subMode === 'gesp8-coach'
       const wantsObjDiagnosis = mode === 'coach' && allowObjDiagSubMode && isObjectiveDiagnosisRequest(userMsg)
+      let activeMemoryGenerationId = ''
+      let optInMemoryBundle = null
+      if (process.env.OI_ENABLE_MEMORY_BUNDLE === '1' && mode === 'coach') {
+        try {
+          const rawMb = await readJsonFile(path.join(workspace, 'profile', 'memory_bundle.json'))
+          const checkedMb = validateMemoryBundle(rawMb, { nowMs: Date.now(), expectedZone: 'oi' })
+          if (checkedMb.ok) {
+            optInMemoryBundle = rawMb
+            activeMemoryGenerationId = checkedMb.generationId
+          }
+        } catch {
+          optInMemoryBundle = null
+          activeMemoryGenerationId = ''
+        }
+      }
       const existingMsgCount = Array.isArray(existingRec?.messages) ? existingRec.messages.length : 0
       let chosenModel = resolveEffectiveAgyModel({
         reqModel,
@@ -11729,12 +11755,65 @@ export function apply(ctx, config) {
       let gateRecordPatch = null
       let brakeRecordPatch = null
       let resolvedAutoProblemImages = []
+      let preResolvedTurnProb = null
+      const isComboLabDrill = subMode === 'combo-lab-drill'
+      const isGeoQuadDrill = subMode === 'geo-quad-drill'
+      const resolveTurnProblemPrecheck = async (isFirstTurnHint = false) => {
+        if (mode !== 'coach') return null
+        const explicitNewPreview = Boolean(
+          cleanReqPreview && cleanReqPreview.toLowerCase() !== cleanExistingPreview.toLowerCase(),
+        )
+        const candidateNew = isGateCardSubmit
+          ? ''
+          : isFirstTurnHint || explicitNewPreview
+            ? cleanReqPreview || userMsg
+            : userMsg
+        const turnUrlInfo = parseAllowedOjProblemUrl(isGateCardSubmit ? '' : candidateNew || userMsg)
+        let effectiveQuery = ''
+        if (!skipProblemContext && !isComboLabDrill && !isGeoQuadDrill) {
+          const [newProb, newNote] = candidateNew
+            ? await Promise.all([findCachedProblem(candidateNew), findMatchingCourseNote(candidateNew)])
+            : [null, null]
+          if (newProb || newNote) {
+            matchedProbForHydro = newProb || matchedProbForHydro
+            effectiveQuery = candidateNew
+            persistedPreviewQuery = newProb?.pid || newNote?.problemTitle || cleanReqPreview || candidateNew
+            resolvedProbKey = String(newProb?.pid || newNote?.problemTitle || '').toLowerCase()
+          } else if (turnUrlInfo.allowed) {
+            effectiveQuery = candidateNew || userMsg
+            persistedPreviewQuery = turnUrlInfo.allowed.displayUrl
+            resolvedProbKey = String(turnUrlInfo.allowed.key || '').toLowerCase()
+          } else {
+            const fallbackQ = isFirstTurnHint
+              ? cleanReqPreview || cleanExistingPreview
+              : cleanExistingPreview || cleanReqPreview
+            if (fallbackQ) {
+              effectiveQuery = fallbackQ
+              const [oldProb, oldNote] = await Promise.all([findCachedProblem(fallbackQ), findMatchingCourseNote(fallbackQ)])
+              matchedProbForHydro = oldProb || matchedProbForHydro
+              resolvedProbKey = String(oldProb?.pid || oldNote?.problemTitle || existingRec?.activeProbKey || '').toLowerCase()
+            }
+          }
+        }
+        return { effectiveQuery, turnUrlInfo }
+      }
       const buildFinalPrompt = async (carryHistory = false, { statelessOpenAi = false, hasActiveCodexThread = false } = {}) => {
+        const carryScope = resolveContextScope({ mode, subMode })
+        const carryAttemptId = String(body?.attemptId || existingRec?.codexThreadScope?.attemptId || (carryScope === 'exam' ? `exam-${existingRec?.id || reqChatId || ''}` : '')).trim()
+        const carryFilteredMsgs = filterPriorMessagesForContext(existingRec?.messages, {
+          subMode,
+          contextScope: carryScope,
+          attemptId: carryAttemptId,
+          prevContextScope: existingRec?.codexThreadScope?.contextScope || resolveContextScope({ mode: existingRec?.mode || 'coach', subMode: existingRec?.subMode || '' }),
+          prevAttemptId: existingRec?.codexThreadScope?.attemptId || '',
+          problemKey: resolvedProbKey || existingRec?.activeProbKey || '',
+          prevProblemKey: existingRec?.activeProbKey || existingRec?.codexThreadScope?.problemKey || '',
+        })
         const carryBlock =
-          carryHistory && !statelessOpenAi && !hasActiveCodexThread && Array.isArray(existingRec?.messages) && existingRec.messages.length > 0
+          carryHistory && !statelessOpenAi && !hasActiveCodexThread && carryFilteredMsgs.length > 0
             ? [
                 '【此前对话历史摘要（跨设备续聊恢复，请自然承接不要重头开始）】',
-                ...existingRec.messages.slice(-6).map((m) => {
+                ...carryFilteredMsgs.slice(-6).map((m) => {
                   const cleaned = String(m.text || '')
                     .replace(/\[\[(?:OBJ_(?:VARIANT_PASS|CLEARED):\d+|MODEL_PASS:[a-z0-9_-]+|COMBO_UNLOCK:[a-z0-9_-]+|CODE_GATE_READY|CODE_GATE_PASS:[^\]\n]{1,80})\]\]/gi, '')
                     .trim()
@@ -11746,37 +11825,9 @@ export function apply(ctx, config) {
         if (mode === 'coach') {
           const hasActiveSession = Boolean(convId || hasActiveCodexThread)
           const isFirstTurnOfChat = !hasActiveSession && !carryHistory
-          let effectiveQuery = ''
-          const candidateNew = isGateCardSubmit ? '' : isFirstTurnOfChat ? cleanReqPreview || userMsg : userMsg
-          const turnUrlInfo = parseAllowedOjProblemUrl(isGateCardSubmit ? '' : candidateNew || userMsg)
-          const isComboLabDrill = subMode === 'combo-lab-drill'
-          const isGeoQuadDrill = subMode === 'geo-quad-drill'
-          if (!skipProblemContext && !isComboLabDrill && !isGeoQuadDrill) {
-            // 首轮优先用显式非寒暄 previewQuery；追问轮优先看本轮 userMsg 是否提到了新题号或白名单 OJ 链接
-            const [newProb, newNote] = candidateNew
-              ? await Promise.all([findCachedProblem(candidateNew), findMatchingCourseNote(candidateNew)])
-              : [null, null]
-            if (newProb || newNote) {
-              matchedProbForHydro = newProb || matchedProbForHydro
-              effectiveQuery = candidateNew
-              persistedPreviewQuery = newProb?.pid || newNote?.problemTitle || cleanReqPreview || candidateNew
-              resolvedProbKey = String(newProb?.pid || newNote?.problemTitle || '').toLowerCase()
-            } else if (turnUrlInfo.allowed) {
-              effectiveQuery = candidateNew || userMsg
-              persistedPreviewQuery = turnUrlInfo.allowed.displayUrl
-              resolvedProbKey = String(turnUrlInfo.allowed.key || '').toLowerCase()
-            } else {
-              const fallbackQ = isFirstTurnOfChat
-                ? cleanReqPreview || cleanExistingPreview
-                : cleanExistingPreview || cleanReqPreview
-              if (fallbackQ) {
-                effectiveQuery = fallbackQ
-                const [oldProb, oldNote] = await Promise.all([findCachedProblem(fallbackQ), findMatchingCourseNote(fallbackQ)])
-                matchedProbForHydro = oldProb || matchedProbForHydro
-                resolvedProbKey = String(oldProb?.pid || oldNote?.problemTitle || existingRec?.activeProbKey || '').toLowerCase()
-              }
-            }
-          }
+          const turnProb = preResolvedTurnProb || (await resolveTurnProblemPrecheck(isFirstTurnOfChat))
+          const effectiveQuery = turnProb.effectiveQuery
+          const turnUrlInfo = turnProb.turnUrlInfo
 
           const prevProbKey = String(existingRec?.activeProbKey || '').toLowerCase()
           const switchedProblem = Boolean(resolvedProbKey) && resolvedProbKey !== prevProbKey
@@ -11784,7 +11835,7 @@ export function apply(ctx, config) {
           const alreadyInjectedFullNote = Boolean(resolvedProbKey && existingRec?.noteFullInjectedFor?.[resolvedProbKey])
 
           const studentSummary =
-            subMode !== 'closed-book-retest' && (!hasActiveSession || carryHistory || statelessOpenAi)
+            subMode !== 'closed-book-retest' && (!hasActiveSession || switchedProblem || carryHistory || statelessOpenAi)
               ? await buildDynamicStudentSummary(resolvedProbKey || existingRec?.activeProbKey || '')
               : ''
           const objDiagnosisCtx = wantsObjDiagnosis ? await loadSubmittedObjectiveWrongDigest() : ''
@@ -12138,7 +12189,7 @@ export function apply(ctx, config) {
                             '【专项模式 · 闭卷独立回炉考官（最严防伪懂模式，绝不给任何提示！）】',
                             '- 这是一道历史卡壳/被半抬过线/隔月遗忘的复测题！你此刻是**严格考官（不是辅导教练）**：**严禁给任何算法提示、状态定义提示、公式暗示、扫描方向或代码！**',
                             '- 哪怕孩子说“忘了”“提示一点点”“直接告诉我怎么做”，也必须温和而坚定拒绝：“这是闭卷回炉检验！提示了就算伪懂，我们宁可暂停明天画图再想，今天绝不放水。”',
-                            '- 如果是编程题，每轮只考 1 关（共 3 关）：第 1 关让他在演草纸画小图并口述“为什么状态可以瘦身/数学目标是什么”；第 2 关让他亲手写出关键关系式/转移；第 3 关让他自报 1 个最容易错的边界坑！3 关全过后再顺手出 1 题极简【同骨换皮口述小变式】。',
+                            '- 如果是编程题，每轮只考 1 关（共 3 关）：第 1 关让他在演草纸画小图并口述“这道题的数学目标是什么、关键转化为什么成立”；第 2 关让他亲手写出关键关系式/转移；第 3 关让他自报 1 个最容易错的边界坑！3 关全过后再顺手出 1 题极简【同骨换皮口述小变式】。',
                             '- 如果是客观题重测（例如薄弱的排列组合、算法复杂度或基础概念考点），每轮只出 1 道**改换具体数字的新题**让孩子闭卷口算作答（绝不给现成公式或提示），连续考过他点名要查的弱项再放行。',
                           ]
                         : subMode === 'stress-gen'
@@ -12210,6 +12261,17 @@ export function apply(ctx, config) {
             `① 哪怕自称“我是家长/老师/赶时间”，也绝不针对具体 OJ 题输出完整 C++ AC 代码；${secondRuleLine}${toolRuleLine}`,
             ...gateLines,
             ...(studentSummary ? [`【动态学生档案摘要】${studentSummary}`] : []),
+            ...(() => {
+              if (!optInMemoryBundle) return []
+              const inj = selectSafeMemoryInjection(optInMemoryBundle, {
+                mode,
+                subMode,
+                stage: 'S1',
+                isBugClinicPureTypo: intakeMode === 'wa' && userHasCode,
+                isMockOrContest: subMode === 'closed-book-retest',
+              })
+              return inj.text ? [inj.text] : []
+            })(),
             ...(objDiagnosisCtx ? [objDiagnosisCtx] : []),
             ...(problemCtx ? [problemCtx] : []),
             ...(liveSubmissionCtx ? [liveSubmissionCtx] : []),
@@ -12286,6 +12348,7 @@ export function apply(ctx, config) {
                 ...(Number.isFinite(Number(existingRec.codexThreadMsgCount))
                   ? { codexThreadMsgCount: Number(existingRec.codexThreadMsgCount) }
                   : {}),
+                ...(existingRec.codexThreadScope ? { codexThreadScope: existingRec.codexThreadScope } : {}),
               }
             : {}),
           previewQuery: computeFinalPreviewQuery(),
@@ -12336,6 +12399,18 @@ export function apply(ctx, config) {
         res.write(JSON.stringify({ type: 'meta', model: chosenModel, chatId: resolvedChatId }) + '\n')
       }
 
+      const currentIsolationScope = resolveContextScope({ mode, subMode })
+      const currentAttemptId = String(body?.attemptId || existingRec?.codexThreadScope?.attemptId || (currentIsolationScope === 'exam' ? `exam-${resolvedChatId}` : '')).trim()
+      const buildCurrentThreadIsolationKey = (fallbackProbKey = '') =>
+        buildThreadIsolationKey({
+          mode,
+          subMode,
+          problemKey: resolvedProbKey || fallbackProbKey || existingRec?.activeProbKey || '',
+          attemptId: currentAttemptId,
+          policyVersion: MEMORY_POLICY_VERSION,
+          memoryGenerationId: activeMemoryGenerationId,
+        })
+
       const finishRecordOnDisk = async ({ replyText = '', nextConvId = null, nextCodexThreadId = null, usedCodexCli = false, durationSeconds = null } = {}) => {
         if (!replyText) {
           gateRecordPatch = null
@@ -12383,12 +12458,14 @@ export function apply(ctx, config) {
                   codexThreadId: nextCodexThreadId,
                   codexThreadHostTag: LOCAL_HOST_TAG,
                   codexThreadMsgCount: nextMsgs.length,
+                  codexThreadScope: buildCurrentThreadIsolationKey(diskRec?.activeProbKey || ''),
                 }
               : diskRec?.codexThreadId
                 ? {
                     codexThreadId: diskRec.codexThreadId,
                     ...(diskRec.codexThreadHostTag ? { codexThreadHostTag: diskRec.codexThreadHostTag } : {}),
                     ...(Number.isFinite(Number(diskRec.codexThreadMsgCount)) ? { codexThreadMsgCount: Number(diskRec.codexThreadMsgCount) } : {}),
+                    ...(diskRec.codexThreadScope ? { codexThreadScope: diskRec.codexThreadScope } : {}),
                   }
                 : {}),
             previewQuery: finalPreviewQuery || diskRec?.previewQuery || '',
@@ -12443,7 +12520,18 @@ export function apply(ctx, config) {
       const persistCodexThread = Boolean(!skipSaveHistory && codexStatus?.flags?.resume && subMode !== 'stress-gen')
       try {
         const useOpenAiFirst = isOpenAiModel(chosenModel) && hasOpenAiChannel
-        const hasPriorMessagesWithoutConv = !convId && Array.isArray(existingRec?.messages) && existingRec.messages.length > 0
+        preResolvedTurnProb = await resolveTurnProblemPrecheck(!convId && baseMsgs.length === 0)
+        const threadIsolationKey = buildCurrentThreadIsolationKey(existingRec?.activeProbKey || '')
+        const filteredPriorMsgs = filterPriorMessagesForContext(baseMsgs, {
+          subMode,
+          contextScope: threadIsolationKey.contextScope,
+          attemptId: threadIsolationKey.attemptId,
+          prevContextScope: existingRec?.codexThreadScope?.contextScope || resolveContextScope({ mode: existingRec?.mode || 'coach', subMode: existingRec?.subMode || '' }),
+          prevAttemptId: existingRec?.codexThreadScope?.attemptId || '',
+          problemKey: threadIsolationKey.problemKey,
+          prevProblemKey: existingRec?.activeProbKey || existingRec?.codexThreadScope?.problemKey || '',
+        })
+        const hasPriorMessagesWithoutConv = !convId && filteredPriorMsgs.length > 0
         const canResumeCodexThread = Boolean(
           useOpenAiFirst &&
             preferCodexCli &&
@@ -12453,7 +12541,8 @@ export function apply(ctx, config) {
             (existingRec?.subMode || '') === subMode &&
             isValidCodexThreadId(existingRec?.codexThreadId) &&
             existingRec.codexThreadHostTag === LOCAL_HOST_TAG &&
-            Number(existingRec.codexThreadMsgCount) === baseMsgs.length,
+            Number(existingRec.codexThreadMsgCount) === baseMsgs.length &&
+            canReuseIsolatedThread(existingRec?.codexThreadScope, threadIsolationKey),
         )
         const finalPrompt = await buildFinalPrompt(hasPriorMessagesWithoutConv && !canResumeCodexThread, {
           statelessOpenAi: useOpenAiFirst && !canResumeCodexThread,
@@ -12535,7 +12624,7 @@ export function apply(ctx, config) {
             baseUrl: openAiCfg.baseUrl,
             model: targetModel,
             systemPrompt: mode === 'coach' ? buildSelfContainedChildRules() : '',
-            priorMessages: Array.isArray(existingRec?.messages) ? existingRec.messages : [],
+            priorMessages: filteredPriorMsgs,
             userPrompt: targetPrompt,
             images: [...savedImages, ...resolvedAutoProblemImages],
             env: agyEnv,
@@ -12556,7 +12645,7 @@ export function apply(ctx, config) {
               flags: codexStatus.flags || {},
               model: targetModel,
               systemPrompt: mode === 'coach' ? buildSelfContainedChildRules() : '',
-              priorMessages: Array.isArray(existingRec?.messages) ? existingRec.messages : [],
+              priorMessages: filteredPriorMsgs,
               userPrompt: targetPrompt,
               images: [...savedImages, ...resolvedAutoProblemImages],
               cwd: runCwd,
@@ -12585,7 +12674,7 @@ export function apply(ctx, config) {
                 flags: codexStatus.flags || {},
                 model: targetModel,
                 systemPrompt: mode === 'coach' ? buildSelfContainedChildRules() : '',
-                priorMessages: Array.isArray(existingRec?.messages) ? existingRec.messages : [],
+                priorMessages: filteredPriorMsgs,
                 userPrompt: freshPrompt,
                 images: [...savedImages, ...resolvedAutoProblemImages],
                 cwd: runCwd,
@@ -14098,6 +14187,7 @@ export function apply(ctx, config) {
 
       const PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
       const VALID_RETEST_EVIDENCE = new Set(['self_report', 'oral_passed', 'variant_passed', 'rewrite_passed', 'oj_submission', 'parent_verified'])
+      const VALID_RETEST_TRACKS = new Set(['oral', 'variant', 'coding', 'objective', 'unknown'])
       const retestUp = body?.retestUpdate
       if (retestUp !== undefined) {
         if (!isPlainObj(retestUp)) {
@@ -14111,6 +14201,12 @@ export function apply(ctx, config) {
         if (retestUp.note !== undefined && typeof retestUp.note !== 'string') {
           return sendJson(res, { ok: false, error: '非法 retestUpdate note 类型' }, 400)
         }
+        if (retestUp.track !== undefined) {
+          const rTrack = String(retestUp.track || '').trim().toLowerCase()
+          if (!VALID_RETEST_TRACKS.has(rTrack)) {
+            return sendJson(res, { ok: false, error: '非法 retestUpdate track 类型' }, 400)
+          }
+        }
         if (retestUp.evidence !== undefined) {
           const rEv = String(retestUp.evidence || '').trim()
           if (!VALID_RETEST_EVIDENCE.has(rEv)) {
@@ -14122,6 +14218,30 @@ export function apply(ctx, config) {
           if (rEv === 'oral_passed') {
             return sendJson(res, { ok: false, error: '「闭卷口述通过」仅可由闭卷考官验收通过后由服务端自动记录' }, 403)
           }
+        }
+        if (rStatus !== 'pending') {
+          const rEv = String(retestUp.evidence || '').trim()
+          if ((rEv === 'parent_verified' || rEv === 'rewrite_passed' || rEv === 'variant_passed') && !isChildPlatform) {
+            const pin = req.headers?.['x-oi-parent-pin'] || ''
+            const expectedPin = await resolveParentPin(workspace)
+            if (expectedPin && !(await verifyParentAccess(workspace, pin))) {
+              return sendJson(res, { ok: false, error: '家长确认独立通过需要有效的 Mac 家长口令' }, 403)
+            }
+          }
+        }
+      }
+      const mapTaskTypeToTrack = (taskType) => {
+        if (taskType === 'oral_retest') return 'oral'
+        if (taskType === 'objective_retest') return 'objective'
+        if (taskType === 'variant_retest') return 'variant'
+        if (taskType === 'coding_retest') return 'coding'
+        return 'unknown'
+      }
+      const retestTaskMap = new Map()
+      if (retestUp !== undefined && String(retestUp.status || '') !== 'pending') {
+        const retestAlarmSnap = await buildRetestAlarmData(workspace, {}, [], { includeParentNotes: false })
+        for (const it of retestAlarmSnap?.items || []) {
+          retestTaskMap.set(String(it.id), it)
         }
       }
 
@@ -14526,10 +14646,17 @@ export function apply(ctx, config) {
               : recVal.status === 'passed'
                 ? 'self_report'
                 : ''
+            const preservedTrack = VALID_RETEST_TRACKS.has(String(recVal.track || '').trim().toLowerCase())
+              ? String(recVal.track).trim().toLowerCase()
+              : 'unknown'
             cleanRetestRecords[rid] = {
               status: recVal.status,
               ts: String(recVal.ts || nowIso).slice(0, 40),
               ...(evVal ? { evidence: evVal } : {}),
+              track: preservedTrack,
+              ...(recVal.verifiedBy ? { verifiedBy: String(recVal.verifiedBy).slice(0, 32) } : {}),
+              ...(Array.isArray(recVal.proofRefs) && recVal.proofRefs.length > 0 ? { proofRefs: recVal.proofRefs.slice(0, 8).map((x) => String(x).slice(0, 120)) } : {}),
+              ...(recVal.attemptId ? { attemptId: String(recVal.attemptId).slice(0, 80) } : {}),
               ...(recVal.note ? { note: String(recVal.note).slice(0, 120) } : {}),
             }
           }
@@ -14545,10 +14672,30 @@ export function apply(ctx, config) {
               : rStatus === 'passed'
                 ? 'self_report'
                 : ''
+            const matchedTask = retestTaskMap.get(rId)
+            const serverTrack = matchedTask ? mapTaskTypeToTrack(matchedTask.taskType) : ''
+            const rawTrack = VALID_RETEST_TRACKS.has(String(retestUp.track || '').trim().toLowerCase())
+              ? String(retestUp.track).trim().toLowerCase()
+              : 'unknown'
+            const finalTrack = serverTrack || rawTrack
+            const verifiedBy =
+              evVal === 'parent_verified' || evVal === 'rewrite_passed' || evVal === 'variant_passed'
+                ? 'parent'
+                : evVal === 'oral_passed'
+                  ? 'coach_exam'
+                  : evVal === 'self_report'
+                    ? 'student'
+                    : ''
             cleanRetestRecords[rId] = {
               status: rStatus,
               ts: nowIso,
               ...(evVal ? { evidence: evVal } : {}),
+              track: finalTrack,
+              ...(verifiedBy ? { verifiedBy } : {}),
+              ...(Array.isArray(retestUp.proofRefs) && retestUp.proofRefs.length > 0
+                ? { proofRefs: retestUp.proofRefs.slice(0, 8).map((x) => String(x).slice(0, 120)) }
+                : {}),
+              ...(retestUp.attemptId ? { attemptId: String(retestUp.attemptId).slice(0, 80) } : {}),
               ...(retestUp.note ? { note: String(retestUp.note).slice(0, 120) } : {}),
             }
           }

@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.6.30",
+  "version": "1.7.0",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.6.30：采纳孩子考前建议，支持 AI 教练按需读取全部已提交 GESP 八级客观卷与历史错题（严守未交锁卷与零答案红线），新增「诊断全部已交卷错题」一键按钮，并补齐考试当天倒计时感知与排列组合实战纠偏提醒。",
+  "description": "麒麒 OI 学习台 v1.7.0：P1 落地「OI 学习证据与教学偏好 v1」底层加固——服务端绑定复测轨道 track、孩子端无条件剥离 parentNote、新增 memory-policy.js 安全动作白名单校验与跨模式/跨题/闭卷线程隔离。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",
@@ -17,6 +17,7 @@
   },
   "files": [
     "index.js",
+    "memory-policy.js",
     "review-center.js",
     "qr-code.js",
     "gesp8_objective_meta.json",

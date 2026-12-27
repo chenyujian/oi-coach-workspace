@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Qiqi Personal Memory & Safe Projection Contract v1",
+  "version": 1,
+  "memoryPolicyVersion": 1,
+  "safeActionIds": [
+    "KEEP_CURRENT_EXAMPLE",
+    "REDUCE_SYMBOL_DENSITY",
+    "ACCEPT_PHOTO_INPUT",
+    "WAIT_FOR_STUDENT",
+    "CHECK_EXISTING_LABELS"
+  ],
+  "forbiddenBundleKeys": [
+    "claim",
+    "coachAction",
+    "effectiveMetaphors",
+    "rawQuote",
+    "parentNote",
+    "keyBreakthrough",
+    "keyFriction",
+    "topicTags",
+    "algorithmName",
+    "problemFamilyId",
+    "evidence"
+  ]
+}

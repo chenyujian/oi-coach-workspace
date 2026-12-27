@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.6.30'
+    const APP_VERSION = '1.7.0'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.7.0',
+        date: '2026-12-27',
+        items: [
+          '🧠 上线「OI 学习证据与教学偏好 v1（Personal Memory OS P1）」：完成三项核心底层加固——① 复测记录服务端强制绑定 `track`（口述/换题/编程重写/客观卷），彻底杜绝口述确认被误算成空白编程重写；② 孩子端无条件剥离 `parentNote`；③ 新增 `memory-policy.js` 安全白名单投影校验与跨模式/跨题/闭卷线程隔离（Codex / agy / API 统一过滤，损坏或过期投影一律置空）。',
+        ],
+      },
       {
         version: 'v1.6.30',
         date: '2026-12-26',
@@ -4538,20 +4545,37 @@ window.__ModuleLoader__.load({
       const id = String(retestId || '').trim()
       if (!id) return
       const evidence = opts.evidence || (nextStatus === 'passed' ? 'self_report' : '')
+      const track = String(opts.track || '').trim().toLowerCase()
+      let pinHeader = {}
+      if (evidence === 'parent_verified' && !state.data?.isWindows) {
+        const pin = ensureParentPin('确认独立复测通过，请输入家长口令：')
+        if (!pin) return
+        pinHeader = { 'x-oi-parent-pin': pin }
+      }
       const prevAll = state.retestRecords || {}
       const nextAll = { ...prevAll }
       if (nextStatus === 'pending') {
         delete nextAll[id]
       } else {
-        nextAll[id] = { status: nextStatus, ts: new Date().toISOString(), ...(evidence ? { evidence } : {}) }
+        nextAll[id] = {
+          status: nextStatus,
+          ts: new Date().toISOString(),
+          ...(evidence ? { evidence } : {}),
+          ...(track ? { track } : {}),
+        }
       }
       setState({ retestRecords: nextAll, error: null })
       try {
         await fetchJson(`${API}/quiz-progress`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', ...pinHeader },
           body: JSON.stringify({
-            retestUpdate: { id, status: nextStatus, ...(evidence ? { evidence } : {}) },
+            retestUpdate: {
+              id,
+              status: nextStatus,
+              ...(evidence ? { evidence } : {}),
+              ...(track ? { track } : {}),
+            },
           }),
         })
         try {
@@ -10298,7 +10322,11 @@ window.__ModuleLoader__.load({
                       type: 'button',
                       className: 'oi-btn',
                       style: { padding: '4px 10px', fontSize: 12, borderColor: C.accent, color: C.accent },
-                      onClick: () => void updateRetestRecord(it.id, 'passed', { evidence: 'parent_verified' }),
+                      onClick: () =>
+                        void updateRetestRecord(it.id, 'passed', {
+                          evidence: 'parent_verified',
+                          track: it.taskType === 'oral_retest' ? 'oral' : it.taskType === 'objective_retest' ? 'objective' : 'coding',
+                        }),
                     },
                     '✅ 家长确认独立通过',
                   )

@@ -1451,16 +1451,19 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
                 continue
             if not (pid_norm and re.search(r"(?<![a-z0-9])" + re.escape(pid_norm) + r"(?![a-z0-9])", r_id_l)):
                 continue
-            r_type = str(r_val.get("retestType") or "").strip().lower()
-            if r_ev == "oral_passed" or r_type == "oral":
+            r_track = str(r_val.get("track") or r_val.get("retestType") or "").strip().lower()
+            if r_track == "objective":
+                continue
+            if r_ev == "oral_passed" or r_track == "oral":
                 if not oral_track["passed"] or r_dt.isoformat() >= str(oral_track["passedDate"] or ""):
                     oral_track = {"passed": True, "passedDate": r_dt.isoformat(), "evidence": r_ev}
-            elif r_ev == "variant_passed" or r_type == "variant":
+            elif r_ev == "variant_passed" or r_track == "variant":
                 if not variant_track["passed"] or r_dt.isoformat() >= str(variant_track["passedDate"] or ""):
                     variant_track = {"passed": True, "passedDate": r_dt.isoformat(), "evidence": r_ev}
-            elif r_ev in ("parent_verified", "rewrite_passed", "coding_rewrite_verified"):
+            elif r_ev in ("rewrite_passed", "coding_rewrite_verified") or (r_ev == "parent_verified" and r_track == "coding"):
                 if not coding_track["passed"] or r_dt.isoformat() >= str(coding_track["passedDate"] or ""):
                     coding_track = {"passed": True, "passedDate": r_dt.isoformat(), "evidence": r_ev}
+            # 历史缺 track / track=="unknown" 的 parent_verified 记录严禁静默计入 codingRewrite！
 
         retest_required_initially = (cls == "heavy_guided") or (att >= 6)
         coding_retest_cleared = bool(coding_track["passed"])

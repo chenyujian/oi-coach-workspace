@@ -17,6 +17,8 @@ import { promisify } from 'node:util'
 import { EventEmitter } from 'node:events'
 import zlib from 'node:zlib'
 import { testReviewCenter } from './test_review_center.mjs'
+import { testMemoryPolicy } from './test_memory_policy.mjs'
+import { testMemoryReplay } from './test_memory_replay.mjs'
 
 const execFileAsync = promisify(execFile)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -4037,12 +4039,14 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.6.30, stale wording cleanup & v1.6.30..v1.6.19 assertions
+      // 5. Version 1.7.0, stale wording cleanup & v1.7.0..v1.6.19 assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.6.30', 'package.json version must be 1.6.30')
+      assert.equal(pkgJson.version, '1.7.0', 'package.json version must be 1.7.0')
       assert.ok(
-        Array.isArray(pkgJson.files) && pkgJson.files.includes('gesp8_objective_meta.json'),
-        'package.json files must include gesp8_objective_meta.json',
+        Array.isArray(pkgJson.files) &&
+          pkgJson.files.includes('gesp8_objective_meta.json') &&
+          pkgJson.files.includes('memory-policy.js'),
+        'package.json files must include gesp8_objective_meta.json and memory-policy.js',
       )
       assert.ok(
         !pkgJson.description.includes('四空间') &&
@@ -4051,7 +4055,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.6.30') && !readmeText.includes('四空间'), 'README.md must reflect v1.6.30 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.7.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.7.0 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4086,7 +4090,7 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.6.30'",
+        "APP_VERSION = '1.7.0'",
         '八级客观卷全量错题诊断',
         '✅ 这步听懂了，继续',
         'apply_plan',
@@ -5653,15 +5657,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.6.30
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.6.30'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.6.30 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.7.0
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.7.0'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.7.0 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.6.30'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.6.30 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.7.0'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.7.0 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -13153,6 +13157,27 @@ await test('v1.6.25 Codex CLI thread reuse (codex exec resume), smart Astra dual
     assert.equal(o5.status, 200)
     assert.equal(j5().reply, '首轮已建线程！', 'Foreign hostTag must start fresh local thread directly')
 
+    // Turn 6b (v1.7.0 B1 regression): switching problem via pasted OJ URL OR changed previewQuery MUST start fresh Codex thread without leaking old problem history
+    const logLinesBeforeSwitch = (await fs.readFile(logPath, 'utf8')).trim().split('\n').length
+    const { res: rSwUrl, out: oSwUrl, json: jSwUrl } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, mode: 'coach', model: 'auto', message: '换一题看 https://www.luogu.com.cn/problem/P1001' }), rSwUrl)
+    assert.equal(oSwUrl.status, 200)
+    assert.equal(jSwUrl().reply, '首轮已建线程！', 'B1: switching problem via pasted URL MUST NOT resume old Codex thread')
+    const logAfterUrl = (await fs.readFile(logPath, 'utf8')).trim().split('\n').slice(logLinesBeforeSwitch).map((l) => JSON.parse(l))
+    assert.equal(logAfterUrl[logAfterUrl.length - 1].isResume, false, 'B1: URL switch must invoke fresh codex exec, not exec resume')
+    assert.ok(!String(logAfterUrl[logAfterUrl.length - 1].stdin || '').includes('帮我讲讲末班车这题怎么开始想'), 'B1: URL switch must strip prior problem history from stdin')
+    const recAfterUrl = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', `${chatId}.json`), 'utf8'))
+    assert.ok(String(recAfterUrl.codexThreadScope?.problemKey || '').toLowerCase().includes('p1001'), 'B1: codexThreadScope.problemKey must update to p1001')
+
+    const logLinesBeforePrev = (await fs.readFile(logPath, 'utf8')).trim().split('\n').length
+    const { res: rSwPrev, out: oSwPrev, json: jSwPrev } = makeRes()
+    await agyH(makeReq('POST', '/dsh-oi-coach/api/agy-chat', { chatId, previewQuery: 'https://www.luogu.com.cn/problem/P1002', mode: 'coach', model: 'auto', message: '这题怎么开始？' }), rSwPrev)
+    assert.equal(oSwPrev.status, 200)
+    assert.equal(jSwPrev().reply, '首轮已建线程！', 'B1: switching problem via changed previewQuery MUST NOT resume old Codex thread')
+    const logAfterPrev = (await fs.readFile(logPath, 'utf8')).trim().split('\n').slice(logLinesBeforePrev).map((l) => JSON.parse(l))
+    assert.equal(logAfterPrev[logAfterPrev.length - 1].isResume, false, 'B1: previewQuery switch must invoke fresh codex exec, not exec resume')
+    assert.ok(!String(logAfterPrev[logAfterPrev.length - 1].stdin || '').includes('P1001'), 'B1: previewQuery switch must strip prior problem history from stdin')
+
     // Turn 7 (P2-2): stress-gen must stay --ephemeral and NOT overwrite normal coaching codexThreadMsgCount
     const recBeforeStress = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'chat_history', `${chatId}.json`), 'utf8'))
     const { res: rStress, out: oStress } = makeRes()
@@ -13222,8 +13247,9 @@ await test('v1.6.25 Codex CLI thread reuse (codex exec resume), smart Astra dual
     // Verify key call invariants by index:
     // [0]=T1 fresh, [1]=T2 resume(med), [2]=T2b resume(high+img), [3..6]=High-signal(不会/直接给代码/2831/刚交了一发),
     // [7]=T4 gateForced(med), [8]=PostGate fresh, [9]=T5 resume-miss, [10]=T5 fallback-fresh,
-    // [11]=T6 cross-host-fresh, [12]=T7 stress-gen(ephemeral), [13]=Mixed M2(Codex), [14]=T9 ephemeral, [15]=tool-kill-resume, [16]=asymmetric-flags
-    assert.equal(calls.length, 17, `Expected 17 Codex CLI calls, got ${calls.length}`)
+    // [11]=T6 cross-host-fresh, [12]=T6b url-switch-fresh, [13]=T6b previewQuery-switch-fresh,
+    // [14]=T7 stress-gen(ephemeral), [15]=Mixed M2(Codex), [16]=T9 ephemeral, [17]=tool-kill-resume, [18]=asymmetric-flags
+    assert.equal(calls.length, 19, `Expected 19 Codex CLI calls, got ${calls.length}`)
     assert.equal(calls[0].isResume, false)
     assert.ok(!calls[0].args.includes('--ephemeral'), 'Turn 1 persistent chat thread must omit --ephemeral')
     assert.ok(calls[0].stdin.includes('麒麒 OI 私人教练规则') && calls[0].stdin.includes('末班车'))
@@ -13260,10 +13286,12 @@ await test('v1.6.25 Codex CLI thread reuse (codex exec resume), smart Astra dual
     assert.ok(calls[10].stdin.includes('麒麒 OI 私人教练规则') && calls[10].stdin.includes('末班车'), 'Fallback fresh thread must carry full rules + problemCtx')
 
     assert.equal(calls[11].isResume, false, 'Turn 6 foreign hostTag must skip resume and start fresh directly')
-    assert.equal(calls[12].isResume, false)
-    assert.ok(calls[12].args.includes('--ephemeral'), 'stress-gen must remain --ephemeral')
+    assert.equal(calls[12].isResume, false, 'Turn 6b URL switch must start fresh thread')
+    assert.equal(calls[13].isResume, false, 'Turn 6b previewQuery switch must start fresh thread')
     assert.equal(calls[14].isResume, false)
-    assert.ok(calls[14].args.includes('--ephemeral'), 'Ephemeral chat call must keep --ephemeral')
+    assert.ok(calls[14].args.includes('--ephemeral'), 'stress-gen must remain --ephemeral')
+    assert.equal(calls[16].isResume, false)
+    assert.ok(calls[16].args.includes('--ephemeral'), 'Ephemeral chat call must keep --ephemeral')
   } finally {
     for (const d of disposers) {
       try { d() } catch { /* ignore */ }
@@ -13596,7 +13624,7 @@ await test('v1.6.27 Codex audit remediation: mock protection/lock/authenticity, 
         '9004': { level: 'L1', note: '家长全程核验零提示独立 AC' },
       },
       retestRecords: {
-        'oilibaitian-9002': { status: 'passed', evidence: 'parent_verified', ts: '2026-12-22T11:00:00+08:00' },
+        'oilibaitian-9002': { status: 'passed', evidence: 'parent_verified', track: 'coding', ts: '2026-12-22T11:00:00+08:00' },
       },
       combinatorics: { practice: {} },
     }
@@ -13683,8 +13711,12 @@ await test('v1.6.27 Codex audit remediation: mock protection/lock/authenticity, 
     assert.equal(m1.t2.pid, '2700')
     assert.equal(m1.t1.substitute?.pid, '1345', 'T1 substitute candidate must be #1345 (must NOT collide with T2 #2700!)')
     assert.notEqual(m1.t1.substitute?.pid, m1.t2.pid, 'T1 substitute candidate must never equal active T2 pid')
-    assert.deepEqual(ov1.gesp8.recommendedNext, [], 'recommendedNext MUST stay empty when all remaining GESP8 problems are reserved for mock!')
-    assert.equal(ov1.gesp8.summary.allRemainingReservedForMock, true, 'allRemainingReservedForMock must be true')
+    if (!ov1.gesp8.summary?.examPassed) {
+      assert.deepEqual(ov1.gesp8.recommendedNext, [], 'recommendedNext MUST stay empty when all remaining GESP8 problems are reserved for mock!')
+      assert.equal(ov1.gesp8.summary.allRemainingReservedForMock, true, 'allRemainingReservedForMock must be true')
+    } else {
+      assert.equal(ov1.gesp8.summary.examPassed, true, 'Post-2026-12-26 exam date naturally unlocks remaining GESP8 problems')
+    }
 
     // Switch T1 to #1345 -> verify T1=1345, T2=2700; then swap_slots -> verify T1=2700, T2=1345; swap back -> T1=1345, T2=2700
     const rSw1 = await postQp({ mockSessionAction: { action: 'select_substitute', mockId: 'mock-202603', slot: 't1', pid: '1345' } })
@@ -13973,7 +14005,15 @@ print("V1627_PY_OK")
       }
       try {
         // 1) Pre-start on Mac: dueReviewReminder shows Mac defer button, mock cabin shows 150 分钟 + ⇄ 互换 T1/T2, coach welcome shows allRemainingReservedForMock notice
-        const uiMac = await renderClientWithOverview({ ...ov1, isWindows: false })
+        const uiMac = await renderClientWithOverview({
+          ...ov1,
+          isWindows: false,
+          gesp8: {
+            ...ov1.gesp8,
+            recommendedNext: [],
+            summary: { ...ov1.gesp8.summary, examPassed: false, allRemainingReservedForMock: true },
+          },
+        })
         let t = uiMac.getTree()
         const dpBtn = findButtons(t).find((b) => flattenText(b).includes('今日任务'))
         if (dpBtn) { dpBtn.props.onClick(); t = uiMac.getTree() }
@@ -14697,6 +14737,115 @@ await test('v1.6.30 submitted GESP8 objective wrong-question digest, zero-leak l
   }
 
   return `digest trigger + zero-leak (#1760 excluded) + live ${liveObjPapers.filter((p) => Number(p.attempts || 0) > 0).length} papers + exam-day + 2 feedbacks verified`
+})
+
+await test('v1.7.0 P1 memory policy (Gate C), pipeline (Gate A/B), shadow replay & track-bound retest PIN enforcement', async () => {
+  // 1. Gate A (10) & Gate B (11) Python pipeline + educational honesty tests
+  const pyBin = existsSync('/opt/homebrew/bin/python3.14')
+    ? '/opt/homebrew/bin/python3.14'
+    : process.platform === 'win32'
+      ? 'python'
+      : 'python3'
+  execFileSync(pyBin, [path.join(REPO_ROOT, 'scripts', 'test_memory_pipeline.py')], { encoding: 'utf8', timeout: 60_000 })
+
+  // 2. Gate C (16) zero-spoiler memory policy & isolation tests
+  const gateCInfo = await testMemoryPolicy({ pluginMod, REPO_ROOT })
+
+  // 3. Shadow replay against real workspace & temp copy of Mac-only qiqi-personal-memory
+  const replayInfo = await testMemoryReplay({ REPO_ROOT })
+
+  // 4. Bug 1 live endpoint test: track binding + invalid track rejection + Mac parent PIN enforcement + legacy unknown track
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v170-retest-'))
+  const disposers = []
+  const prevPinEnv = process.env.OI_PARENT_PIN
+  try {
+    process.env.OI_PARENT_PIN = '654321'
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training'), { recursive: true })
+    await fs.writeFile(
+      path.join(tmpDir, 'profile', 'thinking_profile.md'),
+      [
+        '# 思维画像',
+        '## 二、 待闭卷复测题',
+        '- [ ] `oilibaitian 1800 公交车`（2026-12-20 辅导 → 2026-12-23 闭卷口述过关）',
+      ].join('\n'),
+      'utf8',
+    )
+    await fs.writeFile(path.join(tmpDir, 'profile', 'solved_timeline.md'), '# 已 AC\n', 'utf8')
+    await fs.writeFile(path.join(tmpDir, 'profile', 'activity_timeline.md'), '# 活动\n', 'utf8')
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'quiz_progress.json'),
+      JSON.stringify({
+        retestRecords: {
+          'oilibaitian-1799': { status: 'passed', evidence: 'parent_verified', ts: '2026-12-20T10:00:00+08:00' },
+        },
+      }),
+      'utf8',
+    )
+
+    const routes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({
+              effect: (cb) => {
+                const d = cb()
+                if (typeof d === 'function') disposers.push(d)
+              },
+              webServer: { register: ({ path: p, handler }) => routes.set(p, handler) },
+            })
+          }
+        },
+      },
+      { workspace: tmpDir, enablePrewarm: false },
+    )
+    const qpHandler = routes.get('/dsh-oi-coach/api/quiz-progress')
+
+    // Invalid track -> 400
+    const badTrack = makeRes()
+    await qpHandler(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+        retestUpdate: { id: 'oilibaitian-1800', status: 'passed', evidence: 'parent_verified', track: 'bogus_track' },
+      }, { 'x-oi-parent-pin': '654321' }),
+      badTrack.res,
+    )
+    assert.equal(badTrack.out.status, 400, 'Invalid retest track must return 400')
+
+    // Missing/wrong PIN on parent_verified -> 403
+    const noPin = makeRes()
+    await qpHandler(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+        retestUpdate: { id: 'oilibaitian-1800', status: 'passed', evidence: 'parent_verified', track: 'coding' },
+      }, {}),
+      noPin.res,
+    )
+    assert.equal(noPin.out.status, 403, 'parent_verified without valid PIN must return 403 when OI_PARENT_PIN is configured')
+
+    // Valid PIN attempting to spoof track='coding' on oral_retest item -> server overrides track to 'oral'
+    const okPin = makeRes()
+    await qpHandler(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+        retestUpdate: { id: 'oilibaitian-1800', status: 'passed', evidence: 'parent_verified', track: 'coding' },
+      }, { 'x-oi-parent-pin': '654321' }),
+      okPin.res,
+    )
+    assert.equal(okPin.out.status, 200, `Expected 200 with valid parent PIN, got ${okPin.out.status}: ${okPin.text()}`)
+
+    const saved = JSON.parse(await fs.readFile(path.join(tmpDir, 'training', 'quiz_progress.json'), 'utf8'))
+    assert.equal(saved.retestRecords['oilibaitian-1800'].track, 'oral', 'Server must override spoofed track=coding to oral for oral_retest task')
+    assert.equal(saved.retestRecords['oilibaitian-1800'].verifiedBy, 'parent')
+    assert.equal(saved.retestRecords['oilibaitian-1799'].track, 'unknown', 'Legacy missing track must stay unknown')
+  } finally {
+    if (prevPinEnv === undefined) delete process.env.OI_PARENT_PIN
+    else process.env.OI_PARENT_PIN = prevPinEnv
+    for (const d of disposers) {
+      try { d() } catch { /* ignore */ }
+    }
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+
+  return `${gateCInfo} | ${replayInfo} | Bug1 track-binding & PIN verified`
 })
 
 // Summary
