@@ -2624,9 +2624,20 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   findButtons(tree).find((b) => flattenText(b).includes('关闭')).props.onClick()
   tree = slots.main()
 
-  // 2b. Switch to 🎯 八级冲刺 tab -> verify 4 subtabs, A/B/C archetype pills, needsPostMortem audit, 4-keys card, inline ask-coach + returnNav, and mock early-solved warning
-  findButtons(tree).find((b) => flattenText(b).includes('八级冲刺')).props.onClick()
-  tree = slots.main()
+  // 2b. Switch to 🎯 八级冲刺 / 🏛️ 八级归档 tab -> verify 4 subtabs, A/B/C archetype pills, needsPostMortem audit, 4-keys card, inline ask-coach + returnNav, and mock early-solved warning
+  const openGesp8View = () => {
+    let t = slots.main()
+    const direct = findButtons(t).find((b) => flattenText(b).includes('八级冲刺'))
+    if (direct) {
+      direct.props.onClick()
+      return slots.main()
+    }
+    findButtons(t).find((b) => flattenText(b).includes('题单与归档') || flattenText(b).includes('题单与错题')).props.onClick()
+    t = slots.main()
+    findButtons(t).find((b) => flattenText(b).includes('八级归档')).props.onClick()
+    return slots.main()
+  }
+  tree = openGesp8View()
   const gespBoardText = flattenText(tree)
   assert.ok(gespBoardText.includes('80+ 分直免 CSP-S 初赛') && gespBoardText.includes('猫和老鼠') && gespBoardText.includes('生成树计数'), 'GESP8 board missing core P0 problems')
   assert.ok(
@@ -2657,10 +2668,8 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.equal(mockAgyPayloads.at(-1)?.subMode, 'gesp8-coach', 'GESP8 problem card must dispatch subMode=gesp8-coach')
   assert.ok(mockAgyPayloads.at(-1)?.message.includes('A型'), 'A-archetype GESP8 button must send template-direct prompt')
 
-  // Return to 🎯 八级冲刺 -> test Objective 44+ subtab, Combinatorics 4 Keys card, inline ask-coach & ↩ returnNav!
-  tree = slots.main()
-  findButtons(tree).find((b) => flattenText(b).includes('八级冲刺')).props.onClick()
-  tree = slots.main()
+  // Return to 🎯 八级冲刺 / 🏛️ 八级归档 -> test Objective 44+ subtab, Combinatorics 4 Keys card, inline ask-coach & ↩ returnNav!
+  tree = openGesp8View()
   findButtons(tree).find((b) => flattenText(b).includes('客观题 44+ 特训')).props.onClick()
   tree = slots.main()
   // Test v1.5.7 Geo-Quad Stage 1 Pilot card (collapsed by default -> expand SVG grid -> click lattice point -> Card 3 slope -> coach round-trip -> collapse)
@@ -2701,13 +2710,23 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   )
   assert.ok(findByType(tree, 'svg').length > 0, 'v1.6.3 geo-quad-drill coach preview must render SVG coordinate grid')
   assert.ok(gqCoachText.includes('📎 文件'), 'v1.6.3 reply composer must render file attachment button')
-  const backFromGqBtn = findButtons(tree).find((b) => flattenText(b).includes('返回原图继续作答'))
-  assert.ok(backFromGqBtn, 'Missing ↩ 返回原图继续作答 returnNav button in geo-quad-drill chat')
+  const backFromGqBtn = findButtons(tree).find(
+    (b) => flattenText(b).includes('返回原图继续作答') || flattenText(b).includes('返回数学短练继续作答'),
+  )
+  assert.ok(backFromGqBtn, 'Missing returnNav button in geo-quad-drill chat')
+  const returnedToMath = flattenText(backFromGqBtn).includes('数学短练')
   backFromGqBtn.props.onClick()
   tree = slots.main()
-  assert.ok(flattenText(tree).includes('C(1, 5)') && flattenText(tree).includes('收起看图读式'), 'Returning from geo-quad-drill must restore Card 3 and keep Geo-Quad card open')
-  findButtons(tree).find((b) => flattenText(b).includes('收起看图读式')).props.onClick()
-  tree = slots.main()
+  if (returnedToMath) {
+    assert.ok(flattenText(tree).includes('C(1, 5)') && flattenText(tree).includes('📐 数学短练'), 'Returning from geo-quad-drill post-GESP8 must restore Card 3 inside 数学短练')
+    tree = openGesp8View()
+    findButtons(tree).find((b) => flattenText(b).includes('客观题 44+ 特训')).props.onClick()
+    tree = slots.main()
+  } else {
+    assert.ok(flattenText(tree).includes('C(1, 5)') && flattenText(tree).includes('收起看图读式'), 'Returning from geo-quad-drill must restore Card 3 and keep Geo-Quad card open')
+    findButtons(tree).find((b) => flattenText(b).includes('收起看图读式')).props.onClick()
+    tree = slots.main()
+  }
   assert.ok(
     flattenText(tree).includes('C++ 类、继承与虚函数多态') &&
       flattenText(tree).includes('[GESP202609 八级] 客观题') &&
@@ -3114,10 +3133,15 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
     'Answering remaining locked home-deck cards inside Gesp8SprintTab must sync Coach Home Step 1A batch completion!',
   )
 
-  // 3. Switch to 📚 题单与错题 unified room -> 待补题单 & 隔月旧题重斩
-  findButtons(tree).find((b) => flattenText(b).includes('题单与错题')).props.onClick()
+  // 3. Switch to 📚 题单与错题 / 题单与归档 unified room -> 待补题单 & 隔月旧题重斩
+  findButtons(tree).find((b) => flattenText(b).includes('题单与归档') || flattenText(b).includes('题单与错题')).props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('待补题单') && flattenText(tree).includes('错题与档案') && flattenText(tree).includes('建模实验室（备用）'), 'Unified library room missing 3 sub-nav tabs')
+  const todoSubBtn = findButtons(tree).find((b) => flattenText(b).includes('待补题单'))
+  if (todoSubBtn) {
+    todoSubBtn.props.onClick()
+    tree = slots.main()
+  }
   assert.ok(flattenText(tree).includes('近期待补'), 'Problems tab missing unsolved subtab')
   findButtons(tree).find((b) => flattenText(b).includes('隔月旧题重斩')).props.onClick()
   tree = slots.main()
@@ -3240,9 +3264,9 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   const lastDigestPayload = mockAgyPayloads.at(-1)
   assert.equal(lastDigestPayload.subMode, 'lecture-digest', 'LectureDigestModal chip must send subMode=lecture-digest')
   assert.ok(lastDigestPayload.previewQuery && lastDigestPayload.previewQuery.length >= 3, 'LectureDigestModal chip must pass previewQuery=pid')
-  // Return to 📚 题单与错题 -> 错题与档案 -> 本地 C++ 资料库 & 成长 subtab
+  // Return to 📚 题单与错题 / 题单与归档 -> 错题与档案 -> 本地 C++ 资料库 & 成长 subtab
   tree = slots.main()
-  findButtons(tree).find((b) => flattenText(b).includes('题单与错题')).props.onClick()
+  findButtons(tree).find((b) => flattenText(b).includes('题单与归档') || flattenText(b).includes('题单与错题')).props.onClick()
   tree = slots.main()
   findButtons(tree).find((b) => flattenText(b).includes('错题与档案')).props.onClick()
   tree = slots.main()
@@ -4039,9 +4063,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.7.0, stale wording cleanup & v1.7.0..v1.6.19 assertions
+      // 5. Version 1.8.0, stale wording cleanup & v1.8.0..v1.6.19 assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.7.0', 'package.json version must be 1.7.0')
+      assert.equal(pkgJson.version, '1.8.0', 'package.json version must be 1.8.0')
       assert.ok(
         Array.isArray(pkgJson.files) &&
           pkgJson.files.includes('gesp8_objective_meta.json') &&
@@ -4055,7 +4079,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.7.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.7.0 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.8.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.8.0 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4090,7 +4114,7 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.7.0'",
+        "APP_VERSION = '1.8.0'",
         '八级客观卷全量错题诊断',
         '✅ 这步听懂了，继续',
         'apply_plan',
@@ -4820,10 +4844,15 @@ if (process.platform !== 'win32') {
         let cTree = cSlots.main()
         await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
         cTree = cSlots.main()
-        const comboNavBtn = findButtons(cTree).find((b) => flattenText(b).includes('排列组合'))
-        assert.ok(comboNavBtn, 'Topbar missing 🎲 排列组合 tab button')
+        const comboNavBtn = findButtons(cTree).find((b) => flattenText(b).includes('排列组合') || flattenText(b).includes('数学短练'))
+        assert.ok(comboNavBtn, 'Topbar missing 🎲 排列组合 / 📐 数学短练 tab button')
         comboNavBtn.props.onClick()
         cTree = cSlots.main()
+        const comboSubBtn = findButtons(cTree).find((b) => flattenText(b).includes('🎲 排列组合'))
+        if (comboSubBtn) {
+          comboSubBtn.props.onClick()
+          cTree = cSlots.main()
+        }
         const comboText = flattenText(cTree)
         assert.ok(
           comboText.includes('排列组合专题特训') &&
@@ -5657,15 +5686,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.7.0
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.7.0'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.7.0 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.8.0
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.8.0'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.8.0 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.7.0'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.7.0 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.8.0'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.8.0 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -14033,7 +14062,12 @@ print("V1627_PY_OK")
         assert.ok(mockPreTxt.includes('150 分钟') && preSwapBtns.length === 2, `Pre-start mock cabin must show 150m planned duration & 2 swap T1/T2 buttons (both mocks idle), got ${preSwapBtns.length}`)
 
         // 2) Active mock on Windows: dueReviewReminder hides Mac defer button; active mock-202603 locks slots & hides its swap/substitute buttons (only idle mock-202606 keeps swap)
-        const uiWin = await renderClientWithOverview({ ...ovInWin, isWindows: true, dailyPlan: ov1.dailyPlan })
+        const uiWin = await renderClientWithOverview({
+          ...ovInWin,
+          isWindows: true,
+          dailyPlan: ov1.dailyPlan,
+          gesp8: { ...ovInWin.gesp8, summary: { ...ovInWin.gesp8.summary, examPassed: false } },
+        })
         let tw = uiWin.getTree()
         const dpBtnW = findButtons(tw).find((b) => flattenText(b).includes('今日任务'))
         if (dpBtnW) { dpBtnW.props.onClick(); tw = uiWin.getTree() }
@@ -14846,6 +14880,183 @@ await test('v1.7.0 P1 memory policy (Gate C), pipeline (Gate A/B), shadow replay
   }
 
   return `${gateCInfo} | ${replayInfo} | Bug1 track-binding & PIN verified`
+})
+
+await test('v1.8.0 post-GESP8 transition (4-tab UI, archive, daily plan, calm coach welcome & HomeGit mirror best-effort)', async () => {
+  // 1. evaluateDailyPlanData: post-GESP8 skips pre-exam objective/mock carry-over & auto-generation, prioritizes review & geo retest, updates titles
+  const preExamPlanDoc = {
+    version: 1,
+    plans: [
+      {
+        date: '2026-12-25',
+        title: '考前任务单',
+        items: [
+          { id: 'old-obj', order: 1, title: '清零 #1694', category: 'objective', required: true, check: { type: 'obj_paper_clear', pid: '1694', targetScore: 44 } },
+          { id: 'old-mock', order: 2, title: '模考 #2269', category: 'objective', required: true, check: { type: 'mock_slot_score', mockId: 'mock-202603', slot: 'obj', pid: '2269', targetScore: 40 } },
+          { id: 'old-hw', order: 3, title: '好吧课 T4', category: 'coding', required: true, check: { type: 'oj_ac', pid: '5383', platform: '好吧' } },
+        ],
+      },
+    ],
+  }
+  const postData = {
+    geoQuad: {
+      stage1CompletedDate: '2026-12-15',
+      retestDueNow: true,
+      retestDueDate: '2026-12-18',
+      pilotCards: [{ id: 'gq-p1', passed: true }],
+      retestCards: [{ id: 'gq-r1', passed: false }],
+      summary: { totalPilot: 1, passedCount: 1, retestTotal: 1, retestPassedCount: 0, retestDueNow: true },
+    },
+    gesp8: {
+      objectivePapers: [{ pid: '1694', title: '2024.09', attempts: 1, latestScaled: 42, wrongQuestions: [1, 2], submissionKey: 'k1', latestAt: '2026-12-24T10:00:00Z' }],
+      summary: { examPassed: true },
+    },
+    combinatorics: { stages: [], summary: { examPassed: true, practicePassed: 24, practiceTotal: 24 } },
+    reviewCenter: {
+      mainId: 'rc-1',
+      items: [{ id: 'rc-1', contest: 'abc487', pid: 'abc487_c', step: 'rewrite', due: '2026-12-27' }],
+    },
+  }
+  const sunEval = pluginMod.evaluateDailyPlanData(preExamPlanDoc, { todayStr: '2026-12-27', data: postData, solved: [], allSubs: [], quizProgress: {}, isChildPlatform: true })
+  assert.ok(sunEval.activePlan.title.includes('周日好吧消化与巩固单'), `Unexpected Sunday post-exam title: ${sunEval.activePlan.title}`)
+  const sunTypes = sunEval.activePlan.items.map((i) => i.checkType)
+  assert.ok(!sunTypes.includes('obj_paper_clear') && !sunTypes.includes('mock_slot_score'), `Post-GESP8 plan must NOT carry or generate GESP8 objective/mock tasks: ${sunTypes}`)
+  const sunReqTypes = sunEval.activePlan.items.filter((i) => i.required).map((i) => i.checkType)
+  assert.ok(sunReqTypes.includes('geo_quad_retest') && sunReqTypes.includes('review_center_item'), `Post-GESP8 required items must keep geo_quad_retest + review_center_item: ${sunReqTypes}`)
+  const monEval = pluginMod.evaluateDailyPlanData(preExamPlanDoc, { todayStr: '2026-12-28', data: postData, solved: [], allSubs: [], quizProgress: {}, isChildPlatform: true })
+  assert.ok(monEval.activePlan.title.includes('周一 OI 平台主训单'), `Unexpected Monday post-exam title: ${monEval.activePlan.title}`)
+
+  // 2. React render of post-GESP8 client.js (4 clean topbar tabs, archived GESP8, calm coach welcome, math short-drill switcher)
+  const prevWin = globalThis.window
+  const prevDoc = globalThis.document
+  const prevFetch = globalThis.fetch
+  const effectCleanups = []
+  try {
+    const ovSample = {
+      isWindows: true,
+      totals: { submissions: 2891, uniqueAc: 783 },
+      gesp8: {
+        summary: { examDate: '2026-12-26', daysLeft: 0, examPassed: true, totalProg: 26, solvedProg: 25, objPapersAttempted: 12 },
+        recommendedNext: [],
+        quadrants: [],
+        problems: [],
+        objectivePapers: [{ pid: '1694', title: '2024.09', attempts: 1, latestScaled: 42, wrongQuestions: [1, 2] }],
+        mockSuites: [],
+      },
+      geoQuad: {
+        title: '看图读式｜几何与二次式',
+        retestDueNow: true,
+        pilotCards: [{ id: 'gq-p1', order: 1, title: '曼哈顿距离', prompt: '从(0,0)到(2,3)', kind: 'numeric', passed: true, grid: { xMin: 0, xMax: 4, yMin: 0, yMax: 4 } }],
+        retestCards: [{ id: 'gq-r1', order: 1, title: '换图复测1', prompt: '换图题干', kind: 'numeric', passed: false, grid: { xMin: 0, xMax: 4, yMin: 0, yMax: 4 } }],
+        summary: { totalPilot: 3, passedCount: 3, retestTotal: 3, retestPassedCount: 0, retestDueNow: true },
+      },
+      combinatorics: {
+        title: '排列组合专题特训',
+        stages: [{ id: 's1', order: 1, title: '加乘原理', questions: [{ id: 'q1', prompt: '示例', options: ['A', 'B'], status: 'passed' }] }],
+        summary: { practicePassed: 24, practiceTotal: 24, examPassed: true, examBestScore: 11, examTotal: 12, examPassScore: 10 },
+      },
+      dailyPlan: { today: '2026-12-27', mode: 'today', activePlan: null },
+      platforms: [],
+    }
+    const localState = new Map()
+    globalThis.window = {
+      __ModuleLoader__: null,
+      location: { origin: 'http://127.0.0.1:4310', pathname: '/', search: '' },
+      localStorage: { getItem: (k) => localState.get(k) ?? null, setItem: (k, v) => localState.set(k, String(v)), removeItem: (k) => localState.delete(k) },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      open: () => {},
+    }
+    globalThis.document = { body: { classList: { add: () => {}, remove: () => {} } }, head: { appendChild: () => {} }, createElement: () => ({ style: {}, setAttribute: () => {} }), getElementById: () => ({}) }
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/overview')) return { ok: true, status: 200, json: async () => ({ ok: true, data: ovSample }) }
+      return { ok: true, status: 200, json: async () => ({ ok: true, items: [] }) }
+    }
+    let capDef = null
+    globalThis.window.__ModuleLoader__ = { load: (def) => { capDef = def } }
+    const clientCode = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+    new Function(clientCode)()
+    const mockReact = {
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+      useSyncExternalStore: (_sub, getSnap) => getSnap(),
+      useEffect: (fn) => { const cl = fn(); if (typeof cl === 'function') effectCleanups.push(cl) },
+      useRef: (init) => ({ current: init }),
+      useState: (init) => [init, () => {}],
+    }
+    const cMod = capDef.factory((id) => (id === 'react' ? mockReact : {}))
+    const cSlots = {}
+    cMod.apply({ slots: { inject: (_n, fn) => fn(), register: (m, Cmp) => { cSlots[m.name] = Cmp } }, inject: () => {} })
+    let tr = cSlots.main()
+    await findButtons(tr).find((b) => flattenText(b).includes('刷新')).props.onClick()
+    tr = cSlots.main()
+    const topNavBtns = findButtons(tr).filter((b) => String(b.props?.className || '').includes('oi-nav-btn')).map((b) => flattenText(b))
+    assert.ok(topNavBtns.some((t) => t.includes('今日主训')), `Post-GESP8 topbar missing 今日主训: ${topNavBtns}`)
+    assert.ok(topNavBtns.some((t) => t.includes('教练室')), `Post-GESP8 topbar missing 教练室`)
+    assert.ok(topNavBtns.some((t) => t.includes('数学短练')), `Post-GESP8 topbar missing 数学短练: ${topNavBtns}`)
+    assert.ok(topNavBtns.some((t) => t.includes('题单与归档')), `Post-GESP8 topbar missing 题单与归档: ${topNavBtns}`)
+    assert.ok(!topNavBtns.some((t) => t.includes('八级冲刺')), `Post-GESP8 topbar must NOT show standalone 八级冲刺: ${topNavBtns}`)
+
+    // Coach welcome shows 3 calm cards without L3 or 398->800 labels
+    findButtons(tr).find((b) => flattenText(b).includes('教练室')).props.onClick()
+    tr = cSlots.main()
+    const coachTxt = flattenText(tr)
+    assert.ok(coachTxt.includes('独立再试一次') && coachTxt.includes('好吧消化与待补题'), 'Coach welcome missing calm post-GESP8 cards')
+    assert.ok(!/L3 被半抬|398→800/.test(coachTxt), 'Coach welcome must NOT display anxiety labels')
+
+    // Math Short-Drill defaults to due GeoQuad retest and can switch to Combinatorics
+    findButtons(tr).find((b) => flattenText(b).includes('数学短练')).props.onClick()
+    tr = cSlots.main()
+    assert.ok(flattenText(tr).includes('看图读式｜几何与二次式'), 'Math short-drill must default to due GeoQuad retest')
+    findButtons(tr).find((b) => flattenText(b).includes('🎲 排列组合')).props.onClick()
+    tr = cSlots.main()
+    assert.ok(flattenText(tr).includes('排列组合专题特训'), 'Math short-drill must switch cleanly to Combinatorics')
+
+    // Library shows 🏛️ 八级归档 and renders full GESP8 archive inside Library wrapper
+    findButtons(tr).find((b) => flattenText(b).includes('题单与归档')).props.onClick()
+    tr = cSlots.main()
+    const archBtn = findButtons(tr).find((b) => flattenText(b).includes('八级归档'))
+    assert.ok(archBtn, 'Library must include 🏛️ 八级归档 sub-tab post-GESP8')
+    archBtn.props.onClick()
+    tr = cSlots.main()
+    assert.ok(flattenText(tr).includes('八级归档') && flattenText(tr).includes('GESP C++ 八级'), '八级归档 must preserve full GESP8 history view')
+
+    // Blocker 2 regression: Windows child mode MUST NOT preview retestCards before retestDueNow
+    ovSample.geoQuad.retestDueNow = false
+    await findButtons(tr).find((b) => flattenText(b).includes('刷新')).props.onClick()
+    tr = cSlots.main()
+    findButtons(tr).find((b) => flattenText(b).includes('教练室')).props.onClick()
+    tr = cSlots.main()
+    findButtons(tr).find((b) => flattenText(b).includes('📐 数学短练') && flattenText(b).includes('几何换图复测')).props.onClick()
+    tr = cSlots.main()
+    const mathBtns = findButtons(tr)
+    const geoSubBtn = mathBtns.find((b) => flattenText(b).includes('几何看图读式'))
+    if (geoSubBtn) { geoSubBtn.props.onClick(); tr = cSlots.main() }
+    assert.ok(!flattenText(tr).includes('换图题干'), 'Windows MUST NOT reveal GeoQuad retest prompt before retestDueNow')
+    assert.ok(flattenText(tr).includes('从(0,0)到(2,3)'), 'Windows early-retest click must safely fall back to pilotCards')
+  } finally {
+    for (const cl of effectCleanups) { try { cl() } catch { /* ignore */ } }
+    globalThis.window = prevWin
+    globalThis.document = prevDoc
+    globalThis.fetch = prevFetch
+  }
+
+  // Blocker 1 regression: real backend buildGeoQuadData() must emit retestTotal & retestPassedCount
+  const liveOv = await ensureLiveOverviewData()
+  assert.equal(liveOv.geoQuad?.summary?.retestTotal, 3, 'Real buildGeoQuadData() must expose summary.retestTotal === 3')
+  assert.equal(typeof liveOv.geoQuad?.summary?.retestPassedCount, 'number', 'Real buildGeoQuadData() must expose numeric summary.retestPassedCount')
+
+  // 3. scripts/push_homegit_mirror.py --best-effort handles missing remote/token gracefully with exit 0
+  const tmpRepo = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-hg-mirror-test-'))
+  try {
+    execFileSync('git', ['init', '-q', tmpRepo])
+    const pyBin = existsSync('/opt/homebrew/bin/python3.14') ? '/opt/homebrew/bin/python3.14' : process.platform === 'win32' ? 'python' : 'python3'
+    const out = execFileSync(pyBin, [path.join(REPO_ROOT, 'scripts', 'push_homegit_mirror.py'), '--repo', tmpRepo, '--remote', 'homegit', '--best-effort'], { encoding: 'utf8', timeout: 10_000 })
+    assert.ok(out.includes('homegit_skipped:no_remote'), `Expected graceful skip without homegit remote, got: ${out}`)
+  } finally {
+    await fs.rm(tmpRepo, { recursive: true, force: true }).catch(() => {})
+  }
+
+  return 'post-GESP8 daily plan + 4-tab UI + 八级归档 + 数学短练 + HomeGit mirror graceful skip verified'
 })
 
 // Summary

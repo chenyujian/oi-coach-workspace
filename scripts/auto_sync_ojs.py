@@ -464,7 +464,22 @@ def scoped_git_push_if_changed(allow_commit: bool = True, allow_retry_unpublishe
                 return f"pull_skipped: {(pull.stderr or '').strip()[:120]}"
 
         push = subprocess.run([git_bin, "push", "origin", "main"], cwd=str(REPO_ROOT), env=git_env, capture_output=True, text=True, timeout=60)
-        return "pushed" if push.returncode == 0 else f"push_failed: {(push.stderr or '').strip()[:120]}"
+        if push.returncode == 0:
+            mirror_script = REPO_ROOT / "scripts" / "push_homegit_mirror.py"
+            if mirror_script.is_file():
+                try:
+                    subprocess.run(
+                        [sys.executable, str(mirror_script), "--best-effort"],
+                        cwd=str(REPO_ROOT),
+                        capture_output=True,
+                        text=True,
+                        timeout=25,
+                        check=False,
+                    )
+                except Exception:
+                    pass
+            return "pushed"
+        return f"push_failed: {(push.stderr or '').strip()[:120]}"
     except Exception as exc:
         return f"git_busy_or_failed: {str(exc)[:120]}"
 

@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.7.0：P1 落地「OI 学习证据与教学偏好 v1」底层加固——服务端绑定复测轨道 track、孩子端无条件剥离 parentNote、新增 memory-policy.js 安全动作白名单校验与跨模式/跨题/闭卷线程隔离。",
+  "description": "麒麒 OI 学习台 v1.8.0：后八级换季——顶栏清爽 4 入口（今日主训/教练室/数学短练/题单与归档）、完整保留八级归档、自动任务单停止续推八级客观卷与模考，并接入 Mac 端 HomeGit 最小权限非阻塞双推。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

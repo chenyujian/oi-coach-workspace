@@ -155,3 +155,9 @@ else
     echo "✅ Mac mini 已拉取最新学习记录！"
   fi
 fi
+
+# 6. 非阻塞双推镜像到绿联家庭 Git（homegit）；NAS 离线/未配凭据时仅记日志不阻塞主同步
+if git remote get-url homegit >/dev/null 2>&1 && [[ -f "${SCRIPT_DIR}/push_homegit_mirror.py" ]]; then
+  HG_STATUS="$(python3 "${SCRIPT_DIR}/push_homegit_mirror.py" --best-effort 2>/dev/null || echo "homegit_skipped:exec_error")"
+  echo "==> 家庭 HomeGit 镜像状态: ${HG_STATUS}"
+fi

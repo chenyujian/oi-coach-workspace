@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.7.0'
+    const APP_VERSION = '1.8.0'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.8.0',
+        date: '2026-12-27',
+        items: [
+          '🌱 八级考后正式换季「新 OI 区」：① 顶栏瘦身为 4 个清爽入口（`今日主训` / `教练室` / `数学短练` / `题单与归档`），原「八级冲刺」完整收纳进「题单与归档 → 🏛️ 八级归档」，历史成绩与模考记录全部保留可查；② 「📐 数学短练」整合几何看图读式（优先突出第 1 关换图复测）与排列组合，并支持一键打开读题与建模训练营；③ 「今日主训」自动任务单停止续推八级客观卷与模考，改为对齐新课表（周一/周三平台主训单、周日好吧消化与巩固单），教练室欢迎页切换为 3 张零压力卡片；④ Mac 端自动同步接入绿联 HomeGit 专用最小权限 Token 非阻塞双推（不中断孩子 Windows GitHub 同步）。',
+        ],
+      },
       {
         version: 'v1.7.0',
         date: '2026-12-27',
@@ -1468,6 +1475,7 @@ window.__ModuleLoader__.load({
       gesp8PackId: 'oop',
       gesp8TplId: 'dijkstra',
       comboStageId: 's1',
+      mathSubTab: '',
       comboShowSheet: true,
       comboExamActive: false,
       comboExamDraft: {},
@@ -2813,18 +2821,31 @@ window.__ModuleLoader__.load({
                     label: `↩ 返回排列组合（第 ${comboConceptMatch[1]} 关）`,
                   }
                 : rec.subMode === 'geo-quad-drill'
-                  ? {
-                      tab: 'gesp8',
-                      gesp8SubTab: 'objective',
-                      openGeoQuad: true,
-                      ...(rec.geoQuadCardId
-                        ? {
-                            geoQuadScope: String(rec.geoQuadCardId).startsWith('gq-r') ? 'retest' : 'pilot',
-                            geoQuadCardId: rec.geoQuadCardId,
-                          }
-                        : {}),
-                      label: '↩ 返回原图继续作答',
-                    }
+                  ? state.data?.gesp8?.summary?.examPassed
+                    ? {
+                        tab: 'combinatorics',
+                        mathSubTab: 'geo',
+                        openGeoQuad: true,
+                        ...(rec.geoQuadCardId
+                          ? {
+                              geoQuadScope: String(rec.geoQuadCardId).startsWith('gq-r') ? 'retest' : 'pilot',
+                              geoQuadCardId: rec.geoQuadCardId,
+                            }
+                          : {}),
+                        label: '↩ 返回数学短练继续作答',
+                      }
+                    : {
+                        tab: 'gesp8',
+                        gesp8SubTab: 'objective',
+                        openGeoQuad: true,
+                        ...(rec.geoQuadCardId
+                          ? {
+                              geoQuadScope: String(rec.geoQuadCardId).startsWith('gq-r') ? 'retest' : 'pilot',
+                              geoQuadCardId: rec.geoQuadCardId,
+                            }
+                          : {}),
+                        label: '↩ 返回原图继续作答',
+                      }
                   : rec.subMode === 'gesp8-obj-review'
                   ? { tab: 'gesp8', gesp8SubTab: 'objective', label: '↩ 返回八级客观真题卷' }
                   : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
@@ -4779,14 +4800,23 @@ window.__ModuleLoader__.load({
         skipProblemContext: true,
         inlinePreview: buildGeoQuadPreviewDoc(card, draft),
         autoOpenPreview: true,
-        returnNav: {
-          tab: 'gesp8',
-          gesp8SubTab: 'objective',
-          openGeoQuad: true,
-          geoQuadScope: scope,
-          geoQuadCardId: card.id,
-          label: '↩ 返回原图继续作答',
-        },
+        returnNav: state.data?.gesp8?.summary?.examPassed
+          ? {
+              tab: 'combinatorics',
+              mathSubTab: 'geo',
+              openGeoQuad: true,
+              geoQuadScope: scope,
+              geoQuadCardId: card.id,
+              label: '↩ 返回数学短练继续作答',
+            }
+          : {
+              tab: 'gesp8',
+              gesp8SubTab: 'objective',
+              openGeoQuad: true,
+              geoQuadScope: scope,
+              geoQuadCardId: card.id,
+              label: '↩ 返回原图继续作答',
+            },
         prompt: `教练，我在「看图读式」第 ${card.order} 题卡住了${errNote}。请按单动作追问带我回到图形看清题目要算哪个量，千万别直接告诉我答案数字或选项字母！`,
       })
     }
@@ -5869,8 +5899,11 @@ window.__ModuleLoader__.load({
       return h('section', { className: 'oi-card oi-rv-card' },
         rvRow(h('b', { className: 'oi-rv-kicker' }, '今日复习 · 只做一项'), rvBtn('今天先放一放', rest)),
         next ? renderCard(next, true) : rvRow(rvTitle('看图读式 · 换一张图'),
-          rvBtn('打开换图复测', () => setState({ tab: 'gesp8', gesp8SubTab: 'objective', geoQuadOpen: true,
-            geoQuadScope: 'retest', geoQuadCardId: geo.id }), true)))
+          rvBtn('打开换图复测', () => setState(
+            data?.gesp8?.summary?.examPassed
+              ? { tab: 'combinatorics', mathSubTab: 'geo', geoQuadOpen: true, geoQuadScope: 'retest', geoQuadCardId: geo.id }
+              : { tab: 'gesp8', gesp8SubTab: 'objective', geoQuadOpen: true, geoQuadScope: 'retest', geoQuadCardId: geo.id },
+          ), true)))
     }
 
     function ReviewHome({ data, library = false }) {
@@ -8941,18 +8974,28 @@ window.__ModuleLoader__.load({
         return
       }
       if (kind === 'geo_quad') {
-        setState({
-          tab: 'gesp8',
-          gesp8SubTab: 'objective',
-          geoQuadOpen: true,
-          geoQuadScope: act.scope === 'retest' ? 'retest' : 'pilot',
-        })
+        if (data?.gesp8?.summary?.examPassed) {
+          setState({
+            tab: 'combinatorics',
+            mathSubTab: 'geo',
+            geoQuadOpen: true,
+            geoQuadScope: act.scope === 'retest' ? 'retest' : 'pilot',
+          })
+        } else {
+          setState({
+            tab: 'gesp8',
+            gesp8SubTab: 'objective',
+            geoQuadOpen: true,
+            geoQuadScope: act.scope === 'retest' ? 'retest' : 'pilot',
+          })
+        }
         return
       }
       if (kind === 'combinatorics') {
         const stId = act.stage === 'exam' ? 'exam' : `s${Math.max(1, Math.min(6, Number(act.stage || 1) || 1))}`
         setState({
           tab: 'combinatorics',
+          mathSubTab: 'combo',
           comboStageId: stId,
           comboExamActive: false,
         })
@@ -9057,6 +9100,7 @@ window.__ModuleLoader__.load({
       }
 
       if (!activePlan) {
+        const postGesp8Empty = Boolean(data?.gesp8?.summary?.examPassed)
         return h(
           'div',
           { className: 'oi-scroll', style: { display: 'flex', justifyContent: 'center', padding: '24px 18px 40px' } },
@@ -9064,13 +9108,23 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'oi-card', style: { width: '100%', maxWidth: 760, padding: '28px 24px', textAlign: 'center', display: 'grid', gap: 12 } },
             h('div', { style: { fontSize: 20, fontWeight: 800 } }, '📅 今天暂无指定任务单'),
-            h('div', { style: { fontSize: 13.5, color: C.sub } }, '家长尚未排定今日清单，可以自由去「💬 教练室」「🎯 八级冲刺」或「🎲 排列组合」按自己的节奏练习！'),
+            h(
+              'div',
+              { style: { fontSize: 13.5, color: C.sub } },
+              postGesp8Empty
+                ? '家长尚未排定今日清单，可以自由去「💬 教练室」「📐 数学短练」或「📚 题单与归档」按自己的节奏练习！'
+                : '家长尚未排定今日清单，可以自由去「💬 教练室」「🎯 八级冲刺」或「🎲 排列组合」按自己的节奏练习！',
+            ),
             h(
               'div',
               { style: { display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 4 } },
               h('button', { type: 'button', className: 'oi-btn oi-btn-primary', onClick: () => setState({ tab: 'coach' }) }, '💬 去教练室'),
-              h('button', { type: 'button', className: 'oi-btn', onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'objective' }) }, '🎯 去八级冲刺'),
-              h('button', { type: 'button', className: 'oi-btn', onClick: () => setState({ tab: 'combinatorics' }) }, '🎲 去排列组合'),
+              postGesp8Empty
+                ? h('button', { type: 'button', className: 'oi-btn', onClick: () => setState({ tab: 'combinatorics', mathSubTab: 'geo', geoQuadOpen: true }) }, '📐 去数学短练')
+                : h('button', { type: 'button', className: 'oi-btn', onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'objective' }) }, '🎯 去八级冲刺'),
+              postGesp8Empty
+                ? h('button', { type: 'button', className: 'oi-btn', onClick: () => setState({ tab: 'problems', lastLibraryTab: 'problems' }) }, '📚 去题单与归档')
+                : h('button', { type: 'button', className: 'oi-btn', onClick: () => setState({ tab: 'combinatorics' }) }, '🎲 去排列组合'),
             ),
           ),
         )
@@ -10613,42 +10667,127 @@ window.__ModuleLoader__.load({
                 ),
               ),
 
-              // 八级冲刺四大专区一键直达卡（不撑爆顶栏，同时 1 点直达四块）
-              h(
-                'div',
-                {
-                  style: {
-                    width: '100%',
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                    gap: 8,
-                  },
-                },
-                ...quickGespBlocks.map((b) =>
-                  h(
-                    'button',
+              // 后八级阶段展示 3 张低压力日常入口卡；考前仍保留八级冲刺四大专区卡
+              data?.gesp8?.summary?.examPassed
+                ? h(
+                    'div',
                     {
-                      key: b.sub,
-                      type: 'button',
-                      className: 'oi-btn',
                       style: {
+                        width: '100%',
                         display: 'grid',
-                        gap: 3,
-                        textAlign: 'left',
-                        padding: '9px 11px',
-                        borderRadius: 10,
-                        borderColor: C.border,
-                        background: C.layer,
-                        alignItems: 'start',
-                        justifyContent: 'start',
+                        gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                        gap: 8,
                       },
-                      onClick: () => setState({ tab: 'gesp8', gesp8SubTab: b.sub }),
                     },
-                    h('div', { style: { fontSize: 12.5, fontWeight: 800, color: C.text } }, `${b.icon} ${b.title}`),
-                    h('div', { style: { fontSize: 11, color: b.accent, fontWeight: 600 } }, b.stat),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-btn',
+                        style: {
+                          display: 'grid',
+                          gap: 3,
+                          textAlign: 'left',
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          borderColor: C.border,
+                          background: C.layer,
+                          alignItems: 'start',
+                          justifyContent: 'start',
+                        },
+                        onClick: () => setState({ tab: 'daily' }),
+                      },
+                      h('div', { style: { fontSize: 13, fontWeight: 800, color: C.text } }, '🔁 独立再试一次'),
+                      h('div', { style: { fontSize: 11.5, color: C.accent, fontWeight: 600 } }, '去今日主训看延迟盲重做与复习'),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-btn',
+                        style: {
+                          display: 'grid',
+                          gap: 3,
+                          textAlign: 'left',
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          borderColor: C.border,
+                          background: C.layer,
+                          alignItems: 'start',
+                          justifyContent: 'start',
+                        },
+                        onClick: () =>
+                          setState({
+                            tab: 'combinatorics',
+                            mathSubTab: 'geo',
+                            geoQuadOpen: true,
+                            geoQuadScope: data?.geoQuad?.retestDueNow ? 'retest' : 'pilot',
+                          }),
+                      },
+                      h('div', { style: { fontSize: 13, fontWeight: 800, color: C.text } }, '📐 数学短练'),
+                      h(
+                        'div',
+                        { style: { fontSize: 11.5, color: C.ok, fontWeight: 600 } },
+                        `几何换图复测 ${data?.geoQuad?.summary?.retestPassedCount || 0}/${data?.geoQuad?.summary?.retestTotal || 3} · 排列组合`,
+                      ),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'oi-btn',
+                        style: {
+                          display: 'grid',
+                          gap: 3,
+                          textAlign: 'left',
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          borderColor: C.border,
+                          background: C.layer,
+                          alignItems: 'start',
+                          justifyContent: 'start',
+                        },
+                        onClick: () => setState({ tab: 'problems', lastLibraryTab: 'problems' }),
+                      },
+                      h('div', { style: { fontSize: 13, fontWeight: 800, color: C.text } }, '📋 好吧消化与待补题'),
+                      h('div', { style: { fontSize: 11.5, color: C.sub, fontWeight: 600 } }, '周六 T4/T5 消化 · 题单与八级归档'),
+                    ),
+                  )
+                : h(
+                    'div',
+                    {
+                      style: {
+                        width: '100%',
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                        gap: 8,
+                      },
+                    },
+                    ...quickGespBlocks.map((b) =>
+                      h(
+                        'button',
+                        {
+                          key: b.sub,
+                          type: 'button',
+                          className: 'oi-btn',
+                          style: {
+                            display: 'grid',
+                            gap: 3,
+                            textAlign: 'left',
+                            padding: '9px 11px',
+                            borderRadius: 10,
+                            borderColor: C.border,
+                            background: C.layer,
+                            alignItems: 'start',
+                            justifyContent: 'start',
+                          },
+                          onClick: () => setState({ tab: 'gesp8', gesp8SubTab: b.sub }),
+                        },
+                        h('div', { style: { fontSize: 12.5, fontWeight: 800, color: C.text } }, `${b.icon} ${b.title}`),
+                        h('div', { style: { fontSize: 11, color: b.accent, fontWeight: 600 } }, b.stat),
+                      ),
+                    ),
                   ),
-                ),
-              ),
 
               // ⏱️ 每日 5 分钟无代码建模打卡（12 关四阶 · 纸笔推算式）
               data.dailyModeling && data.dailyModeling.total > 0
@@ -12084,6 +12223,7 @@ window.__ModuleLoader__.load({
                             ...(nav.gesp8SubTab ? { gesp8SubTab: nav.gesp8SubTab } : {}),
                             ...(nav.gesp8PackId ? { gesp8PackId: nav.gesp8PackId } : {}),
                             ...(nav.gesp8TplId ? { gesp8TplId: nav.gesp8TplId } : {}),
+                            ...(nav.mathSubTab ? { mathSubTab: nav.mathSubTab } : {}),
                             ...(nav.comboStageId ? { comboStageId: nav.comboStageId, comboExamActive: false } : {}),
                             ...(nav.openGeoQuad ? { geoQuadOpen: true, ...(nav.geoQuadScope ? { geoQuadScope: nav.geoQuadScope } : {}), ...(nav.geoQuadCardId ? { geoQuadCardId: nav.geoQuadCardId } : {}) } : {}),
                             ...(nav.archiveSubTab ? { archiveSubTab: nav.archiveSubTab } : {}),
@@ -15090,357 +15230,7 @@ window.__ModuleLoader__.load({
               ? h(
                   'div',
                   { style: { display: 'grid', gap: 18 } },
-                  // Optional Pilot Card: 📐 看图读式｜几何与二次式（第 1 关试水，默认折叠，不增加当天负担）
-                  data?.geoQuad
-                    ? (() => {
-                        const gq = data.geoQuad
-                        const gqSum = gq.summary || {}
-                        const scope = st.geoQuadScope === 'retest' ? 'retest' : 'pilot'
-                        const activeList = scope === 'retest' ? gq.retestCards || [] : gq.pilotCards || []
-                        const defaultCard =
-                          scope === 'retest'
-                            ? activeList.find((c) => c.id === gq.recommendedRetestId) || activeList[0]
-                            : activeList.find((c) => !c.passed) || activeList[0]
-                        const activeCard = activeList.find((c) => c.id === st.geoQuadCardId) || defaultCard || null
-                        const cardDraft = activeCard ? getGeoQuadDraft(activeCard) : { points: [], input: '', direction: '', exprIdx: null }
-                        const cardFb = activeCard ? st.geoQuadFeedback?.[activeCard.id] || null : null
-                        const canOpenRetest = Boolean(gq.retestDueNow || !data?.isWindows)
-                        return h(
-                          'div',
-                          {
-                            className: 'oi-card',
-                            style: {
-                              display: 'grid',
-                              gap: 12,
-                              borderColor: st.geoQuadOpen ? C.ok : C.border,
-                            },
-                          },
-                          h(
-                            'div',
-                            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
-                            h(
-                              'div',
-                              { style: { display: 'grid', gap: 3 } },
-                              h(
-                                'div',
-                                { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
-                                h('span', { style: { fontWeight: 800, fontSize: 15 } }, `📐 ${gq.title}`),
-                                h(
-                                  'span',
-                                  {
-                                    className: 'oi-pill',
-                                    style: {
-                                      fontSize: 11.5,
-                                      color: gqSum.passedCount >= (gqSum.totalPilot || 3) ? C.ok : C.accent,
-                                      borderColor: gqSum.passedCount >= (gqSum.totalPilot || 3) ? C.ok : C.accent,
-                                    },
-                                  },
-                                  `第 1 关进度 ${gqSum.passedCount || 0}/${gqSum.totalPilot || 3}`,
-                                ),
-                                gq.retestDueNow
-                                  ? h(
-                                      'span',
-                                      { className: 'oi-pill', style: { fontSize: 11.5, color: C.warn, borderColor: C.warn } },
-                                      '🔔 3日换图复测已到期',
-                                    )
-                                  : gq.retestDueDate
-                                    ? h(
-                                        'span',
-                                        { className: 'oi-pill', style: { fontSize: 11.5, color: C.sub, borderColor: C.border } },
-                                        `📅 ${gq.retestDueDate} 换图复测`,
-                                      )
-                                    : null,
-                              ),
-                              h(
-                                'div',
-                                { style: { fontSize: 12.5, color: C.sub } },
-                                '备选短练（不占今日必做任务，等排列组合刷完随时点开试水 3 张图，约 5～8 分钟）。',
-                              ),
-                              !data?.isWindows
-                                ? h(
-                                    'div',
-                                    { style: { fontSize: 11.5, color: C.sub } },
-                                    `👨‍💻 家长三项指标：独立首答 ${gqSum.independentFirstCount || 0}/${gqSum.attemptedCount || 0} · 量选错 ${gqSum.wrongQuantityCount || 0} 次 · 换图复测独立过 ${gqSum.retestIndependentCount || 0}/${gqSum.retestAttemptedCount || 0}`,
-                                  )
-                                : null,
-                            ),
-                            h(
-                              'button',
-                              {
-                                type: 'button',
-                                className: st.geoQuadOpen ? 'oi-btn' : 'oi-btn oi-btn-primary',
-                                onClick: () => setState({ geoQuadOpen: !st.geoQuadOpen }),
-                              },
-                              st.geoQuadOpen ? '▲ 收起看图读式' : '▶ 展开试水第 1 关（3 题）',
-                            ),
-                          ),
-                          st.geoQuadOpen && activeCard
-                            ? h(
-                                'div',
-                                { style: { display: 'grid', gap: 12, paddingTop: 6, borderTop: `1px solid ${C.border}` } },
-                                h(
-                                  'div',
-                                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
-                                  h(
-                                    'div',
-                                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                                    ...(gq.pilotCards || []).map((c) =>
-                                      h(
-                                        'button',
-                                        {
-                                          key: c.id,
-                                          type: 'button',
-                                          className: `oi-chip ${scope === 'pilot' && activeCard.id === c.id ? 'oi-chip-active' : ''}`,
-                                          onClick: () => setState({ geoQuadScope: 'pilot', geoQuadCardId: c.id }),
-                                        },
-                                        `${c.passed ? '✓ ' : ''}第 ${c.order} 题`,
-                                      ),
-                                    ),
-                                    canOpenRetest
-                                      ? h(
-                                          'button',
-                                          {
-                                            type: 'button',
-                                            className: `oi-chip ${scope === 'retest' ? 'oi-chip-active' : ''}`,
-                                            onClick: () =>
-                                              setState({
-                                                geoQuadScope: 'retest',
-                                                geoQuadCardId: gq.recommendedRetestId || gq.retestCards?.[0]?.id || '',
-                                              }),
-                                          },
-                                          gq.retestDueNow ? '🔁 隔日换图复测（到期）' : '🔁 预览换图复测',
-                                        )
-                                      : null,
-                                    scope === 'retest' && canOpenRetest && (gq.retestCards || []).length > 1
-                                      ? (gq.retestCards || []).map((rc) =>
-                                          h(
-                                            'button',
-                                            {
-                                              key: rc.id,
-                                              type: 'button',
-                                              className: `oi-chip ${activeCard.id === rc.id ? 'oi-chip-active' : ''}`,
-                                              onClick: () => setState({ geoQuadScope: 'retest', geoQuadCardId: rc.id }),
-                                            },
-                                            `${rc.passed ? '✓ ' : ''}${rc.id === gq.recommendedRetestId ? '⭐ ' : ''}复测 ${rc.order}`,
-                                          ),
-                                        )
-                                      : null,
-                                  ),
-                                  activeCard.attempts > 0
-                                    ? h(
-                                        'span',
-                                        { style: { fontSize: 12, color: activeCard.passed ? C.ok : C.warn, fontWeight: 700 } },
-                                        activeCard.passed
-                                          ? activeCard.firstIndependent
-                                            ? '🌟 首次独立答对'
-                                            : '✓ 已过关（非首次独立）'
-                                          : `已作答 ${activeCard.attempts} 次 · 继续核对`,
-                                      )
-                                    : h('span', { style: { fontSize: 12, color: C.sub } }, '先不求助，试着自己看图算一遍'),
-                                ),
-                                h(
-                                  'div',
-                                  { style: { padding: '12px 14px', borderRadius: 10, background: C.layer, display: 'grid', gap: 12 } },
-                                  h('div', { style: { fontWeight: 700, fontSize: 14, lineHeight: 1.65 } }, activeCard.prompt),
-                                  renderGeoGridSvg(activeCard, cardDraft, (gx, gy) => toggleGeoGridPoint(activeCard, gx, gy)),
-                                  activeCard.grid?.drawStyle !== 'slope'
-                                    ? h(
-                                        'div',
-                                        { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-                                        h(
-                                          'span',
-                                          { style: { fontSize: 12, color: C.sub } },
-                                          cardDraft.points.length > 0
-                                            ? `已点选路径：${cardDraft.points.map((p) => `(${p.x},${p.y})`).join(' → ')}`
-                                            : '提示：可直接点击图中格点画线（选填，用来辅助检查）',
-                                        ),
-                                        cardDraft.points.length > 0
-                                          ? h(
-                                              'button',
-                                              {
-                                                type: 'button',
-                                                className: 'oi-btn',
-                                                style: { padding: '2px 8px', fontSize: 11.5 },
-                                                onClick: () => updateGeoQuadDraft(activeCard.id, { points: cardDraft.points.slice(0, -1) }),
-                                              },
-                                              '↩ 撤销一点',
-                                            )
-                                          : null,
-                                        cardDraft.points.length > 0
-                                          ? h(
-                                              'button',
-                                              {
-                                                type: 'button',
-                                                className: 'oi-btn',
-                                                style: { padding: '2px 8px', fontSize: 11.5 },
-                                                onClick: () => updateGeoQuadDraft(activeCard.id, { points: [] }),
-                                              },
-                                              '🗑️ 清除重画',
-                                            )
-                                          : null,
-                                      )
-                                    : null,
-                                  activeCard.kind === 'slope_dual'
-                                    ? h(
-                                        'div',
-                                        { style: { display: 'grid', gap: 10 } },
-                                        h(
-                                          'div',
-                                          { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-                                          h('span', { style: { fontSize: 13, fontWeight: 700 } }, '① 往右走时高度变化方向：'),
-                                          h(
-                                            'button',
-                                            {
-                                              type: 'button',
-                                              className: `oi-chip ${cardDraft.direction === 'up' ? 'oi-chip-active' : ''}`,
-                                              onClick: () => updateGeoQuadDraft(activeCard.id, { direction: 'up' }),
-                                            },
-                                            '↗ 上升 (+)',
-                                          ),
-                                          h(
-                                            'button',
-                                            {
-                                              type: 'button',
-                                              className: `oi-chip ${cardDraft.direction === 'down' ? 'oi-chip-active' : ''}`,
-                                              onClick: () => updateGeoQuadDraft(activeCard.id, { direction: 'down' }),
-                                            },
-                                            '↘ 下降 (-)',
-                                          ),
-                                          h('input', {
-                                            type: 'text',
-                                            className: 'oi-input-sm',
-                                            style: { width: 190, fontSize: 13 },
-                                            placeholder: activeCard.inputPlaceholder || '如 1/2 或 0.5',
-                                            value: cardDraft.input,
-                                            onChange: (e) => updateGeoQuadDraft(activeCard.id, { input: e.target.value }),
-                                            onKeyDown: (e) => {
-                                              handleTextareaSelectAll(e)
-                                              if (e.key === 'Enter') void submitGeoQuadCard(activeCard, scope)
-                                            },
-                                          }),
-                                          h('span', { style: { fontSize: 12, color: C.sub } }, activeCard.unitLabel || ''),
-                                        ),
-                                        h('div', { style: { fontSize: 13, fontWeight: 700 } }, `② ${activeCard.exprPrompt || '选择对应算式：'}`),
-                                        h(
-                                          'div',
-                                          { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 } },
-                                          ...(activeCard.exprOptions || []).map((optText, idx) =>
-                                            h(
-                                              'button',
-                                              {
-                                                key: `expr-${idx}`,
-                                                type: 'button',
-                                                className: `oi-btn ${cardDraft.exprIdx === idx ? 'oi-btn-primary' : ''}`,
-                                                style: { textAlign: 'left', fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 },
-                                                onClick: () => updateGeoQuadDraft(activeCard.id, { exprIdx: idx }),
-                                              },
-                                              `${String.fromCharCode(65 + idx)}. ${optText}`,
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                    : h(
-                                        'div',
-                                        { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-                                        h('input', {
-                                          type: 'text',
-                                          className: 'oi-input-sm',
-                                          style: { width: 220, fontSize: 13 },
-                                          placeholder: activeCard.inputPlaceholder || '输入数值',
-                                          value: cardDraft.input,
-                                          onChange: (e) => updateGeoQuadDraft(activeCard.id, { input: e.target.value }),
-                                          onKeyDown: (e) => {
-                                            handleTextareaSelectAll(e)
-                                            if (e.key === 'Enter') void submitGeoQuadCard(activeCard, scope)
-                                          },
-                                        }),
-                                        h('span', { style: { fontSize: 12.5, color: C.sub } }, activeCard.unitLabel || ''),
-                                      ),
-                                  h(
-                                    'div',
-                                    { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-                                    h(
-                                      'button',
-                                      {
-                                        type: 'button',
-                                        className: 'oi-btn oi-btn-primary',
-                                        disabled: st.geoQuadBusy === activeCard.id,
-                                        onClick: () => void submitGeoQuadCard(activeCard, scope),
-                                      },
-                                      st.geoQuadBusy === activeCard.id ? '校验中…' : '✅ 提交答案',
-                                    ),
-                                    activeCard.allowStuckCalcNote && !activeCard.passed
-                                      ? h(
-                                          'button',
-                                          {
-                                            type: 'button',
-                                            className: 'oi-btn',
-                                            disabled: st.geoQuadBusy === activeCard.id,
-                                            onClick: () => void submitGeoQuadCard(activeCard, scope, { stuckCalc: true }),
-                                          },
-                                          '🤔 会画直线，但忘了怎么算长度',
-                                        )
-                                      : null,
-                                    h(
-                                      'button',
-                                      {
-                                        type: 'button',
-                                        className: 'oi-btn',
-                                        disabled: Boolean(st.busy),
-                                        onClick: () => void launchGeoQuadCoach(activeCard, scope),
-                                      },
-                                      '🩺 找教练聊这张卡（保留草稿）',
-                                    ),
-                                  ),
-                                  cardFb
-                                    ? h(
-                                        'div',
-                                        {
-                                          style: {
-                                            padding: '10px 12px',
-                                            borderRadius: 8,
-                                            border: `1px solid ${cardFb.correct ? C.ok : C.warn}`,
-                                            background: C.base,
-                                            fontSize: 13,
-                                            lineHeight: 1.65,
-                                          },
-                                        },
-                                        cardFb.correct
-                                          ? h(
-                                              'div',
-                                              { style: { display: 'grid', gap: 4 } },
-                                              h('div', { style: { fontWeight: 800, color: C.ok } }, '🎉 答对了！'),
-                                              cardFb.explanation ? h('div', { style: { color: C.text } }, cardFb.explanation) : null,
-                                            )
-                                          : h(
-                                              'div',
-                                              { style: { display: 'grid', gap: 4 } },
-                                              h('div', { style: { fontWeight: 800, color: C.warn } }, '还差一点点：'),
-                                              h('div', { style: { color: C.text } }, cardFb.diagnosticHint || '先回到图上核对一下走了哪几格。'),
-                                            ),
-                                      )
-                                    : activeCard.passed && activeCard.explanation
-                                      ? h(
-                                          'div',
-                                          {
-                                            style: {
-                                              padding: '10px 12px',
-                                              borderRadius: 8,
-                                              border: `1px solid ${C.ok}`,
-                                              background: C.base,
-                                              fontSize: 12.5,
-                                              color: C.text,
-                                            },
-                                          },
-                                          `✓ 已通关解析：${activeCard.explanation}`,
-                                        )
-                                      : null,
-                                ),
-                              )
-                            : null,
-                        )
-                      })()
-                    : null,
+                  renderGeoQuadPanel(data, st, { alwaysOpen: false }),
                   // Part A: 4 Blind-spot interactive packs (24 questions)
                   h(
                     'div',
@@ -16493,10 +16283,452 @@ window.__ModuleLoader__.load({
       )
     }
 
+                  // Optional Pilot Card: 📐 看图读式｜几何与二次式（第 1 关试水，默认折叠，不增加当天负担）
+    function renderGeoQuadPanel(data, st, opts = {}) {
+      const alwaysOpen = Boolean(opts?.alwaysOpen)
+      if (!data?.geoQuad) return null
+      return (() => {
+                        const gq = data.geoQuad
+                        const gqSum = gq.summary || {}
+        const canOpenRetest = Boolean(gq.retestDueNow || !data?.isWindows)
+        const scope = st.geoQuadScope === 'retest' && canOpenRetest ? 'retest' : 'pilot'
+        const activeList = scope === 'retest' ? gq.retestCards || [] : gq.pilotCards || []
+        const defaultCard =
+          scope === 'retest'
+            ? activeList.find((c) => c.id === gq.recommendedRetestId) || activeList[0]
+            : activeList.find((c) => !c.passed) || activeList[0]
+        const activeCard = activeList.find((c) => c.id === st.geoQuadCardId) || defaultCard || null
+        const cardDraft = activeCard ? getGeoQuadDraft(activeCard) : { points: [], input: '', direction: '', exprIdx: null }
+        const cardFb = activeCard ? st.geoQuadFeedback?.[activeCard.id] || null : null
+                        return h(
+                          'div',
+                          {
+                            className: 'oi-card',
+                            style: {
+                              display: 'grid',
+                              gap: 12,
+                              borderColor: (alwaysOpen || st.geoQuadOpen) ? C.ok : C.border,
+                            },
+                          },
+                          h(
+                            'div',
+                            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 } },
+                            h(
+                              'div',
+                              { style: { display: 'grid', gap: 3 } },
+                              h(
+                                'div',
+                                { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                                h('span', { style: { fontWeight: 800, fontSize: 15 } }, `📐 ${gq.title}`),
+                                h(
+                                  'span',
+                                  {
+                                    className: 'oi-pill',
+                                    style: {
+                                      fontSize: 11.5,
+                                      color: gqSum.passedCount >= (gqSum.totalPilot || 3) ? C.ok : C.accent,
+                                      borderColor: gqSum.passedCount >= (gqSum.totalPilot || 3) ? C.ok : C.accent,
+                                    },
+                                  },
+                                  `第 1 关进度 ${gqSum.passedCount || 0}/${gqSum.totalPilot || 3}`,
+                                ),
+                                gq.retestDueNow
+                                  ? h(
+                                      'span',
+                                      { className: 'oi-pill', style: { fontSize: 11.5, color: C.warn, borderColor: C.warn } },
+                                      '🔔 3日换图复测已到期',
+                                    )
+                                  : gq.retestDueDate
+                                    ? h(
+                                        'span',
+                                        { className: 'oi-pill', style: { fontSize: 11.5, color: C.sub, borderColor: C.border } },
+                                        `📅 ${gq.retestDueDate} 换图复测`,
+                                      )
+                                    : null,
+                              ),
+                              h(
+                                'div',
+                                { style: { fontSize: 12.5, color: C.sub } },
+                                alwaysOpen
+                                  ? '先自己看图算出每一步再点提交；3 日换图复测检验知识是否真正留存。'
+                                  : '备选短练（不占今日必做任务，等排列组合刷完随时点开试水 3 张图，约 5～8 分钟）。',
+                              ),
+                              !data?.isWindows
+                                ? h(
+                                    'div',
+                                    { style: { fontSize: 11.5, color: C.sub } },
+                                    `👨‍💻 家长三项指标：独立首答 ${gqSum.independentFirstCount || 0}/${gqSum.attemptedCount || 0} · 量选错 ${gqSum.wrongQuantityCount || 0} 次 · 换图复测独立过 ${gqSum.retestIndependentCount || 0}/${gqSum.retestAttemptedCount || 0}`,
+                                  )
+                                : null,
+                            ),
+                            alwaysOpen
+                              ? null
+                              : h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    className: st.geoQuadOpen ? 'oi-btn' : 'oi-btn oi-btn-primary',
+                                    onClick: () => setState({ geoQuadOpen: !st.geoQuadOpen }),
+                                  },
+                                  st.geoQuadOpen ? '▲ 收起看图读式' : '▶ 展开试水第 1 关（3 题）',
+                                ),
+                          ),
+                          (alwaysOpen || st.geoQuadOpen) && activeCard
+                            ? h(
+                                'div',
+                                { style: { display: 'grid', gap: 12, paddingTop: 6, borderTop: `1px solid ${C.border}` } },
+                                h(
+                                  'div',
+                                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                                  h(
+                                    'div',
+                                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                                    ...(gq.pilotCards || []).map((c) =>
+                                      h(
+                                        'button',
+                                        {
+                                          key: c.id,
+                                          type: 'button',
+                                          className: `oi-chip ${scope === 'pilot' && activeCard.id === c.id ? 'oi-chip-active' : ''}`,
+                                          onClick: () => setState({ geoQuadScope: 'pilot', geoQuadCardId: c.id }),
+                                        },
+                                        `${c.passed ? '✓ ' : ''}第 ${c.order} 题`,
+                                      ),
+                                    ),
+                                    canOpenRetest
+                                      ? h(
+                                          'button',
+                                          {
+                                            type: 'button',
+                                            className: `oi-chip ${scope === 'retest' ? 'oi-chip-active' : ''}`,
+                                            onClick: () =>
+                                              setState({
+                                                geoQuadScope: 'retest',
+                                                geoQuadCardId: gq.recommendedRetestId || gq.retestCards?.[0]?.id || '',
+                                              }),
+                                          },
+                                          gq.retestDueNow ? '🔁 隔日换图复测（到期）' : '🔁 预览换图复测',
+                                        )
+                                      : null,
+                                    scope === 'retest' && canOpenRetest && (gq.retestCards || []).length > 1
+                                      ? (gq.retestCards || []).map((rc) =>
+                                          h(
+                                            'button',
+                                            {
+                                              key: rc.id,
+                                              type: 'button',
+                                              className: `oi-chip ${activeCard.id === rc.id ? 'oi-chip-active' : ''}`,
+                                              onClick: () => setState({ geoQuadScope: 'retest', geoQuadCardId: rc.id }),
+                                            },
+                                            `${rc.passed ? '✓ ' : ''}${rc.id === gq.recommendedRetestId ? '⭐ ' : ''}复测 ${rc.order}`,
+                                          ),
+                                        )
+                                      : null,
+                                  ),
+                                  activeCard.attempts > 0
+                                    ? h(
+                                        'span',
+                                        { style: { fontSize: 12, color: activeCard.passed ? C.ok : C.warn, fontWeight: 700 } },
+                                        activeCard.passed
+                                          ? activeCard.firstIndependent
+                                            ? '🌟 首次独立答对'
+                                            : '✓ 已过关（非首次独立）'
+                                          : `已作答 ${activeCard.attempts} 次 · 继续核对`,
+                                      )
+                                    : h('span', { style: { fontSize: 12, color: C.sub } }, '先不求助，试着自己看图算一遍'),
+                                ),
+                                h(
+                                  'div',
+                                  { style: { padding: '12px 14px', borderRadius: 10, background: C.layer, display: 'grid', gap: 12 } },
+                                  h('div', { style: { fontWeight: 700, fontSize: 14, lineHeight: 1.65 } }, activeCard.prompt),
+                                  renderGeoGridSvg(activeCard, cardDraft, (gx, gy) => toggleGeoGridPoint(activeCard, gx, gy)),
+                                  activeCard.grid?.drawStyle !== 'slope'
+                                    ? h(
+                                        'div',
+                                        { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                                        h(
+                                          'span',
+                                          { style: { fontSize: 12, color: C.sub } },
+                                          cardDraft.points.length > 0
+                                            ? `已点选路径：${cardDraft.points.map((p) => `(${p.x},${p.y})`).join(' → ')}`
+                                            : '提示：可直接点击图中格点画线（选填，用来辅助检查）',
+                                        ),
+                                        cardDraft.points.length > 0
+                                          ? h(
+                                              'button',
+                                              {
+                                                type: 'button',
+                                                className: 'oi-btn',
+                                                style: { padding: '2px 8px', fontSize: 11.5 },
+                                                onClick: () => updateGeoQuadDraft(activeCard.id, { points: cardDraft.points.slice(0, -1) }),
+                                              },
+                                              '↩ 撤销一点',
+                                            )
+                                          : null,
+                                        cardDraft.points.length > 0
+                                          ? h(
+                                              'button',
+                                              {
+                                                type: 'button',
+                                                className: 'oi-btn',
+                                                style: { padding: '2px 8px', fontSize: 11.5 },
+                                                onClick: () => updateGeoQuadDraft(activeCard.id, { points: [] }),
+                                              },
+                                              '🗑️ 清除重画',
+                                            )
+                                          : null,
+                                      )
+                                    : null,
+                                  activeCard.kind === 'slope_dual'
+                                    ? h(
+                                        'div',
+                                        { style: { display: 'grid', gap: 10 } },
+                                        h(
+                                          'div',
+                                          { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                                          h('span', { style: { fontSize: 13, fontWeight: 700 } }, '① 往右走时高度变化方向：'),
+                                          h(
+                                            'button',
+                                            {
+                                              type: 'button',
+                                              className: `oi-chip ${cardDraft.direction === 'up' ? 'oi-chip-active' : ''}`,
+                                              onClick: () => updateGeoQuadDraft(activeCard.id, { direction: 'up' }),
+                                            },
+                                            '↗ 上升 (+)',
+                                          ),
+                                          h(
+                                            'button',
+                                            {
+                                              type: 'button',
+                                              className: `oi-chip ${cardDraft.direction === 'down' ? 'oi-chip-active' : ''}`,
+                                              onClick: () => updateGeoQuadDraft(activeCard.id, { direction: 'down' }),
+                                            },
+                                            '↘ 下降 (-)',
+                                          ),
+                                          h('input', {
+                                            type: 'text',
+                                            className: 'oi-input-sm',
+                                            style: { width: 190, fontSize: 13 },
+                                            placeholder: activeCard.inputPlaceholder || '如 1/2 或 0.5',
+                                            value: cardDraft.input,
+                                            onChange: (e) => updateGeoQuadDraft(activeCard.id, { input: e.target.value }),
+                                            onKeyDown: (e) => {
+                                              handleTextareaSelectAll(e)
+                                              if (e.key === 'Enter') void submitGeoQuadCard(activeCard, scope)
+                                            },
+                                          }),
+                                          h('span', { style: { fontSize: 12, color: C.sub } }, activeCard.unitLabel || ''),
+                                        ),
+                                        h('div', { style: { fontSize: 13, fontWeight: 700 } }, `② ${activeCard.exprPrompt || '选择对应算式：'}`),
+                                        h(
+                                          'div',
+                                          { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 } },
+                                          ...(activeCard.exprOptions || []).map((optText, idx) =>
+                                            h(
+                                              'button',
+                                              {
+                                                key: `expr-${idx}`,
+                                                type: 'button',
+                                                className: `oi-btn ${cardDraft.exprIdx === idx ? 'oi-btn-primary' : ''}`,
+                                                style: { textAlign: 'left', fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 },
+                                                onClick: () => updateGeoQuadDraft(activeCard.id, { exprIdx: idx }),
+                                              },
+                                              `${String.fromCharCode(65 + idx)}. ${optText}`,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    : h(
+                                        'div',
+                                        { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                                        h('input', {
+                                          type: 'text',
+                                          className: 'oi-input-sm',
+                                          style: { width: 220, fontSize: 13 },
+                                          placeholder: activeCard.inputPlaceholder || '输入数值',
+                                          value: cardDraft.input,
+                                          onChange: (e) => updateGeoQuadDraft(activeCard.id, { input: e.target.value }),
+                                          onKeyDown: (e) => {
+                                            handleTextareaSelectAll(e)
+                                            if (e.key === 'Enter') void submitGeoQuadCard(activeCard, scope)
+                                          },
+                                        }),
+                                        h('span', { style: { fontSize: 12.5, color: C.sub } }, activeCard.unitLabel || ''),
+                                      ),
+                                  h(
+                                    'div',
+                                    { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'oi-btn oi-btn-primary',
+                                        disabled: st.geoQuadBusy === activeCard.id,
+                                        onClick: () => void submitGeoQuadCard(activeCard, scope),
+                                      },
+                                      st.geoQuadBusy === activeCard.id ? '校验中…' : '✅ 提交答案',
+                                    ),
+                                    activeCard.allowStuckCalcNote && !activeCard.passed
+                                      ? h(
+                                          'button',
+                                          {
+                                            type: 'button',
+                                            className: 'oi-btn',
+                                            disabled: st.geoQuadBusy === activeCard.id,
+                                            onClick: () => void submitGeoQuadCard(activeCard, scope, { stuckCalc: true }),
+                                          },
+                                          '🤔 会画直线，但忘了怎么算长度',
+                                        )
+                                      : null,
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'oi-btn',
+                                        disabled: Boolean(st.busy),
+                                        onClick: () => void launchGeoQuadCoach(activeCard, scope),
+                                      },
+                                      '🩺 找教练聊这张卡（保留草稿）',
+                                    ),
+                                  ),
+                                  cardFb
+                                    ? h(
+                                        'div',
+                                        {
+                                          style: {
+                                            padding: '10px 12px',
+                                            borderRadius: 8,
+                                            border: `1px solid ${cardFb.correct ? C.ok : C.warn}`,
+                                            background: C.base,
+                                            fontSize: 13,
+                                            lineHeight: 1.65,
+                                          },
+                                        },
+                                        cardFb.correct
+                                          ? h(
+                                              'div',
+                                              { style: { display: 'grid', gap: 4 } },
+                                              h('div', { style: { fontWeight: 800, color: C.ok } }, '🎉 答对了！'),
+                                              cardFb.explanation ? h('div', { style: { color: C.text } }, cardFb.explanation) : null,
+                                            )
+                                          : h(
+                                              'div',
+                                              { style: { display: 'grid', gap: 4 } },
+                                              h('div', { style: { fontWeight: 800, color: C.warn } }, '还差一点点：'),
+                                              h('div', { style: { color: C.text } }, cardFb.diagnosticHint || '先回到图上核对一下走了哪几格。'),
+                                            ),
+                                      )
+                                    : activeCard.passed && activeCard.explanation
+                                      ? h(
+                                          'div',
+                                          {
+                                            style: {
+                                              padding: '10px 12px',
+                                              borderRadius: 8,
+                                              border: `1px solid ${C.ok}`,
+                                              background: C.base,
+                                              fontSize: 12.5,
+                                              color: C.text,
+                                            },
+                                          },
+                                          `✓ 已通关解析：${activeCard.explanation}`,
+                                        )
+                                      : null,
+                                ),
+                              )
+                            : null,
+                        )
+                      })()
+    }
+
     function CombinatoricsTab({ data, st }) {
+      const isPostGesp8 = Boolean(data?.gesp8?.summary?.examPassed)
+      const gqSum = data?.geoQuad?.summary || {}
+      const retestIncomplete = Boolean(
+        data?.geoQuad?.retestDueNow &&
+          Array.isArray(data?.geoQuad?.retestCards) &&
+          data.geoQuad.retestCards.length > 0 &&
+          (gqSum.retestPassedCount || 0) < (gqSum.retestTotal || 3),
+      )
+      const activeMathTab = isPostGesp8
+        ? st.mathSubTab === 'geo' || st.mathSubTab === 'combo'
+          ? st.mathSubTab
+          : retestIncomplete
+            ? 'geo'
+            : 'combo'
+        : 'combo'
+      const mathHeader = isPostGesp8
+        ? h(
+            'div',
+            { className: 'oi-card', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 16px' } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+              h('span', { style: { fontSize: 15.5, fontWeight: 800 } }, '📐 数学短练'),
+              h(
+                'div',
+                { className: 'oi-nav-seg' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: `oi-nav-btn ${activeMathTab === 'geo' ? 'oi-nav-btn-active' : ''}`,
+                    onClick: () => setState({ mathSubTab: 'geo', geoQuadOpen: true }),
+                  },
+                  data?.geoQuad?.summary?.retestTotal
+                    ? `📐 几何看图读式（复测 ${gqSum.retestPassedCount || 0}/${gqSum.retestTotal || 3}）`
+                    : '📐 几何看图读式',
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: `oi-nav-btn ${activeMathTab === 'combo' ? 'oi-nav-btn-active' : ''}`,
+                    onClick: () => setState({ mathSubTab: 'combo' }),
+                  },
+                  data?.combinatorics?.summary?.practiceTotal
+                    ? `🎲 排列组合（${data.combinatorics.summary.practicePassed || 0}/${data.combinatorics.summary.practiceTotal}）`
+                    : '🎲 排列组合',
+                ),
+              ),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'oi-btn',
+                style: { fontSize: 12, padding: '5px 11px' },
+                onClick: () => setState({ tab: 'practice', lastLibraryTab: 'practice' }),
+              },
+              '🧮 读题与建模训练营 →',
+            ),
+          )
+        : null
+      if (isPostGesp8 && activeMathTab === 'geo') {
+        return h(
+          'div',
+          { className: 'oi-scroll' },
+          h(
+            'div',
+            { className: 'oi-wrap', style: { display: 'grid', gap: 14 } },
+            mathHeader,
+            renderGeoQuadPanel(data, st, { alwaysOpen: true }) ||
+              h('div', { className: 'oi-card', style: { color: C.sub, textAlign: 'center', padding: '28px 18px' } }, '几何看图读式题库加载中…'),
+          ),
+        )
+      }
       const combo = data?.combinatorics
       if (!combo || !Array.isArray(combo.stages) || combo.stages.length === 0) {
-        return h('div', { className: 'oi-scroll', style: { color: C.sub, textAlign: 'center', paddingTop: 60 } }, '排列组合题库加载中…')
+        return h(
+          'div',
+          { className: 'oi-scroll' },
+          h(
+            'div',
+            { className: 'oi-wrap', style: { display: 'grid', gap: 14 } },
+            mathHeader,
+            h('div', { style: { color: C.sub, textAlign: 'center', paddingTop: 40 } }, '排列组合题库加载中…'),
+          ),
+        )
       }
       const stages = combo.stages
       const exam = combo.exam || { title: '第 7 关 · 闭卷 12 题综合测', passScore: 10, questions: [] }
@@ -16515,6 +16747,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'oi-wrap', style: { display: 'grid', gap: 14 } },
+          mathHeader,
           // Top hero card
           h(
             'div',
@@ -17048,6 +17281,11 @@ window.__ModuleLoader__.load({
       const isSyncing = st.busy === 'sync:git-sync' || st.busy === 'sync:all-ojs' || Boolean(sync?.running)
       const behindCount = Number(sync?.behindCount || 0)
       const hasUpgrade = Boolean(sync?.pluginUpdated || sync?.backendUpdated)
+      const isPostGesp8 = Boolean(data?.gesp8?.summary?.examPassed)
+      const gqRetestSum = data?.geoQuad?.summary || {}
+      const showGeoRetestBadge = Boolean(
+        isPostGesp8 && Number(gqRetestSum.retestTotal || 0) > 0 && Number(gqRetestSum.retestPassedCount || 0) < Number(gqRetestSum.retestTotal || 0),
+      )
 
       return h(
         'div',
@@ -17090,10 +17328,11 @@ window.__ModuleLoader__.load({
                 const dp = data?.dailyPlan
                 const ap = dp?.activePlan
                 const s = ap?.summary
-                if (!ap || !s?.requiredTotal) return '📅 今日任务'
-                if (dp.mode === 'today' && s.allRequiredDone) return '✓ 今日任务'
+                const dayLabel = isPostGesp8 ? '今日主训' : '今日任务'
+                if (!ap || !s?.requiredTotal) return `📅 ${dayLabel}`
+                if (dp.mode === 'today' && s.allRequiredDone) return `✓ ${dayLabel}`
                 const shortDate = String(ap.date || '').slice(5)
-                if (dp.mode === 'today') return `📅 今日任务 · ${s.requiredDone || 0}/${s.requiredTotal}`
+                if (dp.mode === 'today') return `📅 ${dayLabel} · ${s.requiredDone || 0}/${s.requiredTotal}`
                 if (dp.mode === 'upcoming') {
                   return dp.isTomorrow
                     ? `📅 明日任务 · ${s.requiredDone || 0}/${s.requiredTotal}`
@@ -17122,39 +17361,50 @@ window.__ModuleLoader__.load({
                   })
                 : null,
             ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: `oi-nav-btn ${st.tab === 'gesp8' ? 'oi-nav-btn-active' : ''}`,
-                onClick: () => setState({ tab: 'gesp8' }),
-              },
-              data?.gesp8?.summary && !data.gesp8.summary.examPassed
-                ? `🎯 八级冲刺 · ${data.gesp8.summary.daysLeft}天`
-                : '🎯 八级冲刺',
-            ),
+            !isPostGesp8
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: `oi-nav-btn ${st.tab === 'gesp8' ? 'oi-nav-btn-active' : ''}`,
+                    onClick: () => setState({ tab: 'gesp8' }),
+                  },
+                  data?.gesp8?.summary && !data.gesp8.summary.examPassed
+                    ? `🎯 八级冲刺 · ${data.gesp8.summary.daysLeft}天`
+                    : '🎯 八级冲刺',
+                )
+              : null,
             h(
               'button',
               {
                 type: 'button',
                 className: `oi-nav-btn ${st.tab === 'combinatorics' ? 'oi-nav-btn-active' : ''}`,
-                onClick: () => setState({ tab: 'combinatorics' }),
+                onClick: () =>
+                  setState(
+                    isPostGesp8 && showGeoRetestBadge && data?.geoQuad?.retestDueNow
+                      ? { tab: 'combinatorics', geoQuadScope: 'retest' }
+                      : { tab: 'combinatorics' },
+                  ),
               },
-              data?.combinatorics?.summary?.practiceTotal
-                ? data.combinatorics.summary.examPassed &&
-                  data.combinatorics.summary.practicePassed >= data.combinatorics.summary.practiceTotal
-                  ? '✓ 排列组合'
-                  : `🎲 排列组合 · ${data.combinatorics.summary.practicePassed || 0}/${data.combinatorics.summary.practiceTotal}`
-                : '🎲 排列组合',
+              isPostGesp8
+                ? showGeoRetestBadge
+                  ? `📐 数学短练 · ${gqRetestSum.retestPassedCount || 0}/${gqRetestSum.retestTotal}`
+                  : '📐 数学短练'
+                : data?.combinatorics?.summary?.practiceTotal
+                  ? data.combinatorics.summary.examPassed &&
+                    data.combinatorics.summary.practicePassed >= data.combinatorics.summary.practiceTotal
+                    ? '✓ 排列组合'
+                    : `🎲 排列组合 · ${data.combinatorics.summary.practicePassed || 0}/${data.combinatorics.summary.practiceTotal}`
+                  : '🎲 排列组合',
             ),
             h(
               'button',
               {
                 type: 'button',
-                className: `oi-nav-btn ${['problems', 'archive', 'practice'].includes(st.tab) ? 'oi-nav-btn-active' : ''}`,
+                className: `oi-nav-btn ${(['problems', 'archive', 'practice'].includes(st.tab) || (isPostGesp8 && st.tab === 'gesp8')) ? 'oi-nav-btn-active' : ''}`,
                 onClick: () => setState({ tab: st.lastLibraryTab || 'problems' }),
               },
-              '📚 题单与错题',
+              isPostGesp8 ? '📚 题单与归档' : '📚 题单与错题',
             ),
           ),
           h(
@@ -17319,7 +17569,7 @@ window.__ModuleLoader__.load({
             ? h(DailyPlanTab, { data, st })
             : st.tab === 'coach'
               ? h(CoachRoomTab, { data, st })
-            : st.tab === 'gesp8'
+            : !isPostGesp8 && st.tab === 'gesp8'
               ? h(Gesp8SprintTab, { data, st })
               : st.tab === 'combinatorics'
                 ? h(CombinatoricsTab, { data, st })
@@ -17370,6 +17620,17 @@ window.__ModuleLoader__.load({
                         },
                         '🧮 建模实验室（备用）',
                       ),
+                      isPostGesp8
+                        ? h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: `oi-nav-btn ${st.tab === 'gesp8' ? 'oi-nav-btn-active' : ''}`,
+                              onClick: () => setState({ tab: 'gesp8', lastLibraryTab: 'gesp8' }),
+                            },
+                            '🏛️ 八级归档',
+                          )
+                        : null,
                     ),
                   ),
                   st.tab === 'problems'
@@ -17378,9 +17639,11 @@ window.__ModuleLoader__.load({
                       : null
                     : st.tab === 'practice'
                       ? h(PracticeTab, { st })
-                      : data
-                        ? h(ArchiveTab, { data, st })
-                        : null,
+                      : st.tab === 'gesp8'
+                        ? h(Gesp8SprintTab, { data, st })
+                        : data
+                          ? h(ArchiveTab, { data, st })
+                          : null,
                 ),
 
         h(ReviewModal, { data, st }),
