@@ -5592,5 +5592,91 @@
         "verdicts": []
       }
     ]
+  },
+  {
+    "domain": "cpptrain",
+    "tid": "6b1c9c21138252a6d0e9bb52",
+    "kind": "course",
+    "rule": "course",
+    "title": "【A】第十五课",
+    "beginAt": "2026-12-13T10:00:00.000Z",
+    "endAt": "2027-02-01T15:59:00.000Z",
+    "startAt": "2026-12-27T06:58:12.431Z",
+    "progress": 0,
+    "dateSort": "2026-12-27T06:58:12.431Z",
+    "problems": [
+      {
+        "pid": "5379",
+        "title": "无限树上的站点",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5380",
+        "title": "翻转字串",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5381",
+        "title": "一维机器人",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5382",
+        "title": "图案匹配",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "4542",
+        "title": "投喂李十六",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "4543",
+        "title": "光路校准",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "1386",
+        "title": "Plant",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5397",
+        "title": "黑白地砖",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
   }
 ]
