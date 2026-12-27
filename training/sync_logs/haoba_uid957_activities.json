@@ -5524,5 +5524,73 @@
         "verdicts": []
       }
     ]
+  },
+  {
+    "domain": "cpptrain",
+    "tid": "6b28c7cc9d7fc683f21c754b",
+    "kind": "course",
+    "rule": "course",
+    "title": "26秋PJ第16次模拟",
+    "beginAt": "2026-12-20T16:00:00.000Z",
+    "endAt": "2027-02-01T15:59:00.000Z",
+    "startAt": "2026-12-27T01:27:54.487Z",
+    "progress": 0,
+    "dateSort": "2026-12-27T01:27:54.487Z",
+    "problems": [
+      {
+        "pid": "5421",
+        "title": "区间 AC 计数",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5422",
+        "title": "连续读书",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5423",
+        "title": "咖啡冲泡温度",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5424",
+        "title": "定和连续子段",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5425",
+        "title": "最值限定子段",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5426",
+        "title": "知识竞赛组队",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
   }
 ]
