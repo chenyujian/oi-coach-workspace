@@ -21,9 +21,9 @@
   "activeProbKey": "",
   "noteFullInjectedFor": {},
   "skipProblemContext": true,
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-27T10:10:14.260Z",
-  "updatedAt": "2026-12-27T11:37:38.823Z",
+  "updatedAt": "2026-12-27T11:47:31.175Z",
   "messages": [
     {
       "role": "user",
@@ -312,6 +312,20 @@
       "model": "gemini-helium-high",
       "duration": 37.9,
       "ts": "2026-12-27T11:37:38.823Z"
+    },
+    {
+      "role": "user",
+      "text": "看一下老师在讲什么。",
+      "attachments": [
+        {
+          "id": "vid-1798372046751-a0d18254.mp4",
+          "kind": "video",
+          "mime": "video/mp4",
+          "label": "2026-12-27 19-44-16.mp4",
+          "size": 6612974
+        }
+      ],
+      "ts": "2026-12-27T11:47:31.175Z"
     }
   ]
 }
