@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T12:01:33.765Z",
+  "updatedAt": "2026-12-28T12:03:03.800Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -1129,15 +1129,39 @@
         "firstIndependent": false,
         "askedCoachBeforeFirst": false,
         "firstErrorType": "sign_flip",
-        "lastErrorType": "",
         "passed": true,
+        "passedAt": "2026-12-28T12:01:33.765Z",
         "draft": {
           "points": [],
           "input": "-4/3",
           "direction": "down",
           "exprIdx": 1
-        },
-        "passedAt": "2026-12-28T12:01:33.765Z"
+        }
+      },
+      "gq-r1-c1": {
+        "attempts": 1,
+        "askedCoachBeforeFirst": false,
+        "passed": false,
+        "firstRaw": "[会画图但忘算斜边]",
+        "firstCorrect": false,
+        "firstIndependent": false,
+        "firstErrorType": "stuck_calc",
+        "lastErrorType": "stuck_calc",
+        "draft": {
+          "points": [
+            {
+              "x": -2,
+              "y": 4
+            },
+            {
+              "x": 3,
+              "y": -8
+            }
+          ],
+          "input": "",
+          "direction": "",
+          "exprIdx": null
+        }
       }
     },
     "stage1CompletedDate": "2026-12-15",
