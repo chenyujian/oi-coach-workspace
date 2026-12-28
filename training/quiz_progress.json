@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T12:01:16.336Z",
+  "updatedAt": "2026-12-28T12:01:33.765Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -1123,20 +1123,21 @@
     },
     "retest": {
       "gq-r1-c3": {
-        "attempts": 1,
-        "askedCoachBeforeFirst": false,
-        "passed": false,
+        "attempts": 2,
         "firstRaw": "down:4/3|expr=2",
         "firstCorrect": false,
         "firstIndependent": false,
+        "askedCoachBeforeFirst": false,
         "firstErrorType": "sign_flip",
-        "lastErrorType": "sign_flip",
+        "lastErrorType": "",
+        "passed": true,
         "draft": {
           "points": [],
-          "input": "4/3",
+          "input": "-4/3",
           "direction": "down",
-          "exprIdx": 2
-        }
+          "exprIdx": 1
+        },
+        "passedAt": "2026-12-28T12:01:33.765Z"
       }
     },
     "stage1CompletedDate": "2026-12-15",
