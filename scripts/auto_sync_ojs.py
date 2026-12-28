@@ -484,7 +484,20 @@ def scoped_git_push_if_changed(allow_commit: bool = True, allow_retry_unpublishe
         return f"git_busy_or_failed: {str(exc)[:120]}"
 
 
-def check_remote_sync_request(git_bin: str) -> str | None:
+def normalize_request_platform(raw: str | None) -> str:
+    s = str(raw or "").strip().lower()
+    if not s or "oilibaitian" in s or "李拜天" in s:
+        return "oilibaitian"
+    if "haoba" in s or "好吧" in s or "号爸" in s:
+        return "haoba"
+    if "atcoder" in s:
+        return "atcoder"
+    if s == "all" or "全部" in s:
+        return "all"
+    return "all"
+
+
+def check_remote_sync_request(git_bin: str) -> tuple[str, str] | None:
     """检查 origin/main 上是否有孩子端发出的新抓题请求，若无新请求立即返回 None。"""
     git_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     try:
@@ -521,14 +534,20 @@ def check_remote_sync_request(git_bin: str) -> str | None:
     last_handled = REQ_STATE.read_text(encoding="utf-8").strip() if REQ_STATE.exists() else ""
     if last_handled and req_at <= last_handled:
         return None
-    return req_at
+    return req_at, normalize_request_platform(req.get("platform"))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="四平台 OJ 自动增量同步总管")
     parser.add_argument("--git-push", action="store_true", help="检测到真实新提交数据时自动定向推送至 GitHub")
     parser.add_argument("--oilibaitian-only", action="store_true", help="仅快速增量抓取信奥李拜天（约 6~10 秒）")
-    parser.add_argument("--watch-request", action="store_true", help="按需哨兵：检查孩子端交卷请求后再触发李拜天快同步")
+    parser.add_argument(
+        "--platform",
+        choices=["all", "atcoder", "haoba", "oilibaitian"],
+        default=None,
+        help="定向快抓单个平台或全平台（默认按模式自动决定）",
+    )
+    parser.add_argument("--watch-request", action="store_true", help="按需哨兵：检查孩子端交卷请求后再触发对应平台快同步")
     args = parser.parse_args()
 
     py_std = resolve_python_for(False)
@@ -536,11 +555,13 @@ def main() -> int:
     git_bin = shutil.which("git") or "/usr/bin/git"
 
     new_req_at: str | None = None
+    req_platform: str | None = None
     if args.watch_request:
-        new_req_at = check_remote_sync_request(git_bin)
-        if not new_req_at:
+        req_hit = check_remote_sync_request(git_bin)
+        if not req_hit:
             return 0
-        print(f"⚡ 检测到孩子端按需同步请求 ({new_req_at})，立即启动李拜天快同步...")
+        new_req_at, req_platform = req_hit
+        print(f"⚡ 检测到孩子端按需同步请求 ({new_req_at}, platform={req_platform})，立即启动快同步...")
         st_dirty = subprocess.run(
             [git_bin, "status", "--porcelain", "--untracked-files=no"],
             cwd=str(REPO_ROOT),
@@ -560,7 +581,15 @@ def main() -> int:
                 capture_output=True,
                 check=False,
             )
-        args.oilibaitian_only = True
+
+    if args.oilibaitian_only:
+        target_platform = "oilibaitian"
+    elif args.platform:
+        target_platform = args.platform
+    elif req_platform:
+        target_platform = req_platform
+    else:
+        target_platform = "all"
 
     # 抓取前先快照已脏路径与各平台提交数，用于非回归拦截和保护本地改动
     pre_dirty_paths = get_dirty_paths(git_bin, RESTORABLE_DERIVED_PATHS)
@@ -576,11 +605,21 @@ def main() -> int:
     head_counts = head_platform_counts(git_bin, REPO_ROOT)
     baseline_counts = compute_durable_baseline(before_counts, head_counts, prev_report)
 
-    if args.oilibaitian_only:
+    if target_platform == "oilibaitian":
         steps = [
             run_step("信奥李拜天", [py_crypto, "scripts/fetch_oilibaitian.py", "--uid", "79", "--days", "30", "--incremental"], timeout=90),
         ]
         cache_platform = "oilibaitian"
+    elif target_platform == "haoba":
+        steps = [
+            run_step("好吧平台", [py_crypto, "scripts/fetch_haoba.py", "sync", "--domains", "cpptrain,Cpp2023", "--days", "60"], timeout=150),
+        ]
+        cache_platform = "haoba"
+    elif target_platform == "atcoder":
+        steps = [
+            run_step("AtCoder", [py_std, "scripts/fetch_atcoder.py", "--user", "chenyanxu", "--days", "30"], timeout=45),
+        ]
+        cache_platform = "atcoder"
     else:
         steps = [
             run_step("AtCoder", [py_std, "scripts/fetch_atcoder.py", "--user", "chenyanxu", "--days", "30"], timeout=45),
@@ -681,13 +720,19 @@ def main() -> int:
 
     step_by_label = {s["label"]: s for s in steps}
     timeline_ok = bool(step_by_label.get("重建跨站时间线", {}).get("ok"))
-    oili_ok = bool(step_by_label.get("信奥李拜天", {}).get("ok"))
+    single_label_map = {
+        "oilibaitian": "信奥李拜天",
+        "haoba": "好吧平台",
+        "atcoder": "AtCoder",
+    }
     git_failed = git_result.startswith(("push_failed", "fetch_failed", "git_busy", "git_status_failed"))
     git_not_published = git_failed or git_result.startswith(("deferred", "pull_skipped"))
-    if args.oilibaitian_only:
-        core_ok = oili_ok and timeline_ok and not git_failed
+    if target_platform in single_label_map:
+        target_ok = bool(step_by_label.get(single_label_map[target_platform], {}).get("ok"))
+        core_ok = target_ok and timeline_ok and not git_failed
     else:
         any_platform_ok = any(platform_status.get(lbl, {}).get("status") == "ok" for lbl in PLATFORM_RECORD_FILES)
+        target_ok = any_platform_ok
         core_ok = timeline_ok and any_platform_ok and not git_failed
     any_step_failed = (
         any(s.get("status") != "ok" for s in steps)
@@ -703,7 +748,7 @@ def main() -> int:
         run_status = "success" if has_new_submissions else "no_change"
 
     # 按需抓题请求仅在核心抓取+时间线+（若启用推送则已真正推送/无新数据而非延期）成功后才落盘标记为已处理
-    if new_req_at and oili_ok and timeline_ok and (not args.git_push or not git_not_published):
+    if new_req_at and target_ok and timeline_ok and (not args.git_push or not git_not_published):
         REQ_STATE.parent.mkdir(parents=True, exist_ok=True)
         REQ_STATE.write_text(new_req_at + "\n", encoding="utf-8")
 

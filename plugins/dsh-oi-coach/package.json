@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.8.1：彻底清理教练室考后八级客观/冲刺残余卡片，并修复「毒代码找茬」预览框代码被压扁和横向裁切的问题（新增行号与自动换行）。",
+  "description": "麒麒 OI 学习台 v1.8.2：编程题新增「🔄 刚交完？拉成绩」一键抓分并打通好吧/AtCoder/李拜天按需快抓，同时彻底清理教练室考后八级残余提示并修复毒代码找茬预览框截断。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

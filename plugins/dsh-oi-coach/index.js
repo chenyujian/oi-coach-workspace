@@ -4693,6 +4693,8 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
       estMinutes,
       required,
       checkType,
+      ...(checkType === 'oj_ac' && check.pid ? { checkPid: String(check.pid).trim() } : {}),
+      ...(checkType === 'oj_ac' && check.platform ? { checkPlatform: String(check.platform).trim() } : {}),
       action,
       done,
       statusTag,
@@ -8692,13 +8694,28 @@ export function apply(ctx, config) {
         args = [...py.prefixArgs, 'scripts/build_timeline.py']
       } else if (action === 'request-oj-sync') {
         const cleanPid = String(body?.pid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)
+        const rawPlat = String(body?.platform || '').trim().toLowerCase()
+        const normPlatform = (() => {
+          if (rawPlat.includes('haoba') || rawPlat.includes('好吧') || rawPlat.includes('号爸')) return 'haoba'
+          if (rawPlat.includes('atcoder') || (!rawPlat && /^(?:abc|arc|agc)\d+/i.test(cleanPid))) return 'atcoder'
+          if (rawPlat === 'all' || rawPlat.includes('全部')) return 'all'
+          if (rawPlat.includes('oilibaitian') || rawPlat.includes('李拜天')) return 'oilibaitian'
+          return 'oilibaitian'
+        })()
+        const platLabelMap = {
+          oilibaitian: '信奥李拜天',
+          haoba: '好吧平台',
+          atcoder: 'AtCoder',
+          all: '四平台 OJ',
+        }
+        const platLabel = platLabelMap[normPlatform] || 'OJ'
         const requestedAt = new Date().toISOString()
         if (isChildPlatform) {
           const reqPath = path.join(workspace, 'training', 'oj_sync_request.json')
           await fs.mkdir(path.dirname(reqPath), { recursive: true })
           await fs.writeFile(
             reqPath,
-            JSON.stringify({ requestedAt, pid: cleanPid, platform: 'oilibaitian', reason: 'student-submit' }, null, 2) + '\n',
+            JSON.stringify({ requestedAt, pid: cleanPid, platform: normPlatform, reason: 'student-submit' }, null, 2) + '\n',
             'utf8',
           )
           await runSilentBackgroundSync('oj-request')
@@ -8707,10 +8724,11 @@ export function apply(ctx, config) {
             {
               ok: true,
               action,
+              platform: normPlatform,
               immediate: false,
               requestedAt,
               sync: syncState,
-              output: '已通知 Mac 端立刻抓取最新成绩，约 20~40 秒自动解锁！',
+              output: `已通知 Mac 端立刻抓取【${platLabel}】最新成绩，约 20~60 秒自动刷新！`,
             },
             200,
           )
@@ -8721,11 +8739,11 @@ export function apply(ctx, config) {
           try {
             const out = await runHiddenExecFile(
               py.cmd,
-              [...py.prefixArgs, 'scripts/auto_sync_ojs.py', '--oilibaitian-only', '--git-push'],
+              [...py.prefixArgs, 'scripts/auto_sync_ojs.py', '--platform', normPlatform, '--git-push'],
               {
                 cwd: workspace,
                 env: execEnv,
-                timeout: 120_000,
+                timeout: normPlatform === 'oilibaitian' || normPlatform === 'atcoder' ? 120_000 : 210_000,
                 maxBuffer: 4 * 1024 * 1024,
               },
             )
@@ -8735,12 +8753,12 @@ export function apply(ctx, config) {
             syncState.lastResult = repStatus === 'partial' ? 'partial' : 'ok'
             syncState.lastMessage =
               repStatus === 'partial'
-                ? '信奥李拜天已刷新（部分附属步骤有告警）'
-                : '信奥李拜天最新提交与错题已刷新'
+                ? `${platLabel}已刷新（部分附属步骤有告警）`
+                : `${platLabel}最新提交与成绩已刷新`
             return out
           } catch (err) {
             syncState.lastResult = 'error'
-            syncState.lastMessage = `信奥李拜天快同步失败：${err?.message || err}`
+            syncState.lastMessage = `${platLabel}快同步失败：${err?.message || err}`
             throw err
           } finally {
             syncState.running = false
@@ -8751,6 +8769,7 @@ export function apply(ctx, config) {
           {
             ok: true,
             action,
+            platform: normPlatform,
             immediate: true,
             requestedAt,
             sync: syncState,

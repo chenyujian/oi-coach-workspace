@@ -4071,9 +4071,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.8.1, stale wording cleanup & v1.8.1..v1.6.19 assertions
+      // 5. Version 1.8.2, stale wording cleanup & v1.8.2..v1.6.19 assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.8.1', 'package.json version must be 1.8.1')
+      assert.equal(pkgJson.version, '1.8.2', 'package.json version must be 1.8.2')
       assert.ok(
         Array.isArray(pkgJson.files) &&
           pkgJson.files.includes('gesp8_objective_meta.json') &&
@@ -4087,7 +4087,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.8.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.8.1 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.8.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.8.2 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4122,7 +4122,7 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.8.1'",
+        "APP_VERSION = '1.8.2'",
         '八级客观卷全量错题诊断',
         '✅ 这步听懂了，继续',
         'apply_plan',
@@ -5694,15 +5694,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.8.1
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.8.1'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.8.1 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.8.2
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.8.2'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.8.2 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.8.1'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.8.1 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.8.2'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.8.2 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -15022,6 +15022,26 @@ await test('v1.8.0 post-GESP8 transition (4-tab UI, archive, daily plan, calm co
         clientCode.includes('numberFencedCodeLines') &&
         clientCode.includes("chat.subMode === 'daily-modeling' ? 'min(56vh, 520px)'"),
       'client.js must include v1.8.1 preview-card anti-clipping CSS, flexShrink:0 height budget & numbered code lines',
+    )
+
+    // v1.8.2 regression: programming oj_ac items expose checkPid/checkPlatform & UI provides score-fetch buttons across DailyPlanTab + ProblemsTab
+    const hbEval = pluginMod.evaluateDailyPlanData(preExamPlanDoc, { todayStr: '2026-12-27', data: postData, solved: [], allSubs: [], quizProgress: {}, isChildPlatform: true })
+    const hbItem = hbEval.activePlan.items.find((i) => i.checkType === 'oj_ac')
+    assert.equal(hbItem?.checkPid, '5383', 'evaluateDailyPlanData must expose checkPid for oj_ac items')
+    assert.equal(hbItem?.checkPlatform, '好吧', 'evaluateDailyPlanData must expose checkPlatform for oj_ac items')
+    assert.ok(
+      clientCode.includes('🔄 刚交完？拉成绩') &&
+        clientCode.includes('🔄 拉取今日编程成绩') &&
+        clientCode.includes('🔄 刚 AC？拉最新编程成绩') &&
+        clientCode.includes('inferOjSyncPlatform'),
+      'client.js must expose v1.8.2 programming score-fetch buttons & platform inference',
+    )
+    const autoSyncPySrc = await fs.readFile(path.join(REPO_ROOT, 'scripts', 'auto_sync_ojs.py'), 'utf8')
+    assert.ok(
+      autoSyncPySrc.includes('normalize_request_platform') &&
+        autoSyncPySrc.includes('"--platform"') &&
+        autoSyncPySrc.includes('target_platform == "haoba"'),
+      'auto_sync_ojs.py must support multi-platform on-demand watch-request syncing (haoba/atcoder/oilibaitian/all)',
     )
 
     // Math Short-Drill defaults to due GeoQuad retest and can switch to Combinatorics

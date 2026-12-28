@@ -5,8 +5,15 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.8.1'
+    const APP_VERSION = '1.8.2'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.8.2',
+        date: '2026-12-28',
+        items: [
+          '🔄 采纳麒麒建议：编程题正式上线「🔄 刚交完？拉成绩」一键抓分！① 「今日主训」每张未完成编程题卡片与页面顶部都新增拉成绩按钮，「题单与归档」顶部也同步加上「🔄 刚 AC？拉最新编程成绩」；② 后台 30 秒按需抓题哨兵全面升级支持好吧、AtCoder、信奥李拜天与全平台定向快抓，交完 AC 不用再干等 2 小时，自动轮询点亮绿勾！',
+        ],
+      },
       {
         version: 'v1.8.1',
         date: '2026-12-28',
@@ -3744,24 +3751,49 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function requestOjUnlockSync(pid = '', label = '最新成绩', extraWatchPids = []) {
+    function inferOjSyncPlatform(rawPlatform = '', pid = '') {
+      const s = String(rawPlatform || '').trim().toLowerCase()
+      const p = String(pid || '').trim()
+      if (s.includes('haoba') || s.includes('好吧') || s.includes('号爸')) return 'haoba'
+      if (s.includes('atcoder') || (!s && /^(?:abc|arc|agc)\d+/i.test(p))) return 'atcoder'
+      if (s === 'all' || s.includes('全部')) return 'all'
+      if (s.includes('oilibaitian') || s.includes('李拜天')) return 'oilibaitian'
+      return 'oilibaitian'
+    }
+
+    async function requestOjUnlockSync(pid = '', label = '最新成绩', extraWatchPids = [], opts = {}) {
       stopOjUnlockPolling()
       const myEpoch = ojUnlockEpoch
       const isAlive = () => myEpoch === ojUnlockEpoch
       const targetPid = String(pid || '').trim()
+      const reqPlatform = inferOjSyncPlatform(opts?.platform, targetPid)
+      const isProgramming = Boolean(opts?.isProgramming)
       const watchPids = [...new Set([targetPid, ...(Array.isArray(extraWatchPids) ? extraWatchPids : [])].map((x) => String(x || '').trim()).filter(Boolean))]
       const readSinglePid = (ovData, qPid) => {
         if (!qPid || !ovData) return { found: false, attempts: 0, solved: false }
+        const qLower = qPid.toLowerCase()
+        const planItems = Array.isArray(ovData?.dailyPlan?.activePlan?.items) ? ovData.dailyPlan.activePlan.items : []
+        const dpHit = planItems.find(
+          (it) =>
+            it?.checkType === 'oj_ac' &&
+            (String(it.checkPid || '').trim().toLowerCase() === qLower ||
+              String(it.action?.pid || '').trim().toLowerCase() === qLower),
+        )
+        if (dpHit) {
+          const mAtt = String(dpHit.progressText || '').match(/已提交\s*(\d+)\s*次/)
+          const att = mAtt ? Number(mAtt[1]) || 0 : dpHit.done ? 1 : 0
+          return { found: true, attempts: att, solved: Boolean(dpHit.done) }
+        }
         const papers = Array.isArray(ovData?.gesp8?.objectivePapers) ? ovData.gesp8.objectivePapers : []
-        const pHit = papers.find((x) => String(x.pid) === qPid)
+        const pHit = papers.find((x) => String(x.pid).toLowerCase() === qLower)
         if (pHit) return { found: true, attempts: Number(pHit.attempts || 0) || 0, solved: Boolean(pHit.solved) }
         const quadProbs = (Array.isArray(ovData?.gesp8?.quadrants) ? ovData.gesp8.quadrants : []).flatMap((q) => (Array.isArray(q?.items) ? q.items : []))
-        const qHit = quadProbs.find((x) => String(x.pid) === qPid)
+        const qHit = quadProbs.find((x) => String(x.pid).toLowerCase() === qLower)
         if (qHit) return { found: true, attempts: Number(qHit.attempts || 0) || 0, solved: Boolean(qHit.solved) }
         const suites = Array.isArray(ovData?.gesp8?.mockSuites) ? ovData.gesp8.mockSuites : []
         for (const ms of suites) {
           for (const sl of [ms?.obj, ms?.t1, ms?.t2]) {
-            if (sl && String(sl.pid) === qPid) {
+            if (sl && String(sl.pid).toLowerCase() === qLower) {
               const att = Number(sl.historicalAttempts ?? sl.attempts ?? 0) || 0
               const slv = Boolean(sl.historicalSolved ?? sl.solved)
               return { found: true, attempts: att, solved: slv }
@@ -3769,17 +3801,21 @@ window.__ModuleLoader__.load({
           }
         }
         const hwProbs = Array.isArray(ovData?.latestHomework?.problems) ? ovData.latestHomework.problems : []
-        const hHit = hwProbs.find((x) => String(x.pid) === qPid)
+        const hHit = hwProbs.find((x) => String(x.pid).toLowerCase() === qLower)
         if (hHit) return { found: true, attempts: Number(hHit.attempts || 0) || 0, solved: Boolean(hHit.solved) }
         return { found: false, attempts: 0, solved: false }
       }
       const baselineMap = new Map(watchPids.map((wp) => [wp, readSinglePid(state.data, wp)]))
+      const baselineTotals = {
+        submissions: Number(state.data?.totals?.submissions || 0) || 0,
+        uniqueAc: Number(state.data?.totals?.uniqueAc || 0) || 0,
+      }
       setState({ busy: 'sync:request-oj-sync', error: null, notice: null })
       try {
         const res = await fetchJson(`${API}/sync`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action: 'request-oj-sync', pid: targetPid }),
+          body: JSON.stringify({ action: 'request-oj-sync', pid: targetPid, platform: reqPlatform }),
         })
         if (!isAlive()) return
         if (res.immediate) {
@@ -3787,19 +3823,29 @@ window.__ModuleLoader__.load({
           await loadOverview()
           return
         }
+        const etaHint = reqPlatform === 'haoba' || reqPlatform === 'all' ? '30~60' : '20~40'
         setState({
           busy: null,
-          notice: { text: `📡 已通知 Mac 抓【${label}】最新成绩，约 20~40 秒自动轮询解锁…` },
+          notice: { text: `📡 已通知 Mac 抓【${label}】最新成绩，约 ${etaHint} 秒自动轮询刷新…` },
         })
         const checkPidUnlocked = (ovData) => {
-          if (watchPids.length === 0 || !ovData) return false
-          return watchPids.some((wp) => {
-            const base = baselineMap.get(wp) || { attempts: 0, solved: false }
-            const cur = readSinglePid(ovData, wp)
-            if (base.attempts === 0 && !base.solved) return cur.attempts > 0 || cur.solved
-            return cur.attempts > base.attempts || (!base.solved && cur.solved)
-          })
+          if (!ovData) return false
+          const curSubs = Number(ovData?.totals?.submissions || 0) || 0
+          const curAc = Number(ovData?.totals?.uniqueAc || 0) || 0
+          if (watchPids.length === 0) {
+            return curSubs > baselineTotals.submissions || curAc > baselineTotals.uniqueAc
+          }
+          return (
+            watchPids.some((wp) => {
+              const base = baselineMap.get(wp) || { attempts: 0, solved: false }
+              const cur = readSinglePid(ovData, wp)
+              if (base.attempts === 0 && !base.solved) return cur.attempts > 0 || cur.solved
+              return cur.attempts > base.attempts || (!base.solved && cur.solved)
+            }) ||
+            (isProgramming && (curSubs > baselineTotals.submissions || curAc > baselineTotals.uniqueAc))
+          )
         }
+        const maxRounds = reqPlatform === 'haoba' || reqPlatform === 'all' ? 8 : 6
         let round = 0
         const schedulePoll = () => {
           if (!isAlive()) return
@@ -3823,14 +3869,20 @@ window.__ModuleLoader__.load({
             if (!isAlive()) return
             if (pollOk && checkPidUnlocked(state.data)) {
               stopOjUnlockPolling()
-              setState({ notice: { text: `🎉 【${label}】成绩已同步解锁，现在可以逐题慢放复盘啦！` } })
+              setState({
+                notice: {
+                  text: isProgramming
+                    ? `🎉 【${label}】最新编程成绩已同步刷新！`
+                    : `🎉 【${label}】成绩已同步解锁，现在可以逐题慢放复盘啦！`,
+                },
+              })
               return
             }
-            if (round < 6) {
+            if (round < maxRounds) {
               schedulePoll()
             } else {
               stopOjUnlockPolling()
-              setState({ notice: { text: `⏳ 【${label}】暂未收到新成绩入库，请确认已交卷后稍等再点一次刷新。` } })
+              setState({ notice: { text: `⏳ 【${label}】暂未收到新成绩入库，请确认已提交后稍等再点一次刷新。` } })
             }
           }, 12_000)
           ojUnlockPollTimer.unref?.()
@@ -6157,11 +6209,11 @@ window.__ModuleLoader__.load({
                 `隔月旧题重斩（${retention.length}）`,
               ),
             ),
-            st.problemSubTab === 'unsolved'
-              ? h(
-                  'div',
-                  { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                  ...platforms.map((pl) =>
+            h(
+              'div',
+              { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
+              st.problemSubTab === 'unsolved'
+                ? platforms.map((pl) =>
                     h(
                       'button',
                       {
@@ -6172,9 +6224,24 @@ window.__ModuleLoader__.load({
                       },
                       pl === 'ALL' ? '全部平台' : pl,
                     ),
-                  ),
-                )
-              : h('span', { style: { fontSize: 12.5, color: C.sub } }, '挑出 1~5 个月前高摩擦旧题，3 分钟口述检验是否真记住'),
+                  )
+                : h('span', { style: { fontSize: 12.5, color: C.sub } }, '挑出 1~5 个月前高摩擦旧题，3 分钟口述检验是否真记住'),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'oi-btn',
+                  style: { padding: '5px 11px', fontSize: 12, borderColor: C.accent, color: C.accent },
+                  disabled: Boolean(st.busy),
+                  onClick: () => {
+                    const plat = st.platformFilter && st.platformFilter !== 'ALL' ? st.platformFilter : 'all'
+                    const lbl = plat === 'all' ? '全平台编程成绩' : `${plat}最新成绩`
+                    void requestOjUnlockSync('', lbl, [], { platform: plat, isProgramming: true })
+                  },
+                },
+                st.busy === 'sync:request-oj-sync' ? '⏳ 抓成绩中…' : '🔄 刚 AC？拉最新编程成绩',
+              ),
+            ),
           ),
 
           // Problem cards
@@ -9364,6 +9431,26 @@ window.__ModuleLoader__.load({
                         '🔄 刚交完卷？拉最新分',
                       )
                     : null,
+                  item.checkType === 'oj_ac' && !item.done
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'oi-btn',
+                          style: { padding: '6px 10px', fontSize: 12, borderColor: C.accent, color: C.accent },
+                          disabled: Boolean(st.busy),
+                          onClick: () => {
+                            const progPid = String(item.checkPid || act.pid || '').trim()
+                            const progPlat = item.checkPlatform || inferOjSyncPlatform(item.title, progPid)
+                            void requestOjUnlockSync(progPid, item.title || `#${progPid}`, [], {
+                              platform: progPlat,
+                              isProgramming: true,
+                            })
+                          },
+                        },
+                        st.busy === 'sync:request-oj-sync' ? '⏳ 拉成绩中…' : '🔄 刚交完？拉成绩',
+                      )
+                    : null,
                 ),
           ),
         )
@@ -9444,6 +9531,28 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                (() => {
+                  const pendingProgItems = (activePlan.items || []).filter((it) => it?.checkType === 'oj_ac' && !it.done)
+                  if (pendingProgItems.length === 0) return null
+                  const progPids = pendingProgItems.map((it) => String(it.checkPid || it.action?.pid || '').trim()).filter(Boolean)
+                  const progPlats = [...new Set(pendingProgItems.map((it) => inferOjSyncPlatform(it.checkPlatform || it.title, it.checkPid || it.action?.pid)))]
+                  const batchPlat = progPlats.length === 1 ? progPlats[0] : 'all'
+                  return h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-btn',
+                      style: { fontSize: 12.5, padding: '6px 11px', borderColor: C.accent, color: C.accent },
+                      disabled: Boolean(st.loading || st.busy),
+                      onClick: () =>
+                        void requestOjUnlockSync(progPids[0] || '', '今日编程成绩', progPids.slice(1), {
+                          platform: batchPlat,
+                          isProgramming: true,
+                        }),
+                    },
+                    st.busy === 'sync:request-oj-sync' ? '⏳ 拉成绩中…' : '🔄 拉取今日编程成绩',
+                  )
+                })(),
                 h(
                   'button',
                   {
