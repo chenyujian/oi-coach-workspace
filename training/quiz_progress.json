@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T12:04:44.277Z",
+  "updatedAt": "2026-12-28T12:05:11.921Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -1145,8 +1145,8 @@
         "firstIndependent": false,
         "askedCoachBeforeFirst": false,
         "firstErrorType": "stuck_calc",
-        "lastErrorType": "",
         "passed": true,
+        "passedAt": "2026-12-28T12:04:44.277Z",
         "draft": {
           "points": [
             {
@@ -1161,8 +1161,56 @@
           "input": "13",
           "direction": "",
           "exprIdx": null
-        },
-        "passedAt": "2026-12-28T12:04:44.277Z"
+        }
+      },
+      "gq-r1-c2": {
+        "attempts": 1,
+        "askedCoachBeforeFirst": false,
+        "passed": true,
+        "firstRaw": "7",
+        "firstCorrect": true,
+        "firstIndependent": true,
+        "lastErrorType": "",
+        "passedAt": "2026-12-28T12:05:11.921Z",
+        "draft": {
+          "points": [
+            {
+              "x": -2,
+              "y": 4
+            },
+            {
+              "x": -2,
+              "y": 3
+            },
+            {
+              "x": -2,
+              "y": 2
+            },
+            {
+              "x": -2,
+              "y": 1
+            },
+            {
+              "x": -2,
+              "y": 0
+            },
+            {
+              "x": -1,
+              "y": 0
+            },
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 0
+            }
+          ],
+          "input": "7",
+          "direction": "",
+          "exprIdx": null
+        }
       }
     },
     "stage1CompletedDate": "2026-12-15",
