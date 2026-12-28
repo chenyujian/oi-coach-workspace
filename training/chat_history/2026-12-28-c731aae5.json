@@ -1,0 +1,42 @@
+{
+  "id": "2026-12-28-c731aae5",
+  "title": "5 分钟建模 · Day 17 毒代码找茬 ①：站牌建表 7 行查错",
+  "mode": "coach",
+  "subMode": "daily-modeling",
+  "dailyModelingId": "dm-w5",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": false,
+  "createdAt": "2026-12-28T12:05:19.243Z",
+  "updatedAt": "2026-12-28T12:05:54.109Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "开始 5 分钟无代码建模打卡【Day 17 · 毒代码找茬 ①：站牌建表 7 行查错】：请直接把这道纸笔题摊开，我用演草纸算完报出算式和理由（不写代码）！",
+      "ts": "2026-12-28T12:05:19.243Z"
+    },
+    {
+      "role": "assistant",
+      "text": "⏱️ Day 17 · 第 1 关：毒代码找茬！\n\n麒麒，拿出演草纸，今天你当裁判。\n① 指出第几行有错，混淆了哪两个角色？\n② 自造 2 个站牌、1 条边，手算出具体数值，判断是 RE 还是 WA，并用一句话说明理由。",
+      "model": "gpt-6.3-astra",
+      "duration": 34.5,
+      "ts": "2026-12-28T12:05:54.109Z"
+    }
+  ],
+  "codexThreadId": "01a2bc8a-749f-7ca0-8ac7-de28bf88df44",
+  "codexThreadHostTag": "8c6976e5",
+  "codexThreadMsgCount": 2,
+  "codexThreadScope": {
+    "mode": "coach",
+    "subMode": "daily-modeling",
+    "problemKey": "",
+    "attemptId": "",
+    "policyVersion": 1,
+    "contextScope": "coach",
+    "memoryGenerationId": ""
+  }
+}
