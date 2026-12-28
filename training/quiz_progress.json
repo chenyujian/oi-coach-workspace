@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T12:03:03.800Z",
+  "updatedAt": "2026-12-28T12:04:44.277Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -1139,14 +1139,14 @@
         }
       },
       "gq-r1-c1": {
-        "attempts": 1,
-        "askedCoachBeforeFirst": false,
-        "passed": false,
+        "attempts": 2,
         "firstRaw": "[会画图但忘算斜边]",
         "firstCorrect": false,
         "firstIndependent": false,
+        "askedCoachBeforeFirst": false,
         "firstErrorType": "stuck_calc",
-        "lastErrorType": "stuck_calc",
+        "lastErrorType": "",
+        "passed": true,
         "draft": {
           "points": [
             {
@@ -1158,10 +1158,11 @@
               "y": -8
             }
           ],
-          "input": "",
+          "input": "13",
           "direction": "",
           "exprIdx": null
-        }
+        },
+        "passedAt": "2026-12-28T12:04:44.277Z"
       }
     },
     "stage1CompletedDate": "2026-12-15",
