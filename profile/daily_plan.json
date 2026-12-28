@@ -607,6 +607,134 @@
           }
         }
       ]
+    },
+    {
+      "date": "2026-12-28",
+      "title": "周一 OI 主训单：数学短练热身 + 好吧 26秋PJ第16次模拟（约 90 分钟）",
+      "subtitle": "先用 15 分钟清完数学短练，再专心攻克好吧「26秋PJ第16次模拟」前 2~3 题；每完成一项系统自动点亮绿勾！",
+      "timeWindow": "今日 1.5 小时专注主训",
+      "targetNote": "几何隔天换图复测（3 张）+ 毒代码找茬 ①（4 分钟）+ 好吧 26秋PJ第16次模拟 T1 #5421 & T2 #5422（有余力冲 T3 #5423 / T4 #5424）",
+      "items": [
+        {
+          "id": "2026-12-28-geo-retest",
+          "order": 1,
+          "title": "数学短练 ①：看图读式｜隔天换图复测（3 张新图 · 约 10 分钟）",
+          "subtitle": "先做无代码数学热身，一口气把隔天换图复测清成 3/3 稳过关",
+          "category": "geo",
+          "estMinutes": 10,
+          "required": true,
+          "check": {
+            "type": "geo_quad_retest"
+          },
+          "action": {
+            "kind": "geo_quad",
+            "scope": "retest",
+            "label": "📐 开始换图复测 →"
+          }
+        },
+        {
+          "id": "2026-12-28-dmw5",
+          "order": 2,
+          "title": "数学短练 ②：毒代码找茬 ①（站牌建表 7 行查错 · 4 分钟）",
+          "subtitle": "当一次代码裁判揪出越界与初始化暗雷，提醒今天写题交卷前先查边界",
+          "category": "modeling",
+          "estMinutes": 5,
+          "required": true,
+          "check": {
+            "type": "daily_modeling",
+            "cardId": "dm-w5"
+          },
+          "action": {
+            "kind": "daily_modeling",
+            "cardId": "dm-w5",
+            "label": "🔍 4 分钟毒代码找茬 →"
+          }
+        },
+        {
+          "id": "2026-12-28-hb5421",
+          "order": 3,
+          "title": "好吧 26秋PJ第16次模拟 T1：#5421 区间 AC 计数",
+          "subtitle": "先在好吧模拟赛页独立读题、演草纸手模 10 分钟再写码；连 WA 2 次即停交本地小数据排错，真卡住再进教练室",
+          "category": "coding",
+          "estMinutes": 30,
+          "required": true,
+          "check": {
+            "type": "oj_ac",
+            "pid": "5421",
+            "platform": "好吧(cpptrain)"
+          },
+          "action": {
+            "kind": "coach_problem",
+            "pid": "5421",
+            "title": "26秋PJ第16次模拟 T1 · 5421 区间 AC 计数",
+            "prompt": "攻克好吧 26秋PJ第16次模拟 T1【#5421 区间 AC 计数】",
+            "label": "💬 卡题进教练室 #5421 →"
+          }
+        },
+        {
+          "id": "2026-12-28-hb5422",
+          "order": 4,
+          "title": "好吧 26秋PJ第16次模拟 T2：#5422 连续读书",
+          "subtitle": "同样先独立演草纸手模 10 分钟、确认数据范围与数组大小再提交；过题后记得挑 1 道有收获的题存 3 行秘籍卡",
+          "category": "coding",
+          "estMinutes": 35,
+          "required": true,
+          "check": {
+            "type": "oj_ac",
+            "pid": "5422",
+            "platform": "好吧(cpptrain)"
+          },
+          "action": {
+            "kind": "coach_problem",
+            "pid": "5422",
+            "title": "26秋PJ第16次模拟 T2 · 5422 连续读书",
+            "prompt": "攻克好吧 26秋PJ第16次模拟 T2【#5422 连续读书】",
+            "label": "💬 卡题进教练室 #5422 →"
+          }
+        },
+        {
+          "id": "2026-12-28-hb5423",
+          "order": 5,
+          "title": "【冲刺加餐】好吧 26秋PJ第16次模拟 T3：#5423 咖啡冲泡温度",
+          "subtitle": "前两题做完时间充裕再开；绝不为了赶进度盲交，连 WA 2 次先本地 cout 抓虫",
+          "category": "coding",
+          "estMinutes": 25,
+          "required": false,
+          "check": {
+            "type": "oj_ac",
+            "pid": "5423",
+            "platform": "好吧(cpptrain)"
+          },
+          "action": {
+            "kind": "coach_problem",
+            "pid": "5423",
+            "title": "26秋PJ第16次模拟 T3 · 5423 咖啡冲泡温度",
+            "prompt": "攻克好吧 26秋PJ第16次模拟 T3【#5423 咖啡冲泡温度】",
+            "label": "💬 卡题进教练室 #5423 →"
+          }
+        },
+        {
+          "id": "2026-12-28-hb5424",
+          "order": 6,
+          "title": "【冲刺加餐】好吧 26秋PJ第16次模拟 T4：#5424 定和连续子段",
+          "subtitle": "今天状态极佳且时间还有余量再挑战；做不完留到下次，不硬熬",
+          "category": "coding",
+          "estMinutes": 25,
+          "required": false,
+          "check": {
+            "type": "oj_ac",
+            "pid": "5424",
+            "platform": "好吧(cpptrain)"
+          },
+          "action": {
+            "kind": "coach_problem",
+            "pid": "5424",
+            "title": "26秋PJ第16次模拟 T4 · 5424 定和连续子段",
+            "prompt": "攻克好吧 26秋PJ第16次模拟 T4【#5424 定和连续子段】",
+            "label": "💬 卡题进教练室 #5424 →"
+          }
+        }
+      ]
     }
   ]
 }
