@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.8.0'
+    const APP_VERSION = '1.8.1'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.8.1',
+        date: '2026-12-28',
+        items: [
+          '🧹 采纳麒麒建议：彻底清理教练室首页考后的 GESP 八级残余提示与「Step 1 八级客观题攻坚」大卡片（考完后不再反复催刷 44/50 客观卷，历史记录仍在「题单与归档 → 八级归档」里安静留存）。',
+          '🔍 采纳麒麒建议：修复「毒代码找茬 / 5 分钟建模」顶部预览框代码只露出一半、长注释行横向被裁切的问题——预览框现已放大并禁止被聊天区压扁、长行自动换行且给毒代码自动标上 `1 | 2 | ...` 行号，一眼看全全部代码！',
+        ],
+      },
       {
         version: 'v1.8.0',
         date: '2026-12-27',
@@ -1238,8 +1246,15 @@ window.__ModuleLoader__.load({
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 13px;
         line-height: 1.55;
+        max-width: 100%;
+        box-sizing: border-box;
         overflow-x: auto;
         white-space: pre;
+      }
+      .oi-preview-card .oi-code-block {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        word-break: break-word;
       }
     
       .oi-coach-layout {
@@ -5878,9 +5893,11 @@ window.__ModuleLoader__.load({
     function existingReview(data, entries, renderCard) {
       const rc = data.reviewCenter
       if (!rc || rc.unavailable || rc.blocked || rc.served || rc.mainId || rc.raceId) return null
+      const examPassed = Boolean(data?.gesp8?.summary?.examPassed)
       const gq = data.geoQuad
       const geo = gq?.retestDueNow && gq.retestCards?.find(c => c.id === gq.recommendedRetestId && !c.passed)
       const candidates = entries.filter(({ item: i }) => i.dueNow && i.dueDate && !i.waitingAc &&
+        !(examPassed && i.isObjective) &&
         (i.isObjective ? i.objSummary?.attempts && !i.objSummary?.wrongDetailPending : i.ojSolved && !rc.writes))
       candidates.sort((a, b) => a.item.dueDate.localeCompare(b.item.dueDate) || a.item.id.localeCompare(b.item.id))
       const next = candidates[0]
@@ -8360,19 +8377,27 @@ window.__ModuleLoader__.load({
       })
     }
 
+    function numberFencedCodeLines(mdText) {
+      return String(mdText || '').replace(/```([a-zA-Z0-9_+-]*)[ \t]*\n([\s\S]*?)```/g, (_m, lang, code) => {
+        const lines = String(code || '').replace(/\n$/, '').split('\n')
+        const width = String(lines.length).length
+        const numbered = lines.map((ln, idx) => `${String(idx + 1).padStart(width, ' ')} | ${ln}`).join('\n')
+        return `\`\`\`${lang}\n${numbered}\n\`\`\``
+      })
+    }
+
     function buildDailyModelingPreviewDoc(card) {
       if (!card || !card.id) return null
+      const formattedPrompt = numberFencedCodeLines(card.prompt)
       return {
         pid: card.id,
         platform: '5分钟建模打卡',
         title: `Day ${card.day} · ${card.title}`,
         statement: [
-          `### ⏱️ 每日 5 分钟无代码建模打卡 · Day ${card.day}（只用纸笔，不写代码）`,
-          '',
-          card.prompt,
+          formattedPrompt,
           '',
           '---',
-          '**打卡规则（双关验真，防蒙过关）**：',
+          '**打卡规则（双关验真 · 只用纸笔，不写代码）**：',
           '1. 在演草纸上算 2~3 分钟，直接报出你的**具体数值/算式 + 1 句理由**（光说“能/不能”不算过关）；',
           '2. 答对第 1 关后，教练会追问 **1 个防蒙陷阱数**，两关全过自动亮星打卡 ⭐；',
           '3. **满 5 分钟还卡住**：先点上方「⏸️ 满 5 分钟先留白」，明天花 2 分钟回看！',
@@ -10447,7 +10472,9 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { style: { fontSize: 13.5, color: C.sub } },
-                  '先把八级客观题打稳到 44/50 以上（不泄答案 + 变式验真），不懂概念可点「📖 听课学知识点」痛快讲透，支持贴图与四大 OJ 题目链接！',
+                  examPassed
+                    ? '独立做题用「🧮 探索建模」，上课听概念用「📖 听课学知识点」，卡代码用「🩺 排错 / TLE」；支持贴图、录屏与四大 OJ 链接！'
+                    : '先把八级客观题打稳到 44/50 以上（不泄答案 + 变式验真），不懂概念可点「📖 听课学知识点」痛快讲透，支持贴图与四大 OJ 题目链接！',
                 ),
               ),
               h(
@@ -10900,19 +10927,20 @@ window.__ModuleLoader__.load({
                   })()
                 : null,
 
-              // Step 1 · 📝 八级客观题攻坚（当前主线 · 目标 ≥ 44/50）
-              h(
-                'div',
-                {
-                  className: 'oi-card',
-                  style: {
-                    width: '100%',
-                    padding: '15px 16px',
-                    display: 'grid',
-                    gap: 14,
-                    borderColor: step1Cleared ? C.ok : C.accent,
-                  },
-                },
+              // Step 1 · 📝 八级客观题攻坚（仅考前展示；考后已归档至「题单与归档 → 🏛️ 八级归档」）
+              !examPassed
+                ? h(
+                    'div',
+                    {
+                      className: 'oi-card',
+                      style: {
+                        width: '100%',
+                        padding: '15px 16px',
+                        display: 'grid',
+                        gap: 14,
+                        borderColor: step1Cleared ? C.ok : C.accent,
+                      },
+                    },
                 h(
                   'div',
                   { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
@@ -11192,9 +11220,10 @@ window.__ModuleLoader__.load({
                       )
                     : null,
                 ),
-              ),
+                  )
+                : null,
 
-              // Step 2 · 选做 · 课堂作业与编程巩固（保持自由可点不强锁）
+              // Step 2 · 课堂作业与编程巩固（考后直接作为清爽编程入口，不再提八级冲刺/客观主线）
               h(
                 'div',
                 {
@@ -11216,25 +11245,29 @@ window.__ModuleLoader__.load({
                     h(
                       'span',
                       { className: 'oi-pill', style: { fontSize: 11.5, fontWeight: 800, color: C.accent, borderColor: C.accent } },
-                      'Step 2 · 💻 选做 · 课堂作业与编程巩固',
+                      examPassed ? '💻 近期编程与待补题' : 'Step 2 · 💻 选做 · 课堂作业与编程巩固',
                     ),
-                    !step1Cleared
-                      ? h('span', { style: { fontSize: 12, color: C.sub } }, '当前以 Step 1 客观题冲 44+/50 为核心，编程题跟着网课巩固即可（随时可点）')
-                      : h('span', { style: { fontSize: 12, color: C.ok, fontWeight: 700 } }, '✓ 客观主线已清，稳步拿下今天的编程题吧！'),
+                    examPassed
+                      ? h('span', { style: { fontSize: 12, color: C.sub } }, '挑 1 道编程题先独立演草纸手模 10 分钟，卡住再进教练室')
+                      : !step1Cleared
+                        ? h('span', { style: { fontSize: 12, color: C.sub } }, '当前以 Step 1 客观题冲 44+/50 为核心，编程题跟着网课巩固即可（随时可点）')
+                        : h('span', { style: { fontSize: 12, color: C.ok, fontWeight: 700 } }, '✓ 客观主线已清，稳步拿下今天的编程题吧！'),
                   ),
                   h(
                     'div',
                     { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'oi-btn oi-btn-ghost',
-                        style: { fontSize: 12 },
-                        onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'board' }),
-                      },
-                      '🎯 八级冲刺总览 →',
-                    ),
+                    !examPassed
+                      ? h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'oi-btn oi-btn-ghost',
+                            style: { fontSize: 12 },
+                            onClick: () => setState({ tab: 'gesp8', gesp8SubTab: 'board' }),
+                          },
+                          '🎯 八级冲刺总览 →',
+                        )
+                      : null,
                     (data?.unsolvedRecent || []).length > 0
                       ? h(
                           'button',
@@ -11244,7 +11277,9 @@ window.__ModuleLoader__.load({
                             style: { fontSize: 12 },
                             onClick: () => setState({ tab: 'problems' }),
                           },
-                          `其他平台待补（${(data?.unsolvedRecent || []).length}）→`,
+                          examPassed
+                            ? `全部待补题单（${(data?.unsolvedRecent || []).length}）→`
+                            : `其他平台待补（${(data?.unsolvedRecent || []).length}）→`,
                         )
                       : null,
                   ),
@@ -11452,6 +11487,7 @@ window.__ModuleLoader__.load({
                 return h(
                   'div',
                   {
+                    className: 'oi-preview-card',
                     style: isObjSplitLayout
                       ? {
                           padding: '12px 14px',
@@ -11464,13 +11500,16 @@ window.__ModuleLoader__.load({
                           gap: 8,
                         }
                       : {
+                          width: 'calc(100% - 24px)',
                           maxWidth: pv.statementZh ? 960 : 840,
+                          boxSizing: 'border-box',
+                          flexShrink: 0,
                           margin: '10px auto 2px',
                           padding: '12px 16px',
                           borderRadius: 12,
                           background: C.layer,
                           border: `1px solid ${C.border}`,
-                          maxHeight: 290,
+                          maxHeight: chat.subMode === 'daily-modeling' ? 'min(56vh, 520px)' : 'min(42vh, 340px)',
                           overflowY: 'auto',
                           fontSize: 13.5,
                           lineHeight: 1.7,
@@ -11794,9 +11833,9 @@ window.__ModuleLoader__.load({
                                 { style: { flexShrink: 0, maxWidth: 230 } },
                                 renderGeoGridSvg(pv.geoQuadCard, pv.geoQuadDraft || { points: [] }, null),
                               ),
-                              h('div', { style: { flex: '1 1 260px', minWidth: 220 } }, ...renderRichMessage(pv.statement, 'pv-gq')),
+                              h('div', { style: { flex: '1 1 260px', minWidth: 0 } }, ...renderRichMessage(pv.statement, 'pv-gq')),
                             )
-                          : h('div', null, ...renderRichMessage(pv.statement, 'pv')),
+                          : h('div', { style: { minWidth: 0 } }, ...renderRichMessage(pv.statement, 'pv')),
                 )
               })()
             : null

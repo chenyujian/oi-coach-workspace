@@ -2008,6 +2008,14 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
           ok: true,
           data: {
             ...stableOverviewData,
+            gesp8: {
+              ...(stableOverviewData.gesp8 || {}),
+              summary: {
+                ...(stableOverviewData.gesp8?.summary || {}),
+                examPassed: false,
+                daysLeft: 10,
+              },
+            },
             latestHomework: syntheticMockHomework,
             quizProgress: {
               ...(stableOverviewData.quizProgress || {}),
@@ -4063,9 +4071,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.8.0, stale wording cleanup & v1.8.0..v1.6.19 assertions
+      // 5. Version 1.8.1, stale wording cleanup & v1.8.1..v1.6.19 assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.8.0', 'package.json version must be 1.8.0')
+      assert.equal(pkgJson.version, '1.8.1', 'package.json version must be 1.8.1')
       assert.ok(
         Array.isArray(pkgJson.files) &&
           pkgJson.files.includes('gesp8_objective_meta.json') &&
@@ -4079,7 +4087,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.8.0') && !readmeText.includes('四空间'), 'README.md must reflect v1.8.0 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.8.1') && !readmeText.includes('四空间'), 'README.md must reflect v1.8.1 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4114,7 +4122,7 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.8.0'",
+        "APP_VERSION = '1.8.1'",
         '八级客观卷全量错题诊断',
         '✅ 这步听懂了，继续',
         'apply_plan',
@@ -5686,15 +5694,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.8.0
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.8.0'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.8.0 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.8.1
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.8.1'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.8.1 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.8.0'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.8.0 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.8.1'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.8.1 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -14996,12 +15004,25 @@ await test('v1.8.0 post-GESP8 transition (4-tab UI, archive, daily plan, calm co
     assert.ok(topNavBtns.some((t) => t.includes('题单与归档')), `Post-GESP8 topbar missing 题单与归档: ${topNavBtns}`)
     assert.ok(!topNavBtns.some((t) => t.includes('八级冲刺')), `Post-GESP8 topbar must NOT show standalone 八级冲刺: ${topNavBtns}`)
 
-    // Coach welcome shows 3 calm cards without L3 or 398->800 labels
+    // Coach welcome shows 3 calm cards without L3/398->800 labels or stale pre-exam GESP8 objective prompts
     findButtons(tr).find((b) => flattenText(b).includes('教练室')).props.onClick()
     tr = cSlots.main()
     const coachTxt = flattenText(tr)
     assert.ok(coachTxt.includes('独立再试一次') && coachTxt.includes('好吧消化与待补题'), 'Coach welcome missing calm post-GESP8 cards')
     assert.ok(!/L3 被半抬|398→800/.test(coachTxt), 'Coach welcome must NOT display anxiety labels')
+    assert.ok(
+      !/先把八级客观题打稳到|八级客观题攻坚|去八级客观特训营|八级冲刺总览/.test(coachTxt),
+      `Post-GESP8 Coach welcome must NOT show stale GESP8 objective/sprint suggestions: ${coachTxt.slice(0, 300)}`,
+    )
+
+    // v1.8.1 regression: preview card CSS & daily-modeling code line numbering prevent horizontal/vertical code clipping
+    assert.ok(
+      clientCode.includes('.oi-preview-card .oi-code-block') &&
+        clientCode.includes('white-space: pre-wrap') &&
+        clientCode.includes('numberFencedCodeLines') &&
+        clientCode.includes("chat.subMode === 'daily-modeling' ? 'min(56vh, 520px)'"),
+      'client.js must include v1.8.1 preview-card anti-clipping CSS, flexShrink:0 height budget & numbered code lines',
+    )
 
     // Math Short-Drill defaults to due GeoQuad retest and can switch to Combinatorics
     findButtons(tr).find((b) => flattenText(b).includes('数学短练')).props.onClick()
