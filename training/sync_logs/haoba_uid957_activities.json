@@ -5682,5 +5682,91 @@
         "verdicts": []
       }
     ]
+  },
+  {
+    "domain": "Cpp2023",
+    "tid": "64297807d2da3ac599413fca",
+    "kind": "homework",
+    "rule": "homework",
+    "title": "2010小学省赛真题",
+    "beginAt": "2026-01-17T16:00:00.000Z",
+    "endAt": "2027-05-21T15:59:00.000Z",
+    "startAt": "2026-12-29T01:06:27.058Z",
+    "progress": null,
+    "dateSort": "2026-12-29T01:06:27.058Z",
+    "problems": [
+      {
+        "pid": "586",
+        "title": "夏令营旗手（2010）",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "587",
+        "title": "因子求和",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "588",
+        "title": "印度国王的棋盘",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "589",
+        "title": "数的分解",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "590",
+        "title": "螺旋方阵",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "591",
+        "title": "计算表达式",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "592",
+        "title": "水仙花数",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "593",
+        "title": "取数",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
   }
 ]
