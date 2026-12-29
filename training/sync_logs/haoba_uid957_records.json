@@ -11365,5 +11365,41 @@
     "contest": "6b1fd8b3138252a6d0eea12a",
     "files": {},
     "_domain": "cpptrain"
+  },
+  {
+    "_id": "6b3258d89d5106faab197e47",
+    "statusVersion": 15,
+    "status": 1,
+    "uid": 957,
+    "lang": "cc.cc11o2",
+    "pid": 5422,
+    "domainId": "cpptrain",
+    "score": 100,
+    "time": 42.044,
+    "memory": 1928,
+    "judger": 1,
+    "judgeAt": "2026-12-28T12:40:58.399Z",
+    "rejudged": false,
+    "contest": "6b28c7cc9d7fc683f21c754b",
+    "files": {},
+    "_domain": "cpptrain"
+  },
+  {
+    "_id": "6b325a249d5106faab197f87",
+    "statusVersion": 15,
+    "status": 1,
+    "uid": 957,
+    "lang": "cc.cc11o2",
+    "pid": 5423,
+    "domainId": "cpptrain",
+    "score": 100,
+    "time": 998.714999,
+    "memory": 11468,
+    "judger": 1,
+    "judgeAt": "2026-12-28T12:46:31.959Z",
+    "rejudged": false,
+    "contest": "6b28c7cc9d7fc683f21c754b",
+    "files": {},
+    "_domain": "cpptrain"
   }
 ]

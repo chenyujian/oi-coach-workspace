@@ -5534,8 +5534,8 @@
     "beginAt": "2026-12-20T16:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-12-27T01:27:54.487Z",
-    "progress": 0,
-    "dateSort": "2026-12-27T01:27:54.487Z",
+    "progress": 33,
+    "dateSort": "2026-12-28T12:46:31.959Z",
     "problems": [
       {
         "pid": "5421",
@@ -5550,19 +5550,23 @@
         "pid": "5422",
         "title": "连续读书",
         "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "5423",
         "title": "咖啡冲泡温度",
         "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "5424",

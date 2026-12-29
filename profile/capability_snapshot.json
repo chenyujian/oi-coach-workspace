@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "asOfDate": "2026-12-28",
-  "updatedAt": "2026-12-28T23:20:04",
+  "asOfDate": "2026-12-29",
+  "updatedAt": "2026-12-29T08:52:24",
   "totals": {
-    "totalSubmissions": 2892,
-    "solvedEntries": 822,
-    "deduplicatedAc": 784,
+    "totalSubmissions": 2894,
+    "solvedEntries": 824,
+    "deduplicatedAc": 786,
     "trueUnsolved": 97
   },
   "atcoder": {
@@ -16,53 +16,54 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-22",
-    "endDate": "2026-12-28",
-    "progSubmissions": 21,
-    "progAttempted": 6,
-    "activeAttempted": 6,
-    "progFirstAcCount": 5,
-    "firstTryAcCount": 2,
-    "firstTryAcRate": 40,
+    "startDate": "2026-12-23",
+    "endDate": "2026-12-29",
+    "progSubmissions": 23,
+    "progAttempted": 8,
+    "activeAttempted": 8,
+    "progFirstAcCount": 7,
+    "firstTryAcCount": 4,
+    "firstTryAcRate": 57,
     "runawayProbs": 3,
-    "runawayRate": 50,
+    "runawayRate": 38,
     "ceCount": 1,
     "tleCount": 5,
     "reCount": 3
   },
   "window30d": {
-    "startDate": "2026-11-29",
-    "endDate": "2026-12-28",
-    "progSubmissions": 133,
+    "startDate": "2026-11-30",
+    "endDate": "2026-12-29",
+    "progSubmissions": 127,
     "progAttempted": 40,
     "activeAttempted": 40,
     "progFirstAcCount": 39,
-    "firstTryAcCount": 15,
-    "firstTryAcRate": 38,
+    "firstTryAcCount": 17,
+    "firstTryAcRate": 44,
     "runawayProbs": 15,
     "runawayRate": 38,
     "ceCount": 4,
-    "tleCount": 8,
-    "reCount": 27
+    "tleCount": 7,
+    "reCount": 26
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-15",
-    "endDate": "2026-12-28",
+    "startDate": "2026-12-16",
+    "endDate": "2026-12-29",
     "counts": {
       "confirmed_independent": 0,
-      "unverified": 9,
+      "unverified": 10,
       "light_guided": 0,
       "light_guided_verified": 0,
       "light_guided_provisional": 0,
-      "heavy_guided": 5,
+      "heavy_guided": 6,
       "heavy_guided_verified": 0,
-      "heavy_guided_provisional": 5,
+      "heavy_guided_provisional": 6,
       "oral_retest_passed": 0,
       "variant_retest_passed": 0,
       "coding_retest_passed": 0,
       "subsequent_retest_passed": 0
     },
     "retestIds": [
+      "arc076_b",
       "801",
       "2700",
       "1565",
@@ -73,12 +74,12 @@
     ],
     "items": [
       {
-        "platform": "AtCoder",
-        "platformKey": "atcoder",
-        "pid": "arc076_b",
-        "title": "arc076_b",
-        "acDate": "2026-12-27",
-        "firstAcAt": "2026-12-27T18:54:27+08:00",
+        "platform": "好吧(cpptrain)",
+        "platformKey": "haoba",
+        "pid": "5423",
+        "title": "咖啡冲泡温度",
+        "acDate": "2026-12-28",
+        "firstAcAt": "2026-12-28T20:46:31.959000+08:00",
         "attemptsBeforeAc": 1,
         "matchedUserTurns": 0,
         "preAcUserTurns": 0,
@@ -112,6 +113,100 @@
             "evidence": null
           },
           "codingRequired": false,
+          "codingCleared": false,
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
+      },
+      {
+        "platform": "好吧(cpptrain)",
+        "platformKey": "haoba",
+        "pid": "5422",
+        "title": "连续读书",
+        "acDate": "2026-12-28",
+        "firstAcAt": "2026-12-28T20:40:58.399000+08:00",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
+        "matchedChatIds": [],
+        "postAcChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
+      },
+      {
+        "platform": "AtCoder",
+        "platformKey": "atcoder",
+        "pid": "arc076_b",
+        "title": "arc076_b",
+        "acDate": "2026-12-27",
+        "firstAcAt": "2026-12-27T18:54:27+08:00",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 16,
+        "preAcUserTurns": 16,
+        "postAcReviewTurns": 0,
+        "matchedChatIds": [
+          "2026-12-27-220a08eb"
+        ],
+        "postAcChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "heavy_guided",
+        "evidenceLevel": "L3_L4_provisional",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "多轮引导（待核验跃迁归属/待空白重写复测，暂定）",
+        "retestRequiredInitially": true,
+        "needsDelayedRetest": true,
+        "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": true,
           "codingCleared": false,
           "passed": false,
           "passedDate": null,
@@ -733,11 +828,69 @@
       }
     ]
   },
+  "pendingCodingRetests": [
+    {
+      "platformKey": "oilibaitian",
+      "pid": "1777",
+      "title": "CF1196F K-th Path",
+      "acDate": "2026-12-17",
+      "dueDate": "2026-12-20"
+    },
+    {
+      "platformKey": "haoba",
+      "pid": "5383",
+      "title": "消除",
+      "acDate": "2026-12-19",
+      "dueDate": "2026-12-22"
+    },
+    {
+      "platformKey": "oilibaitian",
+      "pid": "1562",
+      "title": "[ABC375F] Road Blocked",
+      "acDate": "2026-12-19",
+      "dueDate": "2026-12-22"
+    },
+    {
+      "platformKey": "oilibaitian",
+      "pid": "1800",
+      "title": "[GESP202603 八级] 消息查找",
+      "acDate": "2026-12-21",
+      "dueDate": "2026-12-24"
+    },
+    {
+      "platformKey": "oilibaitian",
+      "pid": "1565",
+      "title": "口袋的天空",
+      "acDate": "2026-12-23",
+      "dueDate": "2026-12-26"
+    },
+    {
+      "platformKey": "oilibaitian",
+      "pid": "2700",
+      "title": "[GESP202609 八级]末班车",
+      "acDate": "2026-12-24",
+      "dueDate": "2026-12-27"
+    },
+    {
+      "platformKey": "oilibaitian",
+      "pid": "801",
+      "title": "[GESP202506 八级] 遍历计数",
+      "acDate": "2026-12-25",
+      "dueDate": "2026-12-28"
+    },
+    {
+      "platformKey": "atcoder",
+      "pid": "arc076_b",
+      "title": "arc076_b",
+      "acDate": "2026-12-27",
+      "dueDate": "2026-12-30"
+    }
+  ],
   "habits14d": {
     "modelingSessions": 8,
-    "objReviewSessions": 7,
-    "dailyModelingSessions": 4,
-    "comboDrillSessions": 12,
+    "objReviewSessions": 6,
+    "dailyModelingSessions": 3,
+    "comboDrillSessions": 9,
     "gateRequestedCount": 4,
     "gatePassedCount": 0,
     "photoGatePassedCount": 0,
@@ -802,11 +955,11 @@
   "fourDimensions": {
     "coding": {
       "status": "steady",
-      "summary": "近30天编程提交 133 次，CE 4 次、TLE 8 次、RE 27 次；近7天1A率 40%（2/5）。"
+      "summary": "近30天编程提交 127 次，CE 4 次、TLE 7 次、RE 26 次；近7天1A率 57%（4/7）。"
     },
     "algorithm": {
       "status": "watch",
-      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 9 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）5 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 7 题）。"
+      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 10 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）6 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 8 题）。"
     },
     "math": {
       "status": "improving",
@@ -817,5 +970,5 @@
       "summary": "近30天失控连交率 38%（15/40）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 5 题（1A 2 题；近14天已核验L1独立 0 题、未匹配辅导待核验 9 题、辅导后AC 5 题、闭卷复测通过 0 题），近30天失控连交率 38%（CE 4 / TLE 8）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 7 题（1A 4 题；近14天已核验L1独立 0 题、未匹配辅导待核验 10 题、辅导后AC 6 题、闭卷复测通过 0 题），近30天失控连交率 38%（CE 4 / TLE 7）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
