@@ -26,13 +26,33 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BASE = "https://haoba.vip"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SYNC_DIR = REPO_ROOT / "training" / "sync_logs"
 PENDING_DIR = REPO_ROOT / ".dsh" / "cache"
+ARCHIVE_AGE = timedelta(days=180)
+
+
+def _closed_archive(cached: dict, listed: dict, now: datetime) -> bool:
+    """只承认已明确结束且无近期活动的旧课。不能从标题或题号猜年份。"""
+    if not cached.get("endAt"):
+        return False
+    cutoff = now - ARCHIVE_AGE
+    for doc in (cached, listed):
+        for name in ("beginAt", "endAt", "startAt", "dateSort"):
+            raw = doc.get(name)
+            if raw is None:
+                continue
+            try:
+                stamp = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+            except ValueError:
+                return False
+            if stamp.tzinfo is None or stamp >= cutoff:
+                return False
+    return True
 
 
 def _load_json_list(path: Path) -> list[dict]:
@@ -268,6 +288,8 @@ def resolve_activity_detail(
             if d.get("tdoc"):
                 return kind, d, False, False
         except urllib.error.HTTPError as e:
+            if e.fp is not None:
+                e.close()
             if e.code == 403:
                 had_forbidden = True
             elif e.code in (401, 429) or e.code >= 500:
@@ -304,11 +326,13 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
         return 2
     existing_rec_count = len(existing_records)
     existing_act_count = len(existing_activities)
-    known_activity_keys = {
-        (str(a.get("domain") or ""), str(a.get("tid") or ""))
+    known_activities = {
+        (str(a.get("domain") or ""), str(a.get("tid") or "")): a
         for a in existing_activities
         if isinstance(a, dict)
     }
+    now = datetime.now(timezone.utc)
+    restricted: set[tuple[str, str]] = set()
 
     domains = [d.strip() for d in args.domains.split(",") if d.strip()]
     all_activities: list[dict] = []
@@ -324,6 +348,9 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
         print(f"2/4 同步域 `{dom}` 的个人页与公共提交 ...")
         try:
             prof = client.get_json(f"{prefix}/user/{uid}")
+            profile_uid = (prof.get("udoc") or {}).get("_id")
+            if profile_uid is not None and str(profile_uid) != str(uid):
+                raise RuntimeError("个人页账号与同步目标不符")
             gen_rdocs, gen_pdict = fetch_paginated_records(client, f"{prefix}/record?uidOrName={uid}")
         except Exception as exc:
             print(f"   [失败] 域 {dom} 访问/分页失败: {exc}")
@@ -363,7 +390,13 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
                 continue
             if not detail:
                 if had_forbidden:
-                    if (dom, tid) in known_activity_keys:
+                    cached = known_activities.get((dom, tid))
+                    if cached is not None:
+                        if str(client.uid) == str(uid) and _closed_archive(cached, t, now):
+                            # 由 Rule C 直接保留原始活动和历史提交。不要计入本次新抓条数。
+                            restricted.add((dom, tid))
+                            print(f"   [历史受限] {dom}:{tid} 明细 403，沿用本地快照")
+                            continue
                         print(f"   [失败] 已收录活动 {dom}:{tid} 明细返回 403 Forbidden")
                         failed_activities.append(f"{dom}:{tid}")
                         continue
@@ -469,6 +502,9 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
             if idx % 25 == 0 or idx == len(tdocs):
                 print(f"   [{dom}] 进度: {idx}/{len(tdocs)} (累计去重提交 {len(records_by_id)} 条)")
 
+        if not dom_acts and any(d == dom for d, _ in restricted):
+            print(f"   [失败] 域 {dom} 无任何可访问的活动，无法确认权限状态")
+            failed_domains.append(dom)
         domain_stats[dom] = {
             "activities": dom_acts,
             "publicRecords": len(gen_rdocs),
@@ -477,7 +513,7 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
     if skipped_forbidden:
         print(f"   [跳过] 共跳过 {len(skipped_forbidden)} 场无权限历史活动 (403)")
 
-    # Rule A: 任意域或活动抓取失败即中止，绝不覆盖现有快照
+    # Rule A: 除上述已确认的历史权限限制外，域或活动抓取失败即中止
     if failed_domains or failed_activities:
         print(
             f"[ABORT] 好吧抓取不完整（failed_domains={failed_domains}, failed_activities={len(failed_activities)}），已保留现有快照不覆盖。"
@@ -517,12 +553,20 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
         if isinstance(r, dict) and r.get("_id") is not None:
             merged_records[str(r["_id"])] = r
     for rid, r in records_by_id.items():
+        previous = merged_records.get(rid, {})
+        prior_key = (previous.get("_domain"), previous.get("contest"))
+        if prior_key in restricted:
+            # 公共记录可能省略课程关联。保留受限活动的已知字段，仍接收同题重判。
+            if r.get("_domain") != prior_key[0] or str(r.get("pid")) != str(previous.get("pid")):
+                print("[ABORT] 历史受限活动的提交与本次记录域或题号冲突，已保留现有快照。")
+                return 2
+            r = {**previous, **r, "contest": prior_key[1]}
         merged_records[rid] = r
 
-    merged_activities: dict[tuple[str, str], dict] = {}
-    for a in existing_activities:
-        if isinstance(a, dict):
-            merged_activities[(str(a.get("domain") or ""), str(a.get("tid") or ""))] = a
+    merged_activities = known_activities.copy()
+    for key in restricted:
+        for p in known_activities[key].get("problems") or []:
+            pdict_all.setdefault(f"{key[0]}:{p['pid']}", {"title": p.get("title", ""), "tag": p.get("tags", [])})
     for a in all_activities:
         merged_activities[(str(a.get("domain") or ""), str(a.get("tid") or ""))] = a
 
@@ -534,8 +578,10 @@ def run_sync(args: argparse.Namespace, client: HaobaClient | None = None) -> int
     _atomic_write_text(act_path, json.dumps(final_activities, ensure_ascii=False, indent=2))
     _atomic_write_text(rec_path, json.dumps(final_records, ensure_ascii=False, indent=2))
 
-    write_summary(uid, client.uname, domains, domain_stats, final_activities, final_records, pdict_all, args.days, md_path)
+    write_summary(uid, client.uname, domains, domain_stats, final_activities, final_records, pdict_all, args.days, md_path, restricted)
 
+    if restricted:
+        print(f"   [历史受限] 共 {len(restricted)} 场已结束超过 180 天的活动保留旧快照")
     print(f"✅ 好吧平台同步完成：活动 {len(final_activities)} 场（新抓 {fresh_act_count}），去重提交 {len(final_records)} 条（新抓 {fresh_rec_count}）！")
     print(f"📄 汇总已生成: {md_path}")
     return 0
@@ -551,7 +597,10 @@ def write_summary(
     pdict: dict[str, dict],
     days: int,
     md_path: Path,
+    restricted: set[tuple[str, str]] | None = None,
 ) -> None:
+    restricted = restricted or set()
+    available = [a for a in activities if (a["domain"], a["tid"]) not in restricted]
     all_verdicts = Counter(status_name(r.get("status")) for r in records)
     now_ts = time.time()
     cutoff = now_ts - days * 86400
@@ -584,7 +633,7 @@ def write_summary(
     # Unfinished & unsubmitted from recent/active activities
     unfinished = []
     unsubmitted_recent = []
-    for a in sorted(activities, key=lambda x: x.get("dateSort") or "", reverse=True):
+    for a in sorted(available, key=lambda x: x.get("dateSort") or "", reverse=True):
         ds = (a.get("dateSort") or "")[:10]
         for p in a.get("problems") or []:
             is_ac = p.get("bestStatus") == "AC" or p.get("bestScore") == 100
@@ -611,7 +660,12 @@ def write_summary(
         "| 域 | 类型 | 活动名称 | 最近日期 | 题数 | AC | 未满分 | 未交 | 提交数 |",
         "| :--- | :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for a in sorted(activities, key=lambda x: x.get("dateSort") or "", reverse=True)[:25]:
+    if restricted:
+        names = "、".join(
+            f"`{a['domain']}` {a['title']}" for a in activities if (a["domain"], a["tid"]) in restricted
+        )
+        lines.insert(4, f"- **历史数据受限**（403）共 {len(restricted)} 场，仅保留旧快照，不参与本次待补统计。{names}")
+    for a in sorted(available, key=lambda x: x.get("dateSort") or "", reverse=True)[:25]:
         probs = a.get("problems") or []
         n_ac = sum(1 for p in probs if p.get("bestStatus") == "AC" or p.get("bestScore") == 100)
         n_unsub = sum(1 for p in probs if p.get("submissions", 0) == 0)
@@ -651,7 +705,7 @@ def write_summary(
             "- **非 AC 高摩擦标签 Top 15**：" + (", ".join(f"`{k}`({v})" for k, v in tag_fail.most_common(15)) or "无"),
         ])
 
-    tid_title = {a["tid"]: a["title"] for a in activities}
+    tid_title = {(a["domain"], a["tid"]): a["title"] for a in activities}
     lines.extend([
         "",
         "## 五、最近 30 条提交明细",
@@ -664,7 +718,7 @@ def write_summary(
         pid = str(r.get("pid"))
         ptitle = (pdict.get(f"{dom}:{pid}") or {}).get("title", "")
         cid = str(r.get("contest") or "")
-        act = tid_title.get(cid, "-") if cid and cid != "000000000000000000000000" else "-"
+        act = tid_title.get((dom, cid), "-") if cid and cid != "000000000000000000000000" else "-"
         lines.append(
             f"| {parse_iso_local(r.get('judgeAt'))} | `{dom}` | `{pid}` {ptitle} "
             f"| {r.get('score', '-')} | `{status_name(r.get('status'))}` | {act} |"

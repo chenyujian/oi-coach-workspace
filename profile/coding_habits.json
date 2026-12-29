@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-07",
+  "updatedAt": "2026-12-29",
   "categories": [
     { "id": "mod_math", "label": "🔢 数论与取模" },
     { "id": "stl_tpl", "label": "🧩 模板与数据结构" },
@@ -85,12 +85,12 @@
       "code": "S-07",
       "category": "stl_tpl",
       "severity": "yellow",
-      "title": "并查集合并必写 fa[fu] = fv，严禁把子节点直接接走 fa[u] = v",
-      "badCode": "void merge(int u, int v) {\n  fa[u] = v; // 错！把 u 单独挂走，原来的老大和兄弟全被甩丢\n}",
-      "goodCode": "int fu = find(u), fv = find(v);\nif (fu != fv) fa[fu] = fv;",
-      "why": "并查集必须让两个连通块的老大对接；只改 fa[u] = v 会拆散原本的树结构，导致同一集合查出两个不同代表。",
-      "evidence": "2026-11-24 #2667 CF25D",
-      "checkQuestion": "如果集合 A = {1, 2}（老大 1）和集合 B = {3, 4}（老大 3）要合并，写了 fa[2] = 4 后 find(1) 和 find(2) 还会相同吗？"
+      "title": "并查集合并必写 fa[fu] = fv，数连通块看根数（n - 合并次数）且防成链",
+      "badCode": "void merge(int u, int v) {\n  fa[u] = v; // 错！把 u 单独挂走，原来的老大和兄弟全被甩丢\n}\n// 错：把合并次数 p 直接当连通块数，或以为仅路径压缩就绝不会首次 find 前成链",
+      "goodCode": "int fu = find(u), fv = find(v);\nif (fu != fv) { fa[fu] = fv; merged++; }\n// 连通块数 = n - merged（或数 fa[i] == i）；大数据配合按大小合并防爆栈",
+      "why": "并查集必须让两个连通块的老大对接；成功合并一次会让连通块总数减少 1（不是增加 1）；仅靠路径压缩在首次查询前若反复线性拼接仍可能先退化成链。",
+      "evidence": "2026-11-24 #2667 CF25D、2026-12-27 模拟题《字符串的秘密》",
+      "checkQuestion": "如果 5 个独立点成功合并了 2 次，此时一共有几个连通块？如果写 fa[2] = 4 而不是 fa[find(2)] = find(4) 会出什么问题？"
     },
     {
       "id": "multiset-erase-one",
@@ -175,6 +175,30 @@
       "why": "90% 的连续 WA 都不是差在语法小运气，而是边界、起点或公式正负号错了；拿 N = 2 走一遍往往 20 秒就能把虫揪出来。",
       "evidence": "2026-12-05 abc487_c（10 连交）与历史高频 H-01 复发点",
       "checkQuestion": "连续 2 次 WA 之后，直接改一行再交和花 1 分钟造一组 N = 2 小样例跑本地输出，哪一个总时间更短？"
+    },
+    {
+      "id": "fastio-no-endl",
+      "code": "S-15",
+      "category": "boundary_impl",
+      "severity": "red",
+      "title": "开了 sync_with_stdio(0) 后禁用 endl，多行输出一律写 '\\n'",
+      "badCode": "ios::sync_with_stdio(0); cin.tie(0); cout.tie(0);\nfor (int i = 1; i <= q; i++) cout << ans[i] << endl; // 20 万次强刷缓冲区险些 TLE！",
+      "goodCode": "ios::sync_with_stdio(0); cin.tie(0);\nfor (int i = 1; i <= q; i++) cout << ans[i] << '\\n'; // 仅交互题才用 endl / flush",
+      "why": "endl 除了换行还会强制刷新输出缓冲区；在 q = 2×10⁵ 次查询循环中反复刷屏会把 40ms 的 O(N) 正解硬拖到近 1000ms 超时。",
+      "evidence": "2026-12-28 好吧 #5423 咖啡冲泡温度（1A，但 endl 拖至 998.7ms 距 TLE 仅差 1.3ms）",
+      "checkQuestion": "已经写了 ios::sync_with_stdio(0); cin.tie(0); 之后，为什么输出 20 万行时写 << endl 还是可能超时？"
+    },
+    {
+      "id": "array-size-check-maxn",
+      "code": "S-16",
+      "category": "boundary_impl",
+      "severity": "red",
+      "title": "开数组先核对题面最大 N（按 MAXN + 10 开足，禁用肌肉记忆 111111）",
+      "badCode": "// 题面写明 n <= 200000，顺手写成：\nint f[111111]; // 大数据直接越界 RE 或踩坏相邻变量！",
+      "goodCode": "const int MAXN = 200005; // 对照题面最大范围多留 5~10 格余量\nint f[MAXN];",
+      "why": "肌肉记忆写死 111111 或 100005 遇到 n = 2×10⁵、5×10⁵ 或建双向边（2M）的题就会直接越界 RE；写数组定义前花 3 秒扫一眼数据范围即可彻底杜绝。",
+      "evidence": "2026-12-27 模拟题《字符串的秘密》（n ≤ 2×10⁵ 初写 f[111111]，已独立自查改大）",
+      "checkQuestion": "如果题目给 n ≤ 2×10⁵ 个点、m ≤ 2×10⁵ 条无向边，邻接表或链式前向星存边数组至少要开到多大？"
     }
   ]
 }

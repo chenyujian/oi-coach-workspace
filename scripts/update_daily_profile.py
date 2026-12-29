@@ -337,7 +337,8 @@ def _analyze_chat_by_cutoff(
             m_dt = _parse_iso_dt(m.get("ts") or m.get("timestamp")) or fallback_dt
             if m_dt is None:
                 continue
-            if m_dt <= cutoff_dt:
+            reply_dt = _parse_iso_dt(m.get("replyAt")) or m_dt
+            if reply_dt <= cutoff_dt:
                 if m_dt >= win_start_dt:
                     pre_turns += 1
             else:
@@ -507,23 +508,58 @@ def _load_review_center_retests(repo_root: Path, as_of: date | None = None) -> d
     return confirmed
 
 
+def _message_text(message: dict[str, Any]) -> str:
+    raw = message.get("text") if message.get("text") is not None else message.get("content")
+    if isinstance(raw, list):
+        return " ".join(str(part.get("text") or "") for part in raw if isinstance(part, dict))
+    return str(raw or "")
+
+
 def _chat_first_user_text(rec: dict[str, Any]) -> str:
     msgs = rec.get("messages")
     if not isinstance(msgs, list):
         return ""
     for m in msgs:
         if isinstance(m, dict) and m.get("role") == "user":
-            raw_txt = m.get("text") if m.get("text") is not None else m.get("content")
-            if isinstance(raw_txt, str):
-                return raw_txt
-            if isinstance(raw_txt, list):
-                parts = []
-                for item in raw_txt:
-                    if isinstance(item, dict) and isinstance(item.get("text"), str):
-                        parts.append(item["text"])
-                return " ".join(parts)
-            return str(raw_txt or "")
+            return _message_text(m)
     return ""
+
+
+# 听课会话可能连续讲多题。按孩子发出的题目链接切段，题号取自题目路径而非比赛号。
+_OJ_LINK = re.compile(
+    r"https?://(?:atcoder\.jp/contests/[a-z0-9_-]+/tasks/(?P<atcoder>[a-z0-9_-]+)"
+    r"|(?:www\.)?haoba\.vip/(?:d/[a-z0-9_-]+/)?p/(?P<haoba>[a-z0-9_-]+)"
+    r"|(?:www\.)?oilibaitian\.cn/p/(?P<oilibaitian>\d+)"
+    r"|(?:www\.)?luogu\.com\.cn/problem/(?P<luogu>[a-z0-9_-]+))"
+    r"(?![a-z0-9_/-])", re.I,
+)
+_CHAT_END = re.compile(r"^(?:(?:已|已经)?AC(?:了)?[!！。，.\s]*$|换(?:一)?题|下一题|另(?:一)?题|开始新题)", re.I)
+
+
+def _linked_chat_turns(chat: dict[str, Any]) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """仅统计有实际回答的题段。保留回答时间，避免提问在 AC 前、回答在 AC 后被算作首通提示。"""
+    segments: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    active = None
+    asked_at = None
+    for m in chat.get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        text = _message_text(m).strip()
+        ts = _parse_iso_dt(m.get("ts") or m.get("timestamp"))
+        if m.get("role") == "user":
+            refs = {(hit.lastgroup, hit.group(hit.lastgroup).lower()) for hit in _OJ_LINK.finditer(text)}
+            if refs:
+                for key in refs:
+                    segments.setdefault(key, [])
+                active = next(iter(refs)) if len(refs) == 1 else None
+            elif _CHAT_END.match(text):
+                active = None
+            asked_at = ts
+        elif m.get("role") == "assistant" and active and asked_at and ts and ts >= asked_at:
+            if text and not m.get("error") and not re.search(r"无法(?:访问|读取|打开)|请(?:先)?粘贴题面|^(?:收到|好的|OK)[。!！.]*$", text, re.I):
+                segments[active].append({"role": "user", "ts": asked_at.isoformat(), "replyAt": ts.isoformat()})
+            asked_at = None
+    return segments
 
 
 def _parse_chat_gate(rec: dict[str, Any]) -> dict[str, Any]:
@@ -597,6 +633,91 @@ def _match_chat_to_problem(chat: dict[str, Any], pid_norm: str, clean_title: str
         elif needle in first_u[:600].lower():
             return True
     return False
+
+
+def _merge_retest_records(
+    tracks: dict[tuple[str, str], dict[str, dict[str, Any]]],
+    records: dict[str, Any],
+    platforms: dict[str, set[str]],
+    as_of: date,
+) -> None:
+    """按精确平台、题号和复测类型合并旧闹钟与复习中心。首过统计和跨窗口清单共用相同证据。"""
+    for rid, rec in records.items():
+        if not isinstance(rec, dict) or rec.get("status") != "passed":
+            continue
+        observed = _parse_iso_date(rec.get("ts"))
+        if not observed or observed > as_of:
+            continue
+        ev = str(rec.get("evidence") or "").strip()
+        track = str(rec.get("track") or rec.get("retestType") or "").strip().lower()
+        kind = {
+            "oral_passed": "oral", "variant_passed": "variant",
+            "rewrite_passed": "coding", "coding_rewrite_verified": "coding",
+            "parent_verified": track,
+        }.get(ev)
+        if kind not in ("coding", "oral", "variant") or track == "objective":
+            continue
+        if kind == "coding" and track not in ("coding", "", "unknown"):
+            continue
+        match = re.fullmatch(
+            r"(?:(oilibaitian|haoba|atcoder|luogu|信奥李拜天|李拜天|好吧|号爸|洛谷)[:-])?"
+            r"([a-z0-9_]+)(?:-(coding|code|oral|variant))?", str(rid).lower(),
+        )
+        if not match:
+            continue
+        prefix, pid, suffix = match.groups()
+        if suffix and ("coding" if suffix == "code" else suffix) != kind:
+            continue
+        if not prefix and len(platforms.get(pid, set())) != 1:
+            continue
+        platform = _plat_bucket(prefix) if prefix else next(iter(platforms[pid]))
+        dest = tracks.setdefault((platform, pid), {})
+        name = "codingRewrite" if kind == "coding" else kind
+        if observed.isoformat() >= dest.get(name, {}).get("passedDate", ""):
+            dest[name] = {"passedDate": observed.isoformat(), "evidence": ev}
+
+
+def _pending_coding_retests(
+    repo_root: Path,
+    as_of: date,
+    recent: list[dict[str, Any]],
+    tracks: dict[tuple[str, str], dict[str, dict[str, Any]]],
+) -> list[dict[str, str]]:
+    """14 天只控制统计窗口。到期未完成的编程复测继续保留，历史回放禁止导入未来快照。"""
+    previous = _load_json(repo_root / SNAPSHOT_REL_PATH, {})
+    pending: dict[tuple[str, str], dict[str, str]] = {}
+
+    def collect(items: Any, *, persisted: bool = False) -> None:
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            platform = item.get("platformKey")
+            pid = str(item.get("pid") or "").strip()
+            ac = _parse_iso_date(item.get("acDate"))
+            if platform not in ("atcoder", "oilibaitian", "luogu", "haoba") or not ac or ac > as_of:
+                continue
+            if not re.fullmatch(r"[a-z0-9_]{1,32}", pid, re.I):
+                continue
+            key = (platform, _norm_pid(pid))
+            passed_day = tracks.get(key, {}).get("codingRewrite", {}).get("passedDate", "")
+            # 本次窗口重新核验的结果优先，包括首过等级回正或先前误匹配的辅导已被排除。
+            if (not persisted and item.get("needsDelayedRetest") is not True) or ac.isoformat() < passed_day <= as_of.isoformat():
+                pending.pop(key, None)
+                continue
+            delay = 7 if item.get("verified") and item.get("evidenceLevel") == "L4" else 3
+            due = (_parse_iso_date(item.get("dueDate")) if persisted else None) or ac + timedelta(days=delay)
+            pending[key] = {
+                "platformKey": platform, "pid": pid, "title": str(item.get("title") or pid),
+                "acDate": ac.isoformat(), "dueDate": due.isoformat(),
+            }
+
+    if isinstance(previous, dict) and (_parse_iso_date(previous.get("asOfDate")) or date.max) <= as_of:
+        prior_ac = previous.get("recent14dAcBreakdown")
+        collect(previous.get("pendingCodingRetests"), persisted=True)
+        if isinstance(prior_ac, dict):
+            collect(prior_ac.get("items"))
+    collect(recent)
+    return sorted(pending.values(), key=lambda x: (x["dueDate"], x["platformKey"], x["pid"]))
 
 
 def _compute_atcoder_summary(ac_history: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1242,6 +1363,7 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
     # 预处理 14 天教练会话与门禁遥测
     start14 = as_of - timedelta(days=13)
     modeling_chats: list[dict[str, Any]] = []
+    linked_chats: dict[tuple[str, str], list[dict[str, Any]]] = {}
     modeling_sessions = 0
     obj_review_sessions = 0
     daily_modeling_sessions = 0
@@ -1254,7 +1376,11 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
     for c in chats:
         cd = _chat_date(c)
         sub_mode = str(c.get("subMode") or "").strip()
-        if sub_mode in ("", "coach", "gesp8-coach"):
+        if sub_mode == "concept-learn":
+            for key, messages in _linked_chat_turns(c).items():
+                if messages:
+                    linked_chats.setdefault(key, []).append({"id": c.get("id"), "messages": messages})
+        elif sub_mode in ("", "coach", "gesp8-coach"):
             modeling_chats.append(c)
         if cd is None or cd < start14 or cd > as_of:
             continue
@@ -1324,7 +1450,8 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
             all_pid_platforms.setdefault(p_norm, set()).add(_plat_bucket(am.get("platform")))
 
     raw_retest_recs = quiz_progress.get("retestRecords") if isinstance(quiz_progress, dict) else {}
-    retest_recs = raw_retest_recs if isinstance(raw_retest_recs, dict) else {}
+    if isinstance(raw_retest_recs, dict):
+        _merge_retest_records(review_retests, raw_retest_recs, all_pid_platforms, as_of)
 
     recent_acs = [
         (pk, fa_ts, fa_date, att)
@@ -1350,9 +1477,16 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
         matched_chat_ids: list[str] = []
         post_ac_chat_ids: list[str] = []
 
+        candidates = list(linked_chats.get((plat_bucket, pid_norm), []))
         for c in modeling_chats:
-            if not _match_chat_to_problem(c, pid_norm, clean_title):
+            scoped = re.match(r"^(atcoder|haoba|luogu|oilibaitian)[:_-]", str(c.get("activeProbKey") or "").lower())
+            if scoped and scoped[1] != plat_bucket:
                 continue
+            if not scoped and len(all_pid_platforms.get(pid_norm, set())) > 1:
+                continue
+            if _match_chat_to_problem(c, pid_norm, clean_title):
+                candidates.append(c)
+        for c in candidates:
             stat = _analyze_chat_by_cutoff(c, win_start_dt, fa_dt, pid_norm=pid_norm)
             cid_str = str(c.get("id") or "")
             if stat["preTurns"] > 0:
@@ -1425,45 +1559,6 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
                 tr_obj["evidence"] = str(hit.get("evidence") or f"review_center_{tr_name}_confirmed")
                 if hit.get("variantPid"):
                     tr_obj["variantPid"] = str(hit["variantPid"])
-
-        for r_id, r_val in retest_recs.items():
-            if not isinstance(r_val, dict) or r_val.get("status") != "passed":
-                continue
-            r_ev = str(r_val.get("evidence") or "").strip()
-            if r_ev not in ("parent_verified", "rewrite_passed", "coding_rewrite_verified", "oral_passed", "variant_passed"):
-                continue
-            r_dt = _parse_iso_date(r_val.get("ts"))
-            if r_dt is None or r_dt <= fa_date or r_dt > as_of:
-                continue
-            r_id_l = str(r_id or "").lower()
-            rid_plat = (
-                "haoba" if any(t in r_id_l for t in ("haoba", "好吧", "号爸"))
-                else "atcoder" if "atcoder" in r_id_l
-                else "luogu" if any(t in r_id_l for t in ("luogu", "洛谷"))
-                else "oilibaitian" if any(t in r_id_l for t in ("oilibaitian", "李拜天"))
-                else ""
-            )
-            if rid_plat:
-                if rid_plat != plat_bucket:
-                    continue
-            elif len(all_pid_platforms.get(pid_norm, set())) > 1:
-                # 历史裸 key 存在多平台歧义时绝不串站采信
-                continue
-            if not (pid_norm and re.search(r"(?<![a-z0-9])" + re.escape(pid_norm) + r"(?![a-z0-9])", r_id_l)):
-                continue
-            r_track = str(r_val.get("track") or r_val.get("retestType") or "").strip().lower()
-            if r_track == "objective":
-                continue
-            if r_ev == "oral_passed" or r_track == "oral":
-                if not oral_track["passed"] or r_dt.isoformat() >= str(oral_track["passedDate"] or ""):
-                    oral_track = {"passed": True, "passedDate": r_dt.isoformat(), "evidence": r_ev}
-            elif r_ev == "variant_passed" or r_track == "variant":
-                if not variant_track["passed"] or r_dt.isoformat() >= str(variant_track["passedDate"] or ""):
-                    variant_track = {"passed": True, "passedDate": r_dt.isoformat(), "evidence": r_ev}
-            elif r_ev in ("rewrite_passed", "coding_rewrite_verified") or (r_ev == "parent_verified" and r_track == "coding"):
-                if not coding_track["passed"] or r_dt.isoformat() >= str(coding_track["passedDate"] or ""):
-                    coding_track = {"passed": True, "passedDate": r_dt.isoformat(), "evidence": r_ev}
-            # 历史缺 track / track=="unknown" 的 parent_verified 记录严禁静默计入 codingRewrite！
 
         retest_required_initially = (cls == "heavy_guided") or (att >= 6)
         coding_retest_cleared = bool(coding_track["passed"])
@@ -1571,6 +1666,7 @@ def _compute_snapshot(repo_root: Path, as_of: date) -> dict[str, Any]:
         "window7d": w7,
         "window30d": w30,
         "recent14dAcBreakdown": ac14,
+        "pendingCodingRetests": _pending_coding_retests(repo_root, as_of, ac14_items, review_retests),
         "habits14d": habits14,
         "gesp8Readiness": gesp8,
         "fourDimensions": four_dims,

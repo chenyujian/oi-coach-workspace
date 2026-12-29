@@ -4071,9 +4071,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.8.2, stale wording cleanup & v1.8.2..v1.6.19 assertions
+      // 5. Version 1.8.3, stale wording cleanup & v1.8.3..v1.6.19 assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.8.2', 'package.json version must be 1.8.2')
+      assert.equal(pkgJson.version, '1.8.3', 'package.json version must be 1.8.3')
       assert.ok(
         Array.isArray(pkgJson.files) &&
           pkgJson.files.includes('gesp8_objective_meta.json') &&
@@ -4087,7 +4087,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.8.2') && !readmeText.includes('四空间'), 'README.md must reflect v1.8.2 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.8.3') && !readmeText.includes('四空间'), 'README.md must reflect v1.8.3 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4122,7 +4122,7 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.8.2'",
+        "APP_VERSION = '1.8.3'",
         '八级客观卷全量错题诊断',
         '✅ 这步听懂了，继续',
         'apply_plan',
@@ -5694,15 +5694,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.8.2
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.8.2'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.8.2 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.8.3
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.8.3'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.8.3 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.8.2'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.8.2 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.8.3'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.8.3 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -15098,6 +15098,482 @@ await test('v1.8.0 post-GESP8 transition (4-tab UI, archive, daily plan, calm co
   }
 
   return 'post-GESP8 daily plan + 4-tab UI + 八级归档 + 数学短练 + HomeGit mirror graceful skip verified'
+})
+
+await test('v1.8.3 five-issue audit remediation: delayed rewrites, concept-learn accounting, photo retry, post-AC habit memory, feedback verify & Haoba archive sync', async () => {
+  const pyBin = existsSync('/opt/homebrew/bin/python3.14') ? '/opt/homebrew/bin/python3.14' : process.platform === 'win32' ? 'python' : 'python3'
+
+  // 1. Offline Haoba 403 archive protection test suite
+  execFileSync(pyBin, ['-B', path.join(REPO_ROOT, 'scripts', 'test_haoba_sync.py')], { encoding: 'utf8', timeout: 15_000 })
+
+  // 2. update_daily_profile.py: concept-learn link segmentation & pendingCodingRetests persistence
+  const pyCheck = execFileSync(
+    pyBin,
+    [
+      '-B',
+      '-c',
+      `
+import json, sys, tempfile
+from datetime import date
+from pathlib import Path
+sys.path.insert(0, str(Path(${JSON.stringify(REPO_ROOT)}) / "scripts"))
+import update_daily_profile as udp
+
+# Test _linked_chat_turns: splits by OJ link, ignores post-AC or unanswered links
+chat = {
+  "id": "2026-12-16-lesson",
+  "subMode": "concept-learn",
+  "messages": [
+    {"role": "user", "text": "老师讲一下 https://atcoder.jp/contests/arc076/tasks/arc076_b", "ts": "2026-12-16T10:00:00+08:00"},
+    {"role": "assistant", "text": "我们先看只连相邻坐标点就能构造最小生成树边集。", "ts": "2026-12-16T10:02:00+08:00"},
+    {"role": "user", "text": "换一题 https://haoba.vip/d/cpptrain/p/5422", "ts": "2026-12-16T10:10:00+08:00"},
+    {"role": "assistant", "text": "这道滑动窗口我们看右端点。", "ts": "2026-12-16T10:12:00+08:00"},
+  ],
+}
+segs = udp._linked_chat_turns(chat)
+assert ("atcoder", "arc076_b") in segs and len(segs[("atcoder", "arc076_b")]) == 1, f"bad segs: {segs}"
+assert ("haoba", "5422") in segs and len(segs[("haoba", "5422")]) == 1, f"bad segs: {segs}"
+
+# Test _pending_coding_retests persists expired-window items until codingRewrite passes
+with tempfile.TemporaryDirectory() as td:
+  root = Path(td)
+  (root / "profile").mkdir(parents=True)
+  (root / "profile" / "capability_snapshot.json").write_text(json.dumps({
+    "asOfDate": "2026-12-28",
+    "pendingCodingRetests": [
+      {"platformKey": "haoba", "pid": "5383", "title": "消除", "acDate": "2026-12-10", "dueDate": "2026-12-13"}
+    ]
+  }), encoding="utf-8")
+  still = udp._pending_coding_retests(root, date(2026, 12, 29), [], {})
+  assert len(still) == 1 and still[0]["pid"] == "5383", f"expected persisted 5383, got {still}"
+  cleared = udp._pending_coding_retests(
+    root, date(2026, 12, 29), [],
+    {("haoba", "5383"): {"codingRewrite": {"passedDate": "2026-12-29", "evidence": "parent_verified"}}}
+  )
+  assert len(cleared) == 0, f"expected cleared 5383, got {cleared}"
+print("PY_V183_OK")
+      `,
+    ],
+    { encoding: 'utf8', timeout: 15_000 },
+  )
+  assert.ok(pyCheck.includes('PY_V183_OK'), `Unexpected Python v1.8.3 check output: ${pyCheck}`)
+
+  // 3. Isolated plugin backend tests: delayedRewrite + /api/quiz-progress guard + /api/feedback verify/uncapped/corrupt + habits_and_bugs.md zero-spoiler post-AC injection + codeGate photo retry
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'oi-v183-test-'))
+  const prevAgyBin = process.env.AGY_BIN
+  let disposeTmp = null
+  try {
+    await fs.mkdir(path.join(tmpDir, 'profile'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'sync_logs'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'training', 'chat_history'), { recursive: true })
+    await fs.writeFile(
+      path.join(tmpDir, 'profile', 'capability_snapshot.json'),
+      JSON.stringify({
+        asOfDate: '2026-12-29',
+        pendingCodingRetests: [
+          { platformKey: 'haoba', pid: '5383', title: '消除', acDate: '2026-12-19', dueDate: '2026-12-22' },
+          { platformKey: 'atcoder', pid: 'abc499_c', title: '未来重写题', acDate: '2026-12-28', dueDate: '2099-01-10' },
+        ],
+      }),
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'sync_logs', 'solved_timeline.json'),
+      JSON.stringify([
+        { platform: '好吧(cpptrain)', pid: '5383', title: '消除', date: '2026-12-19', timestamp: '2026-12-19T12:00:00+08:00' },
+        { platform: 'AtCoder', pid: 'abc499_c', title: '未来重写题', date: '2026-12-28', timestamp: '2026-12-28T12:00:00+08:00' },
+      ]),
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'sync_logs', 'all_submissions_timeline.json'),
+      JSON.stringify([
+        { platform: '好吧(cpptrain)', pid: '5383', verdict: 'AC', date: '2026-12-19', timestamp: '2026-12-19T12:00:00+08:00' },
+      ]),
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(tmpDir, 'profile', 'thinking_profile.md'),
+      '# 思维画像\n## 一、 活跃弱点\n- **T-01** `🔴 暴露期` · **状态瘦身**\n',
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(tmpDir, 'profile', 'habits_and_bugs.md'),
+      [
+        '# 高频犯错与做题习惯追踪库',
+        '## 高频失误清单',
+        '| 编号 | 维度 | 具体模式 / 习惯描述 | 累计次数 | 最近触发日期与题号 | 防坑自查口诀 |',
+        '| :--- | :--- | :--- | :---: | :--- | :--- |',
+        '| H-09 | `habit` | **疲劳状态下的情绪化盲交** | 观察项（仅作统计参考） | 2026-12-28 `1366` | 绝不劝睡 |',
+        '| H-10 | `algorithm` | **连续画面状态瘦身**：离开挡板只能走左右 2 个端点，故只需 2n 端点 | 高频 | 2026-12-29 `#793` | 先画图 |',
+        '| H-13 | `coding` | **关闭同步流后仍在大规模循环输出中使用 endl 导致隐性 IO 常数险些 TLE**：详情见 #5423 | 1 | 2026-12-28 好吧 `#5423` | 开快读快写禁用 endl 改用 \\n |',
+      ].join('\n'),
+      'utf8',
+    )
+    await fs.writeFile(
+      path.join(tmpDir, 'profile', 'coding_habits.json'),
+      await fs.readFile(path.join(REPO_ROOT, 'profile', 'coding_habits.json'), 'utf8'),
+      'utf8',
+    )
+
+    const capturedPrompts = []
+    const fakeBin = path.join(tmpDir, 'fake-agy-v183.mjs')
+    const capLog = path.join(tmpDir, 'captured-prompts.jsonl')
+    await fs.writeFile(
+      fakeBin,
+      [
+        `#!${process.execPath}`,
+        `import fs from 'node:fs'`,
+        `import readline from 'node:readline'`,
+        `process.stdout.write(JSON.stringify({ event: 'init', conversation_id: 'conv-v183', init: { model: 'gemini-helium-medium' } }) + '\\n')`,
+        `const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })`,
+        `rl.on('line', (line) => {`,
+        `  if (!line.trim()) return`,
+        `  fs.appendFileSync(${JSON.stringify(capLog)}, line + '\\n', 'utf8')`,
+        `  const reply = '先填上机前自检卡。\\n[[CODE_GATE_READY]]'`,
+        `  process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', conversation_id: 'conv-v183', duration_seconds: 0.1, num_turns: 1, response: reply } }) + '\\n')`,
+        `})`,
+      ].join('\n') + '\n',
+      { encoding: 'utf8', mode: 0o755 },
+    )
+    process.env.AGY_BIN = fakeBin
+    const tmpRoutes = new Map()
+    pluginMod.apply(
+      {
+        inject(deps, fn) {
+          if (deps.includes('webServer')) {
+            fn({ effect: (cb) => cb(), webServer: { register: ({ path: p, handler }) => tmpRoutes.set(p, handler) } })
+          }
+        },
+        on(ev, cb) {
+          if (ev === 'dispose') disposeTmp = cb
+        },
+        logger: { warn: () => {} },
+      },
+      { workspace: tmpDir, enablePrewarm: false },
+    )
+
+    // 3a. Delayed coding retest overview & quiz-progress server enforcement
+    const { res: rOv, json: jOv } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/overview')(makeReq('GET', '/dsh-oi-coach/api/overview'), rOv)
+    const ov = jOv().data
+    const item5383 = ov.retestAlarm?.items?.find((x) => x.id === 'haoba-5383-coding')
+    assert.ok(item5383 && item5383.delayedRewrite === true && item5383.dueNow === true && item5383.newAc === false, `Expected haoba-5383-coding delayedRewrite dueNow=true newAc=false, got ${JSON.stringify(item5383)}`)
+    assert.equal(ov.dailyPlan?.dueCodingRetest?.id, 'haoba-5383-coding', 'Post-GESP8 dailyPlan must surface dueCodingRetest')
+
+    // Reject parent_verified without new AC
+    const { res: rNoAc, out: oNoAc, json: jNoAc } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+        retestUpdate: { id: 'haoba-5383-coding', status: 'passed', evidence: 'parent_verified', track: 'coding' },
+      }),
+      rNoAc,
+    )
+    assert.equal(oNoAc.status, 409, `Expected 409 without new AC, got ${oNoAc.status}: ${JSON.stringify(jNoAc())}`)
+
+    // Reject early future retest
+    const { res: rEarly, out: oEarly } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+        retestUpdate: { id: 'atcoder-abc499_c-coding', status: 'passed', evidence: 'self_report' },
+      }),
+      rEarly,
+    )
+    assert.equal(oEarly.status, 409, 'Future delayedRewrite must reject early completion with 409')
+
+    // Self-report allowed on due item, and parent_verified succeeds once new AC is synced
+    const { res: rSelf, out: oSelf } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+        retestUpdate: { id: 'haoba-5383-coding', status: 'passed', evidence: 'self_report' },
+      }),
+      rSelf,
+    )
+    assert.equal(oSelf.status, 200, 'Self-report on due delayedRewrite must succeed')
+
+    await fs.writeFile(
+      path.join(tmpDir, 'training', 'sync_logs', 'all_submissions_timeline.json'),
+      JSON.stringify([
+        { platform: '好吧(cpptrain)', pid: '5383', verdict: 'AC', date: '2026-12-19', timestamp: '2026-12-19T12:00:00+08:00' },
+        { platform: '好吧(cpptrain)', pid: '5383', verdict: 'AC', date: '2026-12-28', timestamp: '2026-12-28T20:00:00+08:00' },
+      ]),
+      'utf8',
+    )
+    const { res: rPar, out: oPar } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
+      makeReq('POST', '/dsh-oi-coach/api/quiz-progress', {
+        retestUpdate: { id: 'haoba-5383-coding', status: 'passed', evidence: 'parent_verified', track: 'coding' },
+      }),
+      rPar,
+    )
+    assert.equal(oPar.status, 200, 'parent_verified must succeed after new post-due AC is synced')
+
+    // 3b. Feedback verify (409 on new, 200 on adopted, idempotent retry, uncapped >100 items, corrupt file guard)
+    const fbFile = path.join(tmpDir, 'training', 'student_feedback.json')
+    const seedItems = Array.from({ length: 105 }, (_, i) => ({
+      id: `fb-seed-${String(i).padStart(4, '0')}`,
+      ts: '2026-12-20T10:00:00Z',
+      category: 'feature',
+      text: `历史建议 #${i}`,
+      status: i === 0 ? 'adopted' : 'new',
+      ...(i === 0 ? { reply: '已修复' } : {}),
+    }))
+    await fs.writeFile(fbFile, JSON.stringify({ updatedAt: '2026-12-20T10:00:00Z', items: seedItems }), 'utf8')
+    const { res: rFbNew, out: oFbNew, json: jFbNew } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/feedback')(
+      makeReq('POST', '/dsh-oi-coach/api/feedback', { category: 'bug', text: '第 106 条建议' }),
+      rFbNew,
+    )
+    assert.equal(oFbNew.status, 200)
+    assert.equal(jFbNew().items.length, 106, 'Feedback list must NOT truncate at 100 items')
+    assert.equal(jFbNew().item.version, '1.8.3', 'New feedback item must stamp current plugin version 1.8.3')
+
+    const { res: rVer409, out: oVer409 } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/feedback')(
+      makeReq('POST', '/dsh-oi-coach/api/feedback', { action: 'verify', id: 'fb-seed-0001', result: 'resolved' }),
+      rVer409,
+    )
+    assert.equal(oVer409.status, 409, 'Verifying unhandled status=new feedback must return 409')
+
+    const { res: rVer1, out: oVer1, json: jVer1 } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/feedback')(
+      makeReq('POST', '/dsh-oi-coach/api/feedback', { action: 'verify', id: 'fb-seed-0000', result: 'resolved' }),
+      rVer1,
+    )
+    assert.equal(oVer1.status, 200)
+    assert.equal(jVer1().item.status, 'adopted', 'Verify must preserve parent status')
+    assert.equal(jVer1().item.reply, '已修复', 'Verify must preserve parent reply')
+    assert.equal(jVer1().item.verifications.length, 1)
+    assert.equal(jVer1().item.verifications[0].version, '1.8.3')
+
+    // Same version + same result is idempotent
+    const { res: rVerDup, json: jVerDup } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/feedback')(
+      makeReq('POST', '/dsh-oi-coach/api/feedback', { action: 'verify', id: 'fb-seed-0000', result: 'resolved' }),
+      rVerDup,
+    )
+    assert.equal(jVerDup().item.verifications.length, 1, 'Duplicate verify on same version/result must not duplicate entry')
+
+    // Switching to still_open appends second verification
+    const { res: rVerOpen, json: jVerOpen } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/feedback')(
+      makeReq('POST', '/dsh-oi-coach/api/feedback', { action: 'verify', id: 'fb-seed-0000', result: 'still_open' }),
+      rVerOpen,
+    )
+    assert.equal(jVerOpen().item.verifications.length, 2)
+    assert.equal(jVerOpen().item.verifications[1].result, 'still_open')
+
+    // Corrupt feedback file must fail without overwriting original bytes
+    await fs.writeFile(fbFile, '{corrupt json', 'utf8')
+    const { res: rCorrupt, out: oCorrupt, json: jCorrupt } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/feedback')(
+      makeReq('POST', '/dsh-oi-coach/api/feedback', { category: 'bug', text: '绝不能覆盖坏文件' }),
+      rCorrupt,
+    )
+    assert.ok(oCorrupt.status >= 400 && jCorrupt().ok === false, `Corrupt feedback JSON must fail cleanly, got ${oCorrupt.status}`)
+    assert.equal(await fs.readFile(fbFile, 'utf8'), '{corrupt json', 'Corrupt feedback JSON must be preserved untouched')
+
+    // 3c. Post-AC zero-spoiler habit memory injection + codeGate key mismatch 409 + normal image reminder
+    const { res: rChat1, json: jChat1 } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/agy-chat')(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        title: '探索建模 · 测试题',
+        displayText: '我想做这道题',
+        previewQuery: '测试题',
+        message: '我想做这道题',
+        model: 'auto',
+        mode: 'coach',
+      }),
+      rChat1,
+    )
+    const chatId = jChat1().chatId
+    assert.equal(jChat1().codeGate?.status, 'requested', 'Turn 1 [[CODE_GATE_READY]] must move codeGate to requested')
+    const firstPrompt = (await fs.readFile(capLog, 'utf8')).trim().split('\n')[0]
+    assert.ok(firstPrompt.includes('H-13') && firstPrompt.includes('endl'), 'Recent coding habit H-13 from habits_and_bugs.md must be injected')
+    assert.ok(firstPrompt.includes('仅在孩子已 AC 过题后的复盘收尾阶段'), 'Habit reminder must be strictly scoped to post-AC review')
+    assert.ok(!firstPrompt.includes('H-10') && !firstPrompt.includes('2n 端点') && !firstPrompt.includes('H-09') && !firstPrompt.includes('#5423'), 'Algorithm spoilers, H-09, and problem IDs must be stripped from habit summary')
+
+    // Mismatched codeGateCard.key must return 409
+    const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII='
+    const { res: rGate409, out: oGate409 } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/agy-chat')(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        chatId,
+        conversationId: 'conv-v183',
+        message: '补拍提交',
+        images: [tinyPng],
+        codeGateCard: { key: 'other-problem-key', photoMode: true },
+        mode: 'coach',
+      }),
+      rGate409,
+    )
+    assert.equal(oGate409.status, 409, 'codeGateCard targeting switched problem key must return 409')
+
+    // Sending normal image while gate is requested injects photo-retry guidance reminder
+    const { res: rNormImg, out: oNormImg } = makeRes()
+    await tmpRoutes.get('/dsh-oi-coach/api/agy-chat')(
+      makeReq('POST', '/dsh-oi-coach/api/agy-chat', {
+        chatId,
+        conversationId: 'conv-v183',
+        message: '我又拍了一张',
+        images: [tinyPng],
+        mode: 'coach',
+      }),
+      rNormImg,
+    )
+    assert.equal(oNormImg.status, 200)
+    const secondPrompt = (await fs.readFile(capLog, 'utf8')).trim().split('\n').at(-1)
+    assert.ok(secondPrompt.includes('本轮是普通图片提问，不能验卡或颁发草稿章'), 'Normal image while gate requested must remind coach to direct student to photo retry button')
+
+    // 3d. coding_habits.json contains S-15 & S-16 and client.js exposes retry & verify UI
+    const realHabits = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'profile', 'coding_habits.json'), 'utf8'))
+    assert.ok(
+      realHabits.items.some((x) => x.code === 'S-15' && x.id === 'fastio-no-endl') &&
+        realHabits.items.some((x) => x.code === 'S-16' && x.id === 'array-size-check-maxn'),
+      'profile/coding_habits.json must include S-15 (fastio-no-endl) and S-16 (array-size-check-maxn)',
+    )
+    const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
+    assert.ok(
+      clientSrc.includes('dailyRewriteCard') &&
+        clientSrc.includes('moveReplyPhotosToGate') &&
+        clientSrc.includes('verifyStudentFeedback') &&
+        clientSrc.includes('📷 补拍验卡') &&
+        clientSrc.includes('仍有问题') &&
+        clientSrc.includes('data?.dailyPlan?.today') &&
+        clientSrc.includes('已确认独立复测通过！'),
+      'client.js must expose v1.8.3 delayed rewrite card (null-safe + overview refresh), photo retry move button, and feedback verification UI',
+    )
+
+    // 3e. Cold-review UI regression: null data on Daily tab does NOT crash dailyRewriteCard, and parent confirm triggers overview refresh & clears wrong PIN on 403
+    const prevWin = globalThis.window
+    const prevDoc = globalThis.document
+    const prevFetch = globalThis.fetch
+    const effectCleanups = []
+    let mockFailOverview = true
+    let mockConfirmed = false
+    let overviewCalls = 0
+    let promptCalls = 0
+    let rejectNextPin = false
+    try {
+      const dueCard = {
+        id: 'haoba-5383-coding',
+        platform: '号爸平台',
+        pid: '5383',
+        title: '消除',
+        url: 'https://haoba.vip/d/cpptrain/p/5383',
+        reason: '已收到新的 AC，等待家长核验是否独立重写',
+        delayedRewrite: true,
+        dueNow: true,
+        newAc: true,
+        verifiedPassed: false,
+      }
+      const makeOvPayload = () => ({
+        ok: true,
+        data: {
+          isWindows: false,
+          gesp8: { summary: { examPassed: true }, objectivePapers: [], programming: [] },
+          dailyPlan: { today: '2026-12-29', activePlan: null, dueCodingRetest: mockConfirmed ? null : dueCard, plans: [] },
+          retestAlarm: { items: mockConfirmed ? [] : [dueCard], totalCount: mockConfirmed ? 0 : 1, pendingCount: mockConfirmed ? 0 : 1, dueCount: mockConfirmed ? 0 : 1 },
+          reviewCenter: { items: [], races: [], blocked: false, unavailable: false },
+          geoQuad: { summary: { retestTotal: 3, retestPassedCount: 3 }, retestDueNow: false },
+          combinatoricsLab: { stages: [], items: [] },
+          studentFeedback: [],
+          codingHabits: { categories: [], items: [], total: 0 },
+          stats: { totalSubs: 1, uniqueAc: 1, unsolved: 0 },
+        },
+      })
+      let capDef = null
+      globalThis.window = {
+        __ModuleLoader__: { load: (def) => { capDef = def } },
+        prompt: () => { promptCalls += 1; return rejectNextPin ? 'badpin' : 'goodpin' },
+        confirm: () => true,
+        localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        location: { origin: 'http://127.0.0.1:5140', pathname: '/', search: '' },
+      }
+      globalThis.document = {
+        body: { classList: { add: () => {}, remove: () => {} } },
+        getElementById: () => null,
+        createElement: () => ({ id: '', textContent: '', style: {}, setAttribute: () => {} }),
+        head: { appendChild: () => {} },
+      }
+      globalThis.fetch = async (url, init = {}) => {
+        const u = String(url)
+        if (u.includes('/api/overview')) {
+          overviewCalls += 1
+          if (mockFailOverview) return { ok: false, status: 500, json: async () => ({ ok: false, error: 'offline' }), text: async () => '{"ok":false,"error":"offline"}' }
+          const p = makeOvPayload()
+          return { ok: true, status: 200, json: async () => p, text: async () => JSON.stringify(p) }
+        }
+        if (u.includes('/api/quiz-progress') && String(init.method || '').toUpperCase() === 'POST') {
+          if (rejectNextPin) {
+            rejectNextPin = false
+            return { ok: false, status: 403, json: async () => ({ ok: false, error: '口令错误（403）' }), text: async () => '{"ok":false,"error":"口令错误（403）"}' }
+          }
+          mockConfirmed = true
+          return { ok: true, status: 200, json: async () => ({ ok: true }), text: async () => '{"ok":true}' }
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true, items: [], chats: [] }), text: async () => '{"ok":true,"items":[],"chats":[]}' }
+      }
+      new Function(clientSrc)()
+      const reactStub = {
+        createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+        useSyncExternalStore: (_sub, getSnap) => getSnap(),
+        useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+        useEffect: (fn) => { const cl = fn?.(); if (typeof cl === 'function') effectCleanups.push(cl) },
+        useRef: (v) => ({ current: v }),
+        useMemo: (fn) => fn(),
+        useCallback: (fn) => fn,
+        Fragment: 'Fragment',
+      }
+      const cMod = capDef.factory((id) => (id === 'react' ? reactStub : {}))
+      const cSlots = {}
+      cMod.apply({
+        slots: { inject: (_n, fn) => fn(), register: (m, Cmp) => { cSlots[m.name] = Cmp } },
+        inject: () => {},
+      })
+      // Initial mount triggers useEffect -> switch to Daily tab -> failed loadOverview() -> loading:false with data=null
+      let tr = cSlots.main()
+      const dailyBtn = findButtons(tr).find((b) => /今日(?:任务|主训)/.test(flattenText(b)))
+      assert.ok(dailyBtn, 'Topbar missing 今日任务/今日主训 button')
+      dailyBtn.props.onClick()
+      await new Promise((r) => setTimeout(r, 20))
+      tr = cSlots.main()
+      assert.ok(flattenText(tr).includes('今天暂无指定任务单'), `Daily tab with data=null must render fallback cleanly without TypeError, got: ${flattenText(tr).slice(0, 200)}`)
+
+      // Load valid overview -> dailyRewriteCard renders with 家长确认独立重写
+      mockFailOverview = false
+      await findButtons(tr).find((b) => flattenText(b).includes('刷新')).props.onClick()
+      tr = cSlots.main()
+      assert.ok(flattenText(tr).includes('今日独立重写') || flattenText(tr).includes('家长确认独立重写'), 'Daily tab must render dailyRewriteCard when dueCodingRetest is present')
+
+      // Wrong PIN (403) clears activeParentPin so next attempt prompts again
+      rejectNextPin = true
+      const confirmBtn = findButtons(tr).find((b) => flattenText(b).includes('家长确认独立重写'))
+      await confirmBtn.props.onClick()
+      assert.equal(promptCalls, 1)
+      tr = cSlots.main()
+      const callsBefore = overviewCalls
+      await findButtons(tr).find((b) => flattenText(b).includes('家长确认独立重写')).props.onClick()
+      assert.equal(promptCalls, 2, '403 PIN failure must clear cached activeParentPin and re-prompt')
+      assert.ok(overviewCalls > callsBefore, 'Successful parent confirm must call loadOverview() to refresh dailyPlan & retestAlarm')
+      tr = cSlots.main()
+      assert.ok(!flattenText(tr).includes('家长确认独立重写'), 'Confirmed dailyRewriteCard must disappear immediately after loadOverview()')
+    } finally {
+      for (const cl of effectCleanups) { try { cl() } catch { /* ignore */ } }
+      globalThis.window = prevWin
+      globalThis.document = prevDoc
+      globalThis.fetch = prevFetch
+    }
+  } finally {
+    if (prevAgyBin === undefined) delete process.env.AGY_BIN
+    else process.env.AGY_BIN = prevAgyBin
+    if (typeof disposeTmp === 'function') { try { disposeTmp() } catch { /* ignore */ } }
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {})
+  }
+
+  return 'Haoba 403 archive + concept-learn link accounting + delayedRewrite guard + feedback verify/uncapped + post-AC zero-spoiler habits + codeGate photo retry verified'
 })
 
 // Summary

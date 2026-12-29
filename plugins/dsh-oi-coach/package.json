@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.8.2：编程题新增「🔄 刚交完？拉成绩」一键抓分并打通好吧/AtCoder/李拜天按需快抓，同时彻底清理教练室考后八级残余提示并修复毒代码找茬预览框截断。",
+  "description": "麒麒 OI 学习台 v1.8.3：打通到期独立重写提醒与双轨核验、修正听课/同日辅导独立度判定、补齐演草纸原卡补拍与建议复验闭环、接入过题后高频编码习惯回顾，并修复好吧旧课 403 阻断同步问题。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

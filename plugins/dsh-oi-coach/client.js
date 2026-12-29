@@ -5,8 +5,17 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.8.2'
+    const APP_VERSION = '1.8.3'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.8.3',
+        date: '2026-12-29',
+        items: [
+          '今日主训和教练室同步提醒一道到期的独立重写题。口述、自报和核验分开记录。',
+          '草稿没拍清可以在原卡补拍。已回复的建议可以告诉我们「解决了」或「还有问题」。',
+          '修复旧课程受限时新成绩无法更新的问题，完善听课辅导记录和过题后的习惯回顾。',
+        ],
+      },
       {
         version: 'v1.8.2',
         date: '2026-12-28',
@@ -651,7 +660,7 @@ window.__ModuleLoader__.load({
               },
             ]),
         { path: 'profile/thinking_profile.md', title: '持续思维画像档案（自动注入 AI 教练）', desc: '动态追踪活跃思维弱点（🔴/🟡）、专项练法与待闭卷复测题' },
-        { path: 'profile/habits_and_bugs.md', title: '高频老毛病与习惯库（H-01 ~ H-12）', desc: '含连错急刹车、状态瘦身/量纲混淆与防坑自查口诀' },
+        { path: 'profile/habits_and_bugs.md', title: '高频老毛病与习惯库', desc: '含连错急刹车、IO/数组边界、状态瘦身/量纲混淆与防坑自查口诀' },
         { path: 'profile/skill_matrix.md', title: '四维知识点掌握矩阵', desc: '区分短期突击与隔月留存的真实掌握状态' },
         { path: 'profile/activity_timeline.md', title: `全量 ${subCnt} 条提交时间线`, desc: `含全部 AC/非 AC 轨迹与清洗后 ${unsolvedCnt} 道真正待补题` },
         { path: 'profile/solved_timeline.md', title: `AC 首通时间线（去重 ${acCnt} 题）`, desc: '精确到分钟的跨平台首通记录与失误轨迹' },
@@ -2693,6 +2702,7 @@ window.__ModuleLoader__.load({
             `${API}/chat?id=${encodeURIComponent(chatId)}`,
             parentPin ? { headers: { 'x-oi-parent-pin': parentPin } } : undefined,
           )
+          if (state.agyChat?.chatId !== chatId || !state.agyChat.sending) return
           const rec = res.chat
           const inf = res.inFlight
           if (inf && inf.active) {
@@ -2715,12 +2725,13 @@ window.__ModuleLoader__.load({
             const finalMsgs = Array.isArray(rec.messages) ? rec.messages : state.agyChat.messages
             const polledGate = readCodeGateFromRecord(rec)
             const didPhotoPass = state.agyChat.codeGate?.status !== 'passed' && polledGate?.status === 'passed' && Boolean(polledGate?.passedByPhoto)
-            if (polledGate?.status === 'passed' && state.qrUpload?.target === 'code_gate') {
+            const switchedGate = polledGate?.key && state.agyChat.codeGate?.key && polledGate.key !== state.agyChat.codeGate.key
+            if ((switchedGate || polledGate?.status === 'passed') && state.qrUpload?.target === 'code_gate') {
               void closeQrUploadSession()
             }
             setState({
               ...(inf?.error ? { error: inf.error } : {}),
-              ...(polledGate?.key && state.agyChat.codeGate?.key && polledGate.key !== state.agyChat.codeGate.key && polledGate.status === 'locked'
+              ...(switchedGate
                 ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' }
                 : {}),
               ...(polledGate?.status === 'requested' && state.agyChat.codeGate?.status !== 'requested' ? { codeGateOpen: true, codeGateCollapsed: false } : {}),
@@ -2873,6 +2884,8 @@ window.__ModuleLoader__.load({
                   : rec.subMode === 'gesp8-coach' || rec.subMode === 'gesp8-code-audit'
                     ? { tab: 'gesp8', gesp8SubTab: 'board', label: '↩ 返回八级冲刺棋盘' }
                     : null)
+        const restoredGate = readCodeGateFromRecord(rec)
+        const switchedGate = state.agyChat?.chatId !== rec.id || state.agyChat?.codeGate?.key !== restoredGate?.key
         setState({
           tab: 'coach',
           returnNav: restoredReturnNav,
@@ -2889,7 +2902,9 @@ window.__ModuleLoader__.load({
           showCoachToolbox: false,
           confirmObjClearQid: null,
           replyPreviewMd: false,
-          ...(state.agyChat?.chatId !== rec.id ? { replyVideos: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' } : {}),
+          ...(switchedGate
+            ? { replyImages: [], replyFiles: [], replyVideos: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' }
+            : {}),
           ...(rec.subMode === 'gesp8-obj-review' ? { showHistoryRail: false } : {}),
           agyChat: {
             open: true,
@@ -2901,7 +2916,7 @@ window.__ModuleLoader__.load({
             dailyModelingId: rec.dailyModelingId || '',
             comboLabId: rec.comboLabId || '',
             geoQuadCardId: rec.geoQuadCardId || '',
-            codeGate: readCodeGateFromRecord(rec),
+            codeGate: restoredGate,
             conversationId: rec.conversationId || null,
             previewQuery: rec.previewQuery !== undefined ? String(rec.previewQuery || '') : (rec.title || ''),
             skipProblemContext: Boolean(rec.skipProblemContext),
@@ -2913,7 +2928,7 @@ window.__ModuleLoader__.load({
             elapsed: inf ? Math.max(0, Math.floor((Date.now() - (inf.startedAt || Date.now())) / 1000)) : 0,
           },
         })
-        if (state.qrUpload?.target === 'code_gate' && state.qrUpload?.targetChatId !== rec.id) {
+        if (state.qrUpload?.target === 'code_gate' && (switchedGate || restoredGate?.status === 'passed')) {
           void closeQrUploadSession()
         }
         if (inf) {
@@ -3370,8 +3385,8 @@ window.__ModuleLoader__.load({
         intakePreviewMd: false,
         replyPreviewMd: false,
         ...(isNew
-          ? { chatHistory: nextChatHistory, intakeImages: [], intakeVideos: [], intakeFiles: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' }
-          : { replyImages: [], replyVideos: [], replyFiles: [] }),
+          ? { chatHistory: nextChatHistory, intakeImages: [], intakeVideos: [], intakeFiles: [], replyImages: [], replyVideos: [], replyFiles: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' }
+          : codeGateCard ? {} : { replyImages: [], replyVideos: [], replyFiles: [] }),
         ...(opts.returnNav !== undefined ? { returnNav: opts.returnNav } : isNew ? { returnNav: null } : {}),
         ...(isNew
           ? {
@@ -3400,7 +3415,7 @@ window.__ModuleLoader__.load({
           previewQuery,
           skipProblemContext,
           messages: nextMsgs,
-          draft: '',
+          draft: codeGateCard ? prev.draft : '',
           sending: true,
           elapsed: 0,
         },
@@ -3518,6 +3533,7 @@ window.__ModuleLoader__.load({
             }
             throw new Error(errEvent.error || '流式输出异常中断')
           }
+          if (codeGateCard && !doneEvent) throw new Error('验卡回执中断')
           res = doneEvent || {
             ok: true,
             chatId,
@@ -3574,6 +3590,7 @@ window.__ModuleLoader__.load({
           },
         ]
         const didPhotoPass = state.agyChat?.codeGate?.status !== 'passed' && res.codeGate?.status === 'passed' && Boolean(res.codeGate?.passedByPhoto)
+        const switchedGate = res.codeGate?.key && state.agyChat?.codeGate?.key && res.codeGate.key !== state.agyChat.codeGate.key
         setState({
           agyChat: {
             ...state.agyChat,
@@ -3587,6 +3604,7 @@ window.__ModuleLoader__.load({
                     key: String(res.codeGate.key || ''),
                     status: String(res.codeGate.status || 'locked'),
                     passedByPhoto: Boolean(res.codeGate.passedByPhoto),
+                    photoCardAttempts: Number(res.codeGate.photoCardAttempts || 0),
                   },
                 }
               : {}),
@@ -3595,7 +3613,7 @@ window.__ModuleLoader__.load({
             elapsed: 0,
             messages: nextChatMsgs,
           },
-          ...(res.codeGate?.key && state.agyChat?.codeGate?.key && res.codeGate.key !== state.agyChat.codeGate.key && res.codeGate.status === 'locked'
+          ...(switchedGate
             ? { codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' }
             : {}),
           ...(res.codeGate?.status === 'requested' && state.agyChat?.codeGate?.status !== 'requested' ? { codeGateOpen: true, codeGateCollapsed: false } : {}),
@@ -3612,7 +3630,7 @@ window.__ModuleLoader__.load({
               }
             : {}),
         })
-        if (res.codeGate?.status === 'passed' && state.qrUpload?.target === 'code_gate') {
+        if ((switchedGate || res.codeGate?.status === 'passed') && state.qrUpload?.target === 'code_gate') {
           void closeQrUploadSession()
         }
         if (didPhotoPass) void loadOverview()
@@ -3640,7 +3658,7 @@ window.__ModuleLoader__.load({
           return
         }
         const liveCid = state.agyChat?.chatId || chatId
-        if (!controller.signal.aborted && liveCid && /network|fetch|aborted|load failed|terminated/i.test(String(err?.message || ''))) {
+        if (!controller.signal.aborted && liveCid && /network|fetch|aborted|load failed|terminated|验卡回执中断/i.test(String(err?.message || ''))) {
           startInFlightPolling(liveCid, parentPin)
           return
         }
@@ -3973,7 +3991,7 @@ window.__ModuleLoader__.load({
       const key = String(rec.activeProbKey || '_chat').toLowerCase()
       const entry = rec.codeGate && typeof rec.codeGate === 'object' ? rec.codeGate[key] : null
       return entry && entry.status
-        ? { key, status: String(entry.status), passedByPhoto: Boolean(entry.passedByPhoto) }
+        ? { key, status: String(entry.status), passedByPhoto: Boolean(entry.passedByPhoto), photoCardAttempts: Number(entry.photoCardAttempts || 0) }
         : null
     }
 
@@ -3994,9 +4012,40 @@ window.__ModuleLoader__.load({
       setState({ codeGateMode: next })
     }
 
+    async function attachChatPhotos(chat, files, forGate) {
+      if (state.agyChat?.sending) return
+      const field = forGate ? 'codeGatePhotos' : 'replyImages'
+      const prev = state[field]
+      const images = await readAndCompressImages(files, prev || [], 3)
+      const current = state.agyChat
+      if (current?.chatId !== chat.chatId || current?.codeGate?.key !== chat.codeGate?.key || current?.sending ||
+        (forGate && current?.codeGate?.status === 'passed')) return
+      if (state[field] !== prev) {
+        setState({ notice: { text: '图片列表已更新，请确认后再添加一次。' } })
+        return
+      }
+      if (forGate && images.length >= 3 && state.qrUpload?.target === 'code_gate') void closeQrUploadSession()
+      setState({ [field]: images })
+    }
+
+    function moveReplyPhotosToGate(chat) {
+      const current = state.agyChat
+      const images = state.replyImages || []
+      if (!images.length || !isCodeGateEligibleChat(current) || current.sending || current.chatId !== chat.chatId ||
+        current.codeGate?.key !== chat.codeGate?.key || current.codeGate?.status !== 'requested') return
+      const photos = [...(state.codeGatePhotos || []), ...images]
+      if (state.qrUpload?.target === 'code_gate') void closeQrUploadSession()
+      setState({
+        codeGateOpen: true, codeGateCollapsed: false, codeGateMode: 'photo',
+        ...(photos.length > 3
+          ? { notice: { text: '一次最多验 3 张照片。请先移除模糊的照片，再把新图移到自检卡。' } }
+          : { replyImages: [], codeGatePhotos: photos, notice: { text: '图片已移到本题自检卡。确认后点「交演草纸给教练验卡」。' } }),
+      })
+    }
+
     function submitCodeGatePhotoCard() {
       const chat = state.agyChat
-      if (!isCodeGateEligibleChat(chat) || chat.sending || !chat.chatId) return
+      if (!isCodeGateEligibleChat(chat) || chat.sending || !chat.chatId || chat.codeGate?.status === 'passed') return
       const photos = Array.isArray(state.codeGatePhotos) ? state.codeGatePhotos : []
       if (photos.length === 0) {
         setState({ notice: { text: '请先拍一张或粘贴你的手写演草纸照片（含数组标牌和小数字手算过程）再交验卡' } })
@@ -4010,7 +4059,7 @@ window.__ModuleLoader__.load({
         '📷📝 上机前自检卡（演草纸拍照验卡）',
         ...(note ? [`**补充说明 / 分段计划**：${note}`] : []),
       ].join('\n\n')
-      void sendAgyMessage(displayText, { displayText, images: photos, codeGateCard: { photoMode: true, note } })
+      return sendAgyMessage(displayText, { displayText, images: photos, codeGateCard: { key: chat.codeGate?.key, photoMode: true, note } })
     }
 
     function submitCodeGateCard() {
@@ -4031,6 +4080,7 @@ window.__ModuleLoader__.load({
       if (!isCodeGateEligibleChat(chat) || !chat.chatId) return null
       const status = chat.codeGate?.status || 'locked'
       if (status === 'passed') return null
+      const retryPhoto = status === 'requested' && chat.codeGate?.photoCardAttempts > 0
       if (status === 'requested' && st.codeGateCollapsed) {
         return h(
           'div',
@@ -4055,9 +4105,9 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: 'oi-btn oi-btn-primary',
               style: { padding: '3px 10px', fontSize: 12, flexShrink: 0 },
-              onClick: () => setState({ codeGateCollapsed: false, codeGateOpen: true }),
+              onClick: () => setState({ codeGateCollapsed: false, codeGateOpen: true, ...(retryPhoto ? { codeGateMode: 'photo' } : {}) }),
             },
-            '展开填写 ▼',
+            retryPhoto ? '📷 展开补拍验卡 ▼' : '展开填写 ▼',
           ),
         )
       }
@@ -4092,7 +4142,10 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: 'oi-btn',
               style: { padding: '2px 8px', fontSize: 12, flexShrink: 0 },
-              onClick: () => setState({ codeGateCollapsed: true, codeGateOpen: false }),
+              onClick: () => {
+                if (state.qrUpload?.target === 'code_gate') void closeQrUploadSession()
+                setState({ codeGateCollapsed: true, codeGateOpen: false })
+              },
             },
             '收起 ▲',
           ),
@@ -4108,7 +4161,7 @@ window.__ModuleLoader__.load({
               disabled: chat.sending,
               onClick: () => setCodeGateMode('photo'),
             },
-            '📷 拍演草纸直交（免打字 · 换草稿章）',
+            retryPhoto ? '📷 补拍验卡' : '📷 拍演草纸直交（免打字 · 换草稿章）',
           ),
           h(
             'button',
@@ -4138,7 +4191,9 @@ window.__ModuleLoader__.load({
                     gap: 4,
                   },
                 },
-                h('div', { style: { fontWeight: 700, color: C.text } }, '拍照前核对纸上写清这 3 件事（过关找爸爸盖 1 枚「草稿章」换游戏时间 🏆）：'),
+                h('div', { style: { fontWeight: 700, color: C.text } }, retryPhoto
+                  ? '上次验卡还没通过。可补拍局部，和清楚的整页一起提交。模糊的照片点 × 移除。'
+                  : '拍照前核对纸上写清这 3 件事（过关找爸爸盖 1 枚「草稿章」换游戏时间 🏆）：'),
                 h('div', null, '① 数组标牌：方括号里填什么（范围/单位）、格子里存什么'),
                 h('div', null, '② 核心表手算：拿 3~4 个小数字一步步算出至少 2 格的过程'),
                 h('div', null, '③ 分段计划：先写哪一段、打印什么验收（可写在纸上或填下方短句）'),
@@ -4153,16 +4208,8 @@ window.__ModuleLoader__.load({
                 onChange: async (e) => {
                   const files = e.target.files
                   if (!files || files.length === 0) return
-                  const targetChatId = state.agyChat?.chatId
-                  if (state.agyChat?.sending) {
-                    e.target.value = ''
-                    return
-                  }
-                  const nextImgs = await readAndCompressImages(files, state.codeGatePhotos || [], 3)
+                  await attachChatPhotos(chat, files, true)
                   e.target.value = ''
-                  if (state.agyChat?.chatId !== targetChatId || state.agyChat?.codeGate?.status === 'passed') return
-                  if (nextImgs.length >= 3 && state.qrUpload?.target === 'code_gate') void closeQrUploadSession()
-                  setState({ codeGatePhotos: nextImgs })
                 },
               }),
               h(
@@ -4174,11 +4221,7 @@ window.__ModuleLoader__.load({
                     const imgs = extractClipboardImages(e)
                     if (imgs.length > 0) {
                       e.preventDefault()
-                      const targetChatId = state.agyChat?.chatId
-                      const nextImgs = await readAndCompressImages(imgs, state.codeGatePhotos || [], 3)
-                      if (state.agyChat?.chatId !== targetChatId || state.agyChat?.codeGate?.status === 'passed') return
-                      if (nextImgs.length >= 3 && state.qrUpload?.target === 'code_gate') void closeQrUploadSession()
-                      setState({ codeGatePhotos: nextImgs })
+                      await attachChatPhotos(chat, imgs, true)
                     }
                   },
                 },
@@ -4187,10 +4230,10 @@ window.__ModuleLoader__.load({
                   {
                     type: 'button',
                     className: 'oi-btn',
-                    disabled: chat.sending,
+                    disabled: chat.sending || photos.length >= 3,
                     onClick: () => photoInputRef?.current?.click?.(),
                   },
-                  photos.length > 0 ? `📷 再加一张草稿 (${photos.length}/3)` : '📷 选择电脑照片',
+                  retryPhoto ? `📷 选择补拍照片 (${photos.length}/3)` : photos.length > 0 ? `📷 再加一张草稿 (${photos.length}/3)` : '📷 选择电脑照片',
                 ),
                 h(
                   'button',
@@ -4238,10 +4281,7 @@ window.__ModuleLoader__.load({
                     const imgs = extractClipboardImages(e)
                     if (imgs.length > 0) {
                       e.preventDefault()
-                      const targetChatId = state.agyChat?.chatId
-                      const nextImgs = await readAndCompressImages(imgs, state.codeGatePhotos || [], 3)
-                      if (state.agyChat?.chatId !== targetChatId || state.agyChat?.codeGate?.status === 'passed') return
-                      setState({ codeGatePhotos: nextImgs })
+                      await attachChatPhotos(chat, imgs, true)
                     }
                   },
                 }),
@@ -4254,7 +4294,7 @@ window.__ModuleLoader__.load({
                   disabled: chat.sending,
                   onClick: () => submitCodeGatePhotoCard(),
                 },
-                '📷 交演草纸给教练验卡',
+                retryPhoto ? '📷 交演草纸给教练验卡（重新核对）' : '📷 交演草纸给教练验卡',
               ),
             ]
           : [
@@ -4673,7 +4713,14 @@ window.__ModuleLoader__.load({
         } catch {
           // ignore storage quota
         }
+        await loadOverview()
+        if (nextStatus === 'passed' && evidence === 'parent_verified') {
+          setState({ notice: { text: '已确认独立复测通过！' } })
+        }
       } catch (err) {
+        if (evidence === 'parent_verified' && /鉴权|口令|403/.test(String(err?.message || ''))) {
+          activeParentPin = ''
+        }
         setState({ retestRecords: prevAll, error: err?.message || '更新复测状态失败' })
       }
     }
@@ -5628,7 +5675,7 @@ window.__ModuleLoader__.load({
       setState({ feedbackModal: null })
     }
 
-    async function openOjUrl(url, label = '题目页') {
+    async function openOjUrl(url, label = '题目页', isRewrite = false) {
       if (!url) return
       try {
         await fetchJson(`${API}/open-oj`, {
@@ -5636,7 +5683,7 @@ window.__ModuleLoader__.load({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ url }),
         })
-        setState({ notice: { text: `已在浏览器打开「${label}」，提交后将自动同步点亮进度！` } })
+        setState({ notice: { text: isRewrite ? '已打开题目。独立重写后同步新成绩，再请家长核验。' : `已在浏览器打开「${label}」，提交后将自动同步点亮进度！` } })
       } catch {
         try {
           window.open?.(url, '_blank', 'noopener,noreferrer')
@@ -5648,7 +5695,7 @@ window.__ModuleLoader__.load({
 
     async function submitStudentFeedback() {
       const m = state.feedbackModal
-      if (!m || m.submitting) return
+      if (!m || m.submitting || m.verifyingId || m.withdrawingId) return
       const clean = String(m.text || '').trim()
       if (!clean) {
         setState({ error: '先写一句你的建议或想法再发送哦！' })
@@ -5709,11 +5756,41 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function lastFeedbackCheck(item) {
+      return Array.isArray(item?.verifications) ? item.verifications.at(-1) : null
+    }
+
+    async function verifyStudentFeedback(id, result) {
+      const m = state.feedbackModal
+      if (!m || !id || m.submitting || m.withdrawingId || m.verifyingId) return
+      setState({ feedbackModal: { ...m, verifyingId: id, verifyError: null }, error: null })
+      try {
+        const res = await fetchJson(`${API}/feedback`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'verify', id, result }),
+        })
+        if (res.item?.id !== id || lastFeedbackCheck(res.item)?.result !== result) {
+          throw new Error('没收到复验回执，请刷新后重试。')
+        }
+        const cur = state.feedbackModal
+        const next = (state.data?.studentFeedback || []).map(it => it?.id === id ? res.item : it)
+        setState({
+          ...(cur?.instanceId === m.instanceId ? { feedbackModal: { ...cur, verifyingId: '' } } : {}),
+          data: state.data ? { ...state.data, studentFeedback: next } : state.data,
+        })
+      } catch (err) {
+        const cur = state.feedbackModal
+        if (cur?.instanceId !== m.instanceId) return
+        setState({ feedbackModal: { ...cur, verifyingId: '', verifyError: { id, text: String(err?.message || err) } } })
+      }
+    }
+
     async function withdrawStudentFeedback(id) {
       const targetId = String(id || '').trim()
       if (!targetId) return
       const curModal = state.feedbackModal
-      if (curModal?.withdrawingId) return
+      if (curModal?.withdrawingId || curModal?.submitting || curModal?.verifyingId) return
       if (curModal) setState({ feedbackModal: { ...curModal, withdrawingId: targetId }, error: null })
       try {
         const res = await fetchJson(`${API}/feedback`, {
@@ -5941,14 +6018,39 @@ window.__ModuleLoader__.load({
       return notes.length ? rvNote(notes.join('　·　')) : null
     }
 
+    function dailyRewriteCard(data) {
+      const day = data?.dailyPlan?.today
+      const it = data?.dailyPlan?.dueCodingRetest
+      if (!it || !day || state.reviewRestDay === day) return null
+      try {
+        if (localStorage.getItem('oi-review-rest-day') === day) return null
+      } catch { /* 本机存储不可用时仅在本次会话内生效 */ }
+      const rest = () => {
+        try { localStorage.setItem('oi-review-rest-day', day) } catch { /* 同上 */ }
+        setState({ reviewRestDay: day })
+      }
+      return h('section', { className: 'oi-card oi-rv-card', 'aria-label': '今日独立重写' },
+        rvRow(h('b', { className: 'oi-rv-kicker' }, '到期复习 · 选做一题'), rvBtn('今天先放一放', rest)),
+        rvTitle(it.platform + ' #' + it.pid + ' ' + it.title),
+        rvNote(it.reason),
+        rvRow(
+          rvBtn('打开原题独立重写', () => openOjUrl(it.url, it.title, true), true),
+          !it.newAc ? rvBtn('拉取重写成绩', () => requestOjUnlockSync(it.pid, '重写成绩', [],
+            { platform: it.platform, isProgramming: true }), false, !!state.busy) : null,
+          !data?.isWindows && it.newAc ? rvBtn('家长确认独立重写', () =>
+            updateRetestRecord(it.id, 'passed', { evidence: 'parent_verified', track: 'coding' })) : null,
+        ))
+    }
+
     // 已有复测继续使用原来的卡片与验收入口。此处只负责选一项，不写第二份进度。
     function existingReview(data, entries, renderCard) {
-      const rc = data.reviewCenter
+      const rc = data?.reviewCenter
       if (!rc || rc.unavailable || rc.blocked || rc.served || rc.mainId || rc.raceId) return null
+      if (data?.dailyPlan?.dueCodingRetest) return dailyRewriteCard(data)
       const examPassed = Boolean(data?.gesp8?.summary?.examPassed)
       const gq = data.geoQuad
       const geo = gq?.retestDueNow && gq.retestCards?.find(c => c.id === gq.recommendedRetestId && !c.passed)
-      const candidates = entries.filter(({ item: i }) => i.dueNow && i.dueDate && !i.waitingAc &&
+      const candidates = entries.filter(({ item: i }) => !i.delayedRewrite && i.dueNow && i.dueDate && !i.waitingAc &&
         !(examPassed && i.isObjective) &&
         (i.isObjective ? i.objSummary?.attempts && !i.objSummary?.wrongDetailPending : i.ojSolved && !rc.writes))
       candidates.sort((a, b) => a.item.dueDate.localeCompare(b.item.dueDate) || a.item.id.localeCompare(b.item.id))
@@ -5976,7 +6078,7 @@ window.__ModuleLoader__.load({
     }
 
     function ReviewHome({ data, library = false }) {
-      const rc = data.reviewCenter
+      const rc = data?.reviewCenter
       if (!rc || rc.blocked) return null
       if (rc.unavailable) return rvNote('复习记录暂时无法读取。请同步后刷新。')
       const it = rc.items.find(i => i.id === rc.mainId)
@@ -9200,6 +9302,7 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'oi-card', style: { width: '100%', maxWidth: 760, padding: '28px 24px', textAlign: 'center', display: 'grid', gap: 12 } },
             h('div', { style: { fontSize: 20, fontWeight: 800 } }, '📅 今天暂无指定任务单'),
+            dailyRewriteCard(data),
             h(
               'div',
               { style: { fontSize: 13.5, color: C.sub } },
@@ -9629,6 +9732,7 @@ window.__ModuleLoader__.load({
                 )
               : null,
           ),
+          activePlan.date === dp.today ? dailyRewriteCard(data) : null,
           // 长期周复习到期轻量入口（手排考前计划不丢失到期复习，且绝不额外堆积孩子今日必做）
           dp?.dueReviewReminder
             ? h(
@@ -10126,7 +10230,7 @@ window.__ModuleLoader__.load({
 
         const nextUnattemptedObjPaper = (g.objectivePapers || []).find((p) => !p.isMock && p.attempts === 0) || null
 
-        const managedABC = new Set((data.reviewCenter?.items || []).map(i => i.pid).filter(Boolean))
+        const managedABC = new Set((data?.reviewCenter?.items || []).map(i => i.pid).filter(Boolean))
         const rawRetest = (data?.retestAlarm?.items || []).filter(it => !managedABC.has(it.pid))
         const mergedRetest = rawRetest.map((it) => {
           const ov = st.retestRecords?.[it.id]
@@ -10142,6 +10246,7 @@ window.__ModuleLoader__.load({
               ? evidence === 'parent_verified' || evidence === 'oral_passed'
               : evidence === 'parent_verified' || evidence === 'rewrite_passed')
           const effectiveStatus = !isOralOnlyTask && oralPassed && !verifiedPassed ? 'pending' : stVal
+          if (it.delayedRewrite) return it
           const ojSolved = Boolean(it.ojSolved || (!/客观/.test(it.title) && solvedGesp8Pids.has(String(it.pid))))
           return { ...it, status: effectiveStatus, evidence, oralPassed, verifiedPassed, ojSolved }
         })
@@ -10475,11 +10580,13 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'oi-btn',
                   style: { padding: '4px 10px', fontSize: 12 },
-                  onClick: () => openOjUrl(it.url, `${it.pid} ${it.title}`),
+                  onClick: () => openOjUrl(it.url, `${it.pid} ${it.title}`, it.delayedRewrite),
                 },
                 it.isObjective || /客观/.test(it.title) ? '🔗 去 OJ 闭卷重交' : '🔗 去 OJ 空白重写',
               ),
-              it.waitingAc
+              it.delayedRewrite && (!it.dueNow || it.verifiedPassed)
+                ? null
+                : it.waitingAc
                 ? h(
                     'span',
                     { className: 'oi-pill', style: { fontSize: 11.5, color: C.sub, borderColor: C.border } },
@@ -10503,7 +10610,7 @@ window.__ModuleLoader__.load({
                     },
                     isPassed ? '↩ 重置' : '📝 自报已完成',
                   ),
-              !it.waitingAc && !data?.isWindows && !it.verifiedPassed
+              !it.waitingAc && !data?.isWindows && !it.verifiedPassed && (!it.delayedRewrite || it.newAc)
                 ? h(
                     'button',
                     {
@@ -12153,6 +12260,12 @@ window.__ModuleLoader__.load({
                   replyImages: (st.replyImages || []).filter((_, i) => i !== rmIdx),
                 }),
             }),
+            isCodeGateEligibleChat(chat) && chat.codeGate?.status === 'requested' && st.replyImages?.length
+              ? h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12, color: C.sub } },
+                  h('button', { type: 'button', className: 'oi-btn', disabled: chat.sending, onClick: () => moveReplyPhotosToGate(chat) },
+                    `📷 将这 ${st.replyImages.length} 张图移到自检卡`),
+                  '补拍验卡请先移图。直接发送只会提问。')
+              : null,
             renderFileAttachmentStrip(st.replyFiles || [], {
               keyPrefix: 'reply-file',
               onRemove: (rmIdx) =>
@@ -12172,8 +12285,7 @@ window.__ModuleLoader__.load({
               style: { display: 'none' },
               onChange: async (e) => {
                 const files = e.target?.files
-                const nextImgs = await readAndCompressImages(files, st.replyImages || [])
-                setState({ replyImages: nextImgs })
+                await attachChatPhotos(chat, files, false)
                 try { e.target.value = '' } catch { /* ignore */ }
               },
             }),
@@ -12286,8 +12398,7 @@ window.__ModuleLoader__.load({
                       const imgs = extractClipboardImages(e)
                       if (imgs.length > 0) {
                         e.preventDefault()
-                        const nextImgs = await readAndCompressImages(imgs, st.replyImages || [])
-                        setState({ replyImages: nextImgs })
+                        await attachChatPhotos(chat, imgs, false)
                         return
                       }
                       applyCleanedOjPaste(e, chat.draft, (nextVal) => setState({ agyChat: { ...chat, draft: nextVal } }))
@@ -14167,6 +14278,7 @@ window.__ModuleLoader__.load({
 
     function FeedbackModal({ modal, items }) {
       if (!modal) return null
+      const busy = Boolean(modal.submitting || modal.verifyingId || modal.withdrawingId)
       const cats = [
         { id: 'feature', label: '🛠️ 功能建议' },
         { id: 'bug', label: '🐛 遇到问题' },
@@ -14178,14 +14290,19 @@ window.__ModuleLoader__.load({
         new: { label: '📬 已收到', color: C.accent },
         adopted: { label: '✅ 已采纳', color: C.ok },
         replied: { label: '💬 已回复', color: C.warn },
+        reviewed: { label: '💬 已查看', color: C.warn },
       }
       const cutoffMs = Date.now() - 90 * 24 * 3600 * 1000
       const list = Array.isArray(items)
         ? items.filter((it) => {
             const t = Date.parse(it?.ts || '')
-            return !Number.isFinite(t) || t >= cutoffMs
+            return !Number.isFinite(t) || t >= cutoffMs || Date.parse(lastFeedbackCheck(it)?.ts || '') >= cutoffMs
           })
         : []
+      if (!state.data?.isWindows) {
+        const needsReview = it => Number(lastFeedbackCheck(it)?.result === 'still_open')
+        list.sort((a, b) => needsReview(b) - needsReview(a))
+      }
       return h(
         'div',
         { className: 'oi-modal-bg', onClick: () => closeFeedbackModal() },
@@ -14282,7 +14399,7 @@ window.__ModuleLoader__.load({
                 {
                   type: 'button',
                   className: 'oi-btn oi-btn-primary',
-                  disabled: Boolean(modal.submitting) || !String(modal.text || '').trim(),
+                  disabled: busy || !String(modal.text || '').trim(),
                   onClick: () => void submitStudentFeedback(),
                 },
                 modal.submitting ? '发送中…' : '📨 发给爸爸',
@@ -14295,6 +14412,7 @@ window.__ModuleLoader__.load({
                   h('div', { style: { fontSize: 12.5, fontWeight: 700, color: C.sub } }, `我提过的建议（近 3 个月共 ${list.length} 条）`),
                   ...list.map((it) => {
                     const sb = statusBadges[it.status] || statusBadges.new
+                    const check = lastFeedbackCheck(it)
                     return h(
                       'div',
                       {
@@ -14325,7 +14443,7 @@ window.__ModuleLoader__.load({
                                   type: 'button',
                                   className: 'oi-btn oi-btn-ghost',
                                   style: { fontSize: 11, padding: '1px 7px', color: C.err },
-                                  disabled: modal.withdrawingId === it.id,
+                                  disabled: busy,
                                   onClick: () => void withdrawStudentFeedback(it.id),
                                 },
                                 modal.withdrawingId === it.id ? '撤回中…' : '撤回',
@@ -14355,6 +14473,32 @@ window.__ModuleLoader__.load({
                               },
                             },
                             `👨 爸爸回复：${it.reply}`,
+                          )
+                        : null,
+                      ['adopted', 'replied', 'reviewed'].includes(it.status)
+                        ? h(
+                            'div',
+                            { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, paddingTop: 4 } },
+                            h('span', {
+                              style: { fontSize: 12, color: check?.result === 'still_open' ? C.warn : C.sub },
+                              role: 'status',
+                            }, modal.verifyingId === it.id
+                              ? '正在保存…'
+                              : check
+                                ? `${String(check.ts || '').slice(0, 10)} · v${check.version} · ${check.result === 'resolved' ? '已解决' : '还有问题'}`
+                                : '试过了吗？'),
+                            ...[['resolved', '解决了'], ['still_open', '还有问题']].map(([result, label]) =>
+                              h('button', {
+                                key: result,
+                                type: 'button',
+                                className: check?.result === result ? 'oi-chip oi-chip-active' : 'oi-chip',
+                                'aria-pressed': check?.result === result,
+                                disabled: busy || (check?.result === result && check.version === APP_VERSION),
+                                onClick: () => verifyStudentFeedback(it.id, result),
+                              }, label)),
+                            modal.verifyError?.id === it.id
+                              ? h('span', { role: 'alert', style: { color: C.err } }, `复验保存失败，请重试。${modal.verifyError.text}`)
+                              : null,
                           )
                         : null,
                     )
@@ -17651,15 +17795,20 @@ window.__ModuleLoader__.load({
             (() => {
               const fbList = Array.isArray(data?.studentFeedback) ? data.studentFeedback : []
               const newFbCount = !data?.isWindows ? fbList.filter((f) => f?.status === 'new').length : 0
+              const openFbCount = !data?.isWindows ? fbList.filter(f => {
+                const check = lastFeedbackCheck(f)
+                return check?.result === 'still_open' && Date.parse(check.ts) >= Date.now() - 90 * 24 * 3600 * 1000
+              }).length : 0
+              const hasPending = newFbCount + openFbCount > 0
               return h(
                 'button',
                 {
                   type: 'button',
-                  className: newFbCount > 0 ? 'oi-btn' : 'oi-btn oi-btn-ghost',
-                  style: newFbCount > 0 ? { height: 30, padding: '0 10px', fontSize: 12, borderColor: C.accent, color: C.accent, fontWeight: 700 } : undefined,
+                  className: hasPending ? 'oi-btn' : 'oi-btn oi-btn-ghost',
+                  style: hasPending ? { height: 30, padding: '0 10px', fontSize: 12, borderColor: C.accent, color: C.accent, fontWeight: 700 } : undefined,
                   onClick: () => openFeedbackModal(),
                 },
-                newFbCount > 0 ? `💡 新建议 (${newFbCount})` : '💡 提建议',
+                hasPending ? `💡 ${[newFbCount && `新建议 (${newFbCount})`, openFbCount && `仍有问题 (${openFbCount})`].filter(Boolean).join(' · ')}` : '💡 提建议',
               )
             })(),
             h(

@@ -50,6 +50,79 @@ async function logFiles(dir, side) {
   return events
 }
 
+// 只留下题号和教练回复时刻。按用户贴出的链接切换题目，听课中无链接的部分不归到最后一题。
+function guidanceTimes(chat) {
+  if (!chat || chat.mode === 'parent' || /^dsh-/.test(chat.id) || /^(?:native-dsh|dsh-native)$/.test(chat.source) ||
+      !['', 'coach', 'gesp8-coach', 'concept-learn'].includes(chat.subMode || '') || !Array.isArray(chat.messages)) return []
+  const times = []
+  const taskLink = /https?:\/\/atcoder\.jp\/contests\/[a-z0-9_-]+\/tasks\/(abc\d{3,4}_[a-h])(?![a-z0-9_/-])/i
+  let pid = ''
+  if (chat.subMode !== 'concept-learn') {
+    const active = String(chat.activeProbKey || '').toLowerCase().replace(/^atcoder[:_-]/, '')
+    pid = TASK.test(active) ? active : taskLink.exec(chat.previewQuery)?.[1].toLowerCase() || ''
+  }
+  let asked = false
+  for (const msg of chat.messages) {
+    const text = String(msg?.text || msg?.content || '').trim()
+    if (msg?.role === 'user') {
+      const links = text.match(/https?:\/\/(?:www\.)?(?:atcoder\.jp|haoba\.vip|oilibaitian\.cn|luogu\.com\.cn)\/[^\s<>"')\]}，。、；！？]+/gi)
+      if (links) pid = links.length === 1 ? taskLink.exec(links[0])?.[1].toLowerCase() || '' : ''
+      else if (/^(?:(?:已|已经)?AC(?:了)?[!！。，.\s]*$|换(?:一)?题|下一题|另(?:一)?题|开始新题)/i.test(text)) pid = ''
+      asked = true
+    } else if (msg?.role === 'assistant' && asked) {
+      const at = Date.parse(msg.ts || msg.timestamp)
+      if (pid && text && !msg.error && Number.isFinite(at) &&
+          !/无法(?:访问|读取|打开)|请(?:先)?粘贴题面|^(?:收到|好的|OK)[。!！.]*$/i.test(text)) times.push({ pid, at })
+      asked = false
+    }
+  }
+  return times
+}
+
+// 复习中心轮询时只重新解析有变动的文件，缓存不保留会话正文。
+function guidanceReader(dir) {
+  let cache = new Map()
+  return async () => {
+    const files = await fs.readdir(dir, { withFileTypes: true }).catch(err => {
+      if (err.code === 'ENOENT') return []
+      throw err
+    })
+    const next = new Map()
+    const byPid = new Map()
+    for (const f of files) {
+      if (!f.isFile() || !f.name.endsWith('.json') || f.name.startsWith('dsh-')) continue
+      const file = path.join(dir, f.name)
+      const info = await fs.stat(file).catch(err => {
+        if (err.code === 'ENOENT') return null
+        throw err
+      })
+      if (!info) continue
+      const version = [info.ino, info.size, info.mtimeMs, info.ctimeMs].join('-')
+      let entry = cache.get(f.name)
+      if (entry?.version !== version) entry = { version, times: guidanceTimes(await read(file, null)) }
+      next.set(f.name, entry)
+      for (const { pid, at } of entry.times) {
+        if (!byPid.has(pid)) byPid.set(pid, [])
+        byPid.get(pid).push(at)
+      }
+    }
+    cache = next
+    return (row, since) => byPid.get(row.pid)?.some(at => at <= row.at &&
+      (since === undefined ? localDay(at) === row.day : at >= since)) || false
+  }
+}
+
+// 历史勾选只作为初始进度。若同日 AC 前有本题辅导，保留原事件链、暂停和延期，等待独立重写。
+// 明确核验过的重写有 proof，不因旧会话重复降级。
+function requireRewrite(s) {
+  if (!s?.independent || s.proof) return s
+  const due = plus(s.independent, 3)
+  const userDue = s.changed && s.due && s.due !== recallOn(s.independent) ? s.due : ''
+  return { id: s.id, contest: s.contest, pid: s.pid, selected: s.selected, changed: s.changed,
+    step: 'rewrite', due: userDue ? last(due, userDue) : due,
+    paused: s.paused, delays: s.delays, endChecked: s.endChecked, recheckSeed: true }
+}
+
 // 只提取已勾选、日期明确、同日确有该题 AC 的闭卷重写。绝不下发画像原文。
 function checkedSeeds(profile, rows, today) {
   const found = new Map()
@@ -115,7 +188,9 @@ function replay(events, seeds, today) {
         const { pid, day } = event.anchor
         s = { contest, pid, id: event.prev, step: 'oral', independent: day, due: recallOn(day), selected: day }
       }
+      if (event.recheckSeed) s = requireRewrite(s)
       s = advance(s, event)
+      if (s.recheckSeed) delete s.recheckSeed
       accepted.push(event)
     }
     if (s) states.set(contest, s)
@@ -208,7 +283,7 @@ function historyRaces(raw, time) {
 function proofFor(s, context) {
   if (s.step !== 'checking' || !s.opened || s.account !== accountKey(context.account) || s.assisted) return null
   return context.rows.find(r => r.pid === s.pid && r.ac && r.at > s.opened && r.at <= context.now &&
-    r.id > s.baseline && !context.used.has(r.id)) || null
+    r.id > s.baseline && !context.used.has(r.id) && !context.guided(r, s.opened)) || null
 }
 
 function permitted(s, ctx) {
@@ -320,7 +395,8 @@ function makeEvent(body, ctx, parent) {
   const w = ctx.windows.get(contest)
   requireThat(!w || w.end <= ctx.now, '比赛尚未结束', 409)
   const e = { id: randomUUID(), prev: id, contest, action, at: ctx.now }
-  if (s?.id.startsWith('checked-')) e.anchor = { pid: s.pid, day: s.independent }
+  if (s?.id.startsWith('checked-')) e.anchor = { pid: s.pid, day: s.selected }
+  if (s?.recheckSeed) e.recheckSeed = true
   const fresh = !s || s.step === 'empty'
   if (fresh) {
     requireThat(['pick', 'skip', 'history'].includes(action), '请先选题')
@@ -345,6 +421,7 @@ function makeEvent(body, ctx, parent) {
     requireThat(isDate(day) && day <= ctx.today, '请核对独立通过日期')
     const record = ctx.rows.find(r => r.pid === pid && r.day === day && r.ac && r.at <= ctx.now && !ctx.used.has(r.id))
     requireThat(record, '这天还没有同步到本题的通过记录，请核实日期或等待同步', 409)
+    requireThat(!ctx.guided(record), '当天通过前有本题辅导记录，请另选独立重写的日期。', 409)
     e.day = day
     e.proof = record.id
   }
@@ -391,6 +468,7 @@ export function createReviewCenter({ workspace, child, account, writeAtomic, now
   const base = path.join(workspace, 'training')
   const dir = path.join(base, 'review_events')
   const sync = path.join(base, 'sync_logs')
+  const readGuidance = guidanceReader(path.join(base, 'chat_history'))
   async function context(quiz) {
     const time = now()
     const today = localDay(time)
@@ -405,6 +483,12 @@ export function createReviewCenter({ workspace, child, account, writeAtomic, now
     const windows = raceWindows(calendar)
     const history = historyRaces(historyRaw, time)
     const { states, accepted } = replay([...mac, ...win], checkedSeeds(profile, rows, today), today)
+    const guided = await readGuidance()
+    for (const [contest, s] of states) {
+      if (!s.independent || s.proof) continue
+      const ac = rows.find(r => r.ac && r.pid === s.pid && r.day === s.independent)
+      if (ac && guided(ac)) states.set(contest, requireRewrite(s))
+    }
     const week = plus(today, -((weekday(today) + 6) % 7))
     const writes = accepted.filter(e => e.action === 'start' && e.kind === 'rewrite' && localDay(e.at) >= week).length
     const periods = [...windows.values(), ...Object.values(quiz?.mockSessions || {})
@@ -413,7 +497,7 @@ export function createReviewCenter({ workspace, child, account, writeAtomic, now
     const blocked = periods.some(w => w.start <= time && w.end > time)
     const midnight = Date.parse(plus(today, 1) + 'T00:00:00+08:00')
     const refreshAt = Math.min(midnight, ...periods.flatMap(w => [w.start, w.end]).filter(t => t > time))
-    return { today, now: time, rows, windows, history, states, accepted, writes, child, account,
+    return { today, now: time, rows, windows, history, states, accepted, writes, child, account, guided,
       used: new Set(accepted.map(e => e.proof).filter(Boolean)), blocked, refreshAt }
   }
   async function overview(quiz) {

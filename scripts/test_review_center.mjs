@@ -258,6 +258,80 @@ A_{1,1} \ldots A_{1,N}
     assert.equal(ov488After.races.find(r => r.contest === 'abc488'), undefined, 'backfilled abc488 must not re-enter races after manual pick')
     assert.equal((await get('abc488')).pid, 'abc488_d', 'backfilled abc488 must preserve manual pick abc488_d')
 
+    // 历史勾选与同日辅导冲突。演示两种已有进度：尚无事件，以及旧设备已暂停口述。
+    const seedPid = 'abc490_c'
+    const seedDay = '2026-12-13'
+    const stamp = (time) => new Date(date(seedDay, time)).toISOString()
+    const chat = 'training/chat_history/2026-12-12-resumed.json'
+    const turn = (role, text, time) => ({ role, text, ts: stamp(time) })
+    await save(log, [...rows, sub(1001, date(seedDay, '20:18'), 'AC', seedPid)])
+    await save(profile, '- [x] `atcoder abc490_c`（2026-12-13 闭卷重写 AC 通过）')
+    const previous = { mode: 'coach', activeProbKey: seedPid, messages: [
+      { role: 'user', text: '昨天的问题', ts: new Date(date('2026-12-12')).toISOString() },
+      { role: 'assistant', text: '昨天的讲解', ts: new Date(date('2026-12-12', '11:10')).toISOString() },
+      turn('user', '通过后再复盘', '21:00'), turn('assistant', '通过后的讲解', '21:02'),
+    ] }
+    await save(chat, previous)
+    assert.equal((await get('abc490')).step, 'oral', '前一天的辅导和当天通过后的复盘均不污染勾选')
+    const before = await act('pause', await get('abc490'))
+    const closer = [turn('user', '继续问这道题', '19:58'), turn('assistant', 'SECRET 当天提供了实现指导', '19:59')]
+    await save(chat, { ...previous, messages: [...previous.messages.slice(0, 2), ...closer] })
+    const suspect = await get('abc490')
+    assert.equal(suspect.id, before.id)
+    assert.equal(suspect.step, 'rewrite')
+    assert.equal(suspect.independent, undefined)
+    assert.equal(suspect.paused, true)
+    assert.deepEqual(suspect.actions, ['schedule'])
+    assert.doesNotMatch(JSON.stringify(await child.overview()), /SECRET/)
+    await save(profile, '')
+    assert.deepEqual(await get('abc490'), suspect, '历史 anchor 即使离开画像也应核对')
+    const postponed = await act('schedule', suspect, { day: '2026-12-18' })
+    assert.equal(postponed.step, 'rewrite')
+    assert.equal(postponed.due, '2026-12-18')
+    await assert.rejects(act('history', postponed, { pid: seedPid, day: seedDay }, true), /辅导/)
+
+    // 听课模式按用户链接分段。纯链接、家长会话和换题后的讲解都不作为本题帮助。
+    const link = 'https://atcoder.jp/contests/abc489/tasks/abc489_c'
+    await save(log, [...rows, sub(1001, date(seedDay, '20:18'), 'AC', seedPid), sub(1002, date(seedDay, '20:18'), 'AC', 'abc489_c')])
+    await save(profile, '- [x] `atcoder abc489_c`（2026-12-13 闭卷重写 AC 通过）')
+    const lesson = { mode: 'coach', subMode: 'concept-learn', messages: [
+      ...closer, turn('user', link, '20:02'), turn('user', 'https://haoba.vip/p/489', '20:03'),
+      turn('assistant', '另一题的辅导', '20:04'),
+    ] }
+    await save('training/chat_history/parent.json', { ...previous, activeProbKey: 'abc489_c', mode: 'parent', messages: closer })
+    await save('training/chat_history/lesson.json', lesson)
+    assert.equal((await get('abc489')).step, 'oral')
+    lesson.messages.splice(3, 0, turn('assistant', '讲解这一题的关键步骤', '20:03'))
+    await save('training/chat_history/lesson.json', lesson)
+    const rawSeed = await get('abc489')
+    assert.equal(rawSeed.step, 'rewrite')
+    assert.equal(rawSeed.due, '2026-12-16')
+    assert.equal(rawSeed.independent, undefined)
+    const pausedSeed = await act('pause', rawSeed)
+    assert(pausedSeed.paused)
+    assert.equal(pausedSeed.step, 'rewrite')
+
+    // 后续真实的新 AC 加家长确认仍然有效；重写期间再次得到帮助的 AC 不作为本次证据。
+    now = date('2026-12-18')
+    const newAttempt = await act('start', postponed)
+    const checking = await act('submit', newAttempt, { checked: true })
+    now += 240000
+    const laterRows = [...rows, sub(1001, date(seedDay, '20:18'), 'AC', seedPid), sub(1003, now, 'AC', seedPid)]
+    await save(log, laterRows)
+    await save('training/chat_history/new.json', { ...previous, messages: closer.map((m, i) => ({
+      ...m, ts: new Date(now - 120000 + 30000 * i).toISOString(),
+    })) })
+    await assert.rejects(act('confirm', checking, {}, true), /不可用|新 AC/)
+    await act('retry', checking, {}, true)
+    now = date('2026-12-19')
+    const freshStart = await act('start', await get('abc490'))
+    const freshPending = await act('submit', freshStart, { checked: true })
+    now += 240000
+    await save(log, [...laterRows, sub(1004, now, 'AC', seedPid)])
+    const verified = await act('confirm', freshPending, {}, true)
+    assert.equal(verified.independent, '2026-12-19')
+    assert.equal(verified.step, 'oral')
+
     return 'ABC selection, strict recall, guided retry, evidence, parent review, transfer, delays, official history & mock isolation'
   } finally {
     await fs.rm(workspace, { recursive: true, force: true })

@@ -4282,6 +4282,80 @@ export function sanitizeDailyPlanConfirmations(raw) {
   return out
 }
 
+function retestPlatformKey(platform) {
+  const name = String(platform || '').toLowerCase()
+  if (/haoba|好吧|号爸/.test(name)) return 'haoba'
+  if (/atcoder/.test(name)) return 'atcoder'
+  if (/luogu|洛谷/.test(name)) return 'luogu'
+  if (/oilibaitian|李拜天/.test(name)) return 'oilibaitian'
+  return ''
+}
+
+// 只在同平台首过已同步后排重写。手排口述保留原 ID，不能被同题的编程记录覆盖。
+function mergeDelayedRewrites(parsed, snapshot, solved, submissions, records, today, targetFor) {
+  const rows = Array.isArray(snapshot?.pendingCodingRetests)
+    ? snapshot.pendingCodingRetests
+    : Array.isArray(snapshot?.recent14dAcBreakdown?.items)
+      ? snapshot.recent14dAcBreakdown.items.filter(r => r?.needsDelayedRetest)
+      : []
+  const byId = new Map(parsed.map(item => [item.id, item]))
+  for (const row of rows) {
+    const platformKey = row?.platformKey
+    const pid = String(row?.pid || '').toLowerCase()
+    if (!['haoba', 'oilibaitian', 'atcoder', 'luogu'].includes(platformKey) ||
+        !/^[a-z0-9_]{1,26}$/.test(pid) || (platformKey === 'oilibaitian' && GESP8_OBJ_PID_SET.has(pid))) continue
+    const base = platformKey + '-' + pid
+    const manual = byId.get(base)
+    const id = manual?.taskType === 'coding_retest' ? base : base + '-coding'
+    const prev = byId.get(id)
+    if (prev?.delayedRewrite) continue
+    const matches = r => retestPlatformKey(r?.platform) === platformKey && String(r?.pid || '').toLowerCase() === pid
+    const first = solved.find(r => matches(r) && toCstYmd(r.date || r.timestamp) === row.acDate)
+    if (!first || !/^\d{4}-\d{2}-\d{2}$/.test(row.acDate) || row.acDate > today) continue
+    const earliest = shiftDateYmd(row.acDate, row.evidenceLevel === 'L4' ? 7 : 3)
+    const dueDate = [earliest, row.dueDate, prev?.dueDate].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().at(-1)
+    const domain = platformKey === 'haoba' && /\(([\w-]+)\)/.exec(first.platform)?.[1]
+    const newAc = submissions.some(r => {
+      if (!matches(r) || r.verdict !== 'AC' || (domain && first.platform !== r.platform)) return false
+      const day = toCstYmd(r.date || r.timestamp)
+      return day >= dueDate && day <= today
+    })
+    const rec = records[id]
+    const reported = rec?.status === 'passed' && rec.evidence === 'self_report'
+    const verified = rec?.status === 'passed' && rec.track === 'coding' &&
+      ['parent_verified', 'rewrite_passed'].includes(rec.evidence) && toCstYmd(rec.ts) >= dueDate && toCstYmd(rec.ts) <= today
+    const target = targetFor(platformKey, pid)
+    if (domain) target.url = 'https://haoba.vip/d/' + domain + '/p/' + pid
+    const item = {
+      ...target, id, pid, title: String(first.title || prev?.title || pid).slice(0, 100),
+      taskType: 'coding_retest', delayedRewrite: true, isObjective: false,
+      reason: verified ? '已核验独立重写' : reported ? '已自报，等待家长核验' :
+        newAc ? '已收到新的 AC，等待家长核验是否独立重写' : '关掉笔记和旧对话，从空白文件独立重写。',
+      sourceDate: row.acDate, firstAcDate: row.acDate, dueDate, dueNow: dueDate <= today,
+      scheduleStatus: 'scheduled', waitingAc: false, ojSolved: true, newAc,
+      status: verified || reported ? 'passed' : 'pending', evidence: rec?.evidence || '',
+      verifiedPassed: verified, oralPassed: Boolean(prev?.oralPassed), passedAt: verified || reported ? rec.ts : '',
+    }
+    if (prev) Object.assign(prev, item)
+    else parsed.push(item)
+    byId.set(id, item)
+  }
+}
+
+function dailyRewrite(data, today, progress, isChild) {
+  const rc = data.reviewCenter
+  if (!rc || rc.blocked || rc.unavailable || rc.mainId || rc.raceId || rc.served || rc.writes ||
+      data.geoQuad?.retestDueNow || data.geoQuad?.retestCards?.some(c => toCstYmd(c?.passedAt) === today)) return null
+  const managed = new Set((rc.items || []).map(i => i.pid))
+  const items = (data.retestAlarm?.items || []).filter(i => i.delayedRewrite && i.dueNow &&
+    !i.verifiedPassed && !managed.has(i.pid))
+  const awaiting = items.find(i => i.evidence === 'self_report' || i.newAc)
+  if (awaiting && !isChild) return awaiting
+  if (Object.values(progress.retestRecords || {}).some(r => toCstYmd(r?.ts) === today)) return null
+  return items.filter(i => i.status !== 'passed' && !i.newAc)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id))[0] || null
+}
+
 export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
   const todayStr = /^\d{4}-\d{2}-\d{2}$/.test(String(evalCtx.todayStr || '')) ? String(evalCtx.todayStr) : localDateStamp()
   const tomorrowStr = shiftDateYmd(todayStr, 1)
@@ -4763,10 +4837,11 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
 
   let autoTodayPlan = null
   const postGesp8 = Boolean(todayStr && todayStr > GESP8_EXAM_DATE)
+  const dueCodingRetest = postGesp8 ? dailyRewrite(data, todayStr, quizProgress, isChildPlatform) : null
   const shouldAutoGenerateToday =
     !todayPlan &&
     evalCtx.autoGenerateToday !== false &&
-    (!upcomingPlan || Boolean(recentPlan) || upcomingPlan.date > tomorrowStr || Boolean(dueReviewCenterItem))
+    (!upcomingPlan || Boolean(recentPlan) || upcomingPlan.date > tomorrowStr || Boolean(dueReviewCenterItem || dueCodingRetest))
   if (shouldAutoGenerateToday) {
     const autoRawItems = []
     const seenIds = new Set()
@@ -5400,6 +5475,7 @@ export function evaluateDailyPlanData(rawDoc, evalCtx = {}) {
     activeDate: activePlan?.date || '',
     activePlan,
     dueReviewReminder,
+    dueCodingRetest,
     upcomingPreview: upcomingPlan && activePlan?.date !== upcomingPlan.date ? upcomingPlan : null,
     paperDrills,
     plans: evaluatedPlans,
@@ -8412,6 +8488,7 @@ export function apply(ctx, config) {
     data.studentFeedback = Array.isArray(feedbackDoc?.items) ? feedbackDoc.items : []
     data.retestAlarm = await buildRetestAlarmData(workspace, quizProg?.retestRecords || {}, solved || [], {
       objectivePapers: data.gesp8?.objectivePapers || [],
+      allSubs,
     })
     data.codingHabits = await buildCodingHabitsData(workspace, quizProg?.habitChecks || {})
     data.dailyModeling = await buildDailyModelingData(workspace, quizProg?.dailyModeling || {})
@@ -11151,7 +11228,7 @@ export function apply(ctx, config) {
 
   async function buildRetestAlarmData(wsDir, retestRecords = {}, solvedList = [], opts = {}) {
     try {
-      const raw = await fs.readFile(path.join(wsDir, 'profile', 'thinking_profile.md'), 'utf8')
+      const raw = await fs.readFile(path.join(wsDir, 'profile', 'thinking_profile.md'), 'utf8').catch(() => '')
       const lines = raw.split(/\r?\n/)
       let inRetestSection = false
       const parsed = []
@@ -11160,16 +11237,9 @@ export function apply(ctx, config) {
       const solvedKeySet = new Set()
       const solvedDateMap = new Map()
       for (const s of Array.isArray(solvedList) ? solvedList : []) {
-        const p = String(s?.platform || '').toLowerCase()
+        const pKey = retestPlatformKey(s?.platform)
         const pid = String(s?.pid || '').replace(/^#/, '').trim().toLowerCase()
-        if (!pid) continue
-        const pKey = p.includes('haoba') || p.includes('好吧') || p.includes('号爸')
-          ? 'haoba'
-          : p.includes('atcoder')
-            ? 'atcoder'
-            : p.includes('luogu') || p.includes('洛谷')
-              ? 'luogu'
-              : 'oilibaitian'
+        if (!pid || !pKey) continue
         const key = `${pKey}-${pid}`
         solvedKeySet.add(key)
         const sDate = /^\d{4}-\d{2}-\d{2}$/.test(String(s?.date || ''))
@@ -11353,6 +11423,9 @@ export function apply(ctx, config) {
           })
         }
       }
+      const snapshot = await readJsonFile(path.join(wsDir, 'profile', 'capability_snapshot.json'))
+      mergeDelayedRewrites(parsed, snapshot, solvedList, Array.isArray(opts.allSubs) ? opts.allSubs : [],
+        retestRecords, todayStr, resolveOjTarget)
       const dueCount = parsed.filter((x) => x.status !== 'passed' && !x.waitingAc && x.dueNow).length
       const passedCount = parsed.filter((x) => x.status === 'passed').length
       const verifiedPassedCount = parsed.filter((x) => x.verifiedPassed).length
@@ -11437,23 +11510,75 @@ export function apply(ctx, config) {
       }
       let habitPart = ''
       try {
+        const habitEntries = []
+        const seenHabitLabels = new Set()
+        // 1. 优先吸收 profile/habits_and_bugs.md 中近期记录的 coding/habit 类高频防坑口诀（严格剥离题号、父注与 algorithm 行，绝不剧透）
+        const habitsMd = await fs.readFile(path.join(workspace, 'profile', 'habits_and_bugs.md'), 'utf8').catch(() => '')
+        if (habitsMd) {
+          const mdRows = []
+          for (const rawLine of habitsMd.split(/\r?\n/)) {
+            const line = rawLine.trim()
+            if (!line.startsWith('|')) continue
+            const cols = line.split('|').slice(1, -1).map((c) => c.trim())
+            if (cols.length < 6) continue
+            const [code, dimRaw, descRaw, countRaw, dateCol, ruleRaw] = cols
+            if (!/^H-\d+$/i.test(code)) continue
+            const dim = dimRaw.replace(/`/g, '').trim().toLowerCase()
+            // 仅纳入纯编程实现（coding）与通用做题习惯（habit）；algorithm 行走 thinking_profile.md 防剧透通道；跳过观察项 H-09
+            if (dim !== 'coding' && dim !== 'habit') continue
+            if (/观察项|仅作统计参考/.test(countRaw)) continue
+            const dates = [...dateCol.matchAll(/\d{4}-\d{2}-\d{2}/g)].map((m) => m[0]).sort()
+            const latestDate = dates.at(-1) || ''
+            const boldMatch = /\*\*([^*]{4,60})\*\*/.exec(descRaw)
+            const headline = (boldMatch ? boldMatch[1] : descRaw.split(/[：:（(]/)[0])
+              .replace(/\[\[|\]\]/g, '')
+              .replace(/[*`]/g, '')
+              .trim()
+              .slice(0, 36)
+            const ruleShort = ruleRaw
+              .replace(/\[\[|\]\]/g, '')
+              .replace(/[*`]/g, '')
+              .split(/[；;。]/)[0]
+              .trim()
+              .slice(0, 34)
+            const label = headline || ruleShort
+            if (!label) continue
+            mdRows.push({ code: code.toUpperCase(), dim, latestDate, text: `${code.toUpperCase()} ${label}` })
+          }
+          // coding 维度且最近触发日期更新的条目优先（如 H-13 endl、H-05 数组大小、H-04 并查集细节）
+          mdRows.sort((a, b) => {
+            if (a.latestDate !== b.latestDate) return b.latestDate.localeCompare(a.latestDate)
+            if (a.dim !== b.dim) return a.dim === 'coding' ? -1 : 1
+            return b.code.localeCompare(a.code)
+          })
+          for (const row of mdRows.slice(0, 3)) {
+            habitEntries.push(row.text)
+            seenHabitLabels.add(row.code)
+          }
+        }
+        // 2. 合并 profile/coding_habits.json 中的红色高危编码习惯（最新新增条目与既有项一并覆盖，避免后增红项被截断）
         const habitsDoc = await readJsonFile(path.join(workspace, 'profile', 'coding_habits.json'))
         const redHabits = (Array.isArray(habitsDoc?.items) ? habitsDoc.items : [])
           .filter((it) => it && it.severity === 'red' && it.title)
-          .slice(0, 5)
-        if (redHabits.length > 0) {
-          const habitStr = redHabits.map((it) => `${it.code || it.id} ${String(it.title).slice(0, 32)}`).join('；')
-          habitPart = `当前高频编码小习惯隐患（来自 profile/coding_habits.json，仅在排错或复盘收尾时自然提醒，严禁借此剧透解题思路）：${habitStr}`
+        const pickedRed = redHabits.length <= 4 ? redHabits : [...redHabits.slice(-2), ...redHabits.slice(0, 2)]
+        for (const it of pickedRed) {
+          const code = String(it.code || it.id || '').trim()
+          if (code && seenHabitLabels.has(code)) continue
+          seenHabitLabels.add(code)
+          habitEntries.push(`${code} ${String(it.title).replace(/\[\[|\]\]/g, '').slice(0, 32)}`)
+        }
+        if (habitEntries.length > 0) {
+          habitPart = `近期高频编码与做题习惯（来自 habits_and_bugs.md 与 coding_habits.json；仅在孩子已 AC 过题后的复盘收尾阶段自然核对 1 项，做题思考中与纯实现笔误排错阶段严禁提前提醒或借此泄露 Bug 类别/解法）：${habitEntries.slice(0, 6).join('；')}`
         }
       } catch {
-        // ignore missing coding_habits.json
+        // ignore missing habit files
       }
       const profileCore = parts.join('\n')
-      const maxProfileLen = habitPart ? 980 : 1350
+      const maxProfileLen = habitPart ? 960 : 1350
       const trimmedCore = profileCore.length > maxProfileLen ? profileCore.slice(0, maxProfileLen - 1) + '…' : profileCore
       const outParts = []
       if (trimmedCore) outParts.push(trimmedCore)
-      if (habitPart) outParts.push(habitPart.length > 380 ? habitPart.slice(0, 379) + '…' : habitPart)
+      if (habitPart) outParts.push(habitPart.length > 420 ? habitPart.slice(0, 419) + '…' : habitPart)
       return outParts.join('\n')
     } catch {
       return ''
@@ -11667,6 +11792,12 @@ export function apply(ctx, config) {
       if (isGateCardSubmit && !gateEligible) {
         return sendJson(res, { ok: false, error: '上机前自检卡只用于普通刷题教练对话。' }, 400)
       }
+      const expectedGateKey = isGateCardSubmit && body.codeGateCard.key
+        ? String(body.codeGateCard.key).toLowerCase()
+        : ''
+      if (expectedGateKey && (!existingRec || expectedGateKey !== String(existingRec.activeProbKey || '_chat').toLowerCase())) {
+        return sendJson(res, { ok: false, error: '题目已切换，请重新打开原题的自检卡再提交。' }, 409)
+      }
       if (isGateCardSubmit && gateCard.photoMode && gateCard.missingPhoto) {
         return sendJson(res, { ok: false, error: '拍演草纸验卡模式请至少附带 1 张手写演草纸照片（含数组标牌和小数字手算过程）。' }, 400)
       }
@@ -11837,7 +11968,10 @@ export function apply(ctx, config) {
               effectiveQuery = fallbackQ
               const [oldProb, oldNote] = await Promise.all([findCachedProblem(fallbackQ), findMatchingCourseNote(fallbackQ)])
               matchedProbForHydro = oldProb || matchedProbForHydro
-              resolvedProbKey = String(oldProb?.pid || oldNote?.problemTitle || existingRec?.activeProbKey || '').toLowerCase()
+              // 补拍沿用原卡的题目标识，题面缓存更新不能把在途的验卡挪到另一题。
+              resolvedProbKey = expectedGateKey
+                ? String(existingRec.activeProbKey || '').toLowerCase()
+                : String(oldProb?.pid || oldNote?.problemTitle || existingRec?.activeProbKey || '').toLowerCase()
             }
           }
         }
@@ -11925,6 +12059,9 @@ export function apply(ctx, config) {
                   : isGateCardSubmit
                     ? []
                     : [
+                        ...(gateCtx.status === 'requested' && savedImages.length > 0
+                          ? ['本轮是普通图片提问，不能验卡或颁发草稿章。若是补拍草稿，请提醒孩子通过原题「补拍验卡」入口重新提交照片。']
+                          : []),
                         '【上机门禁：未通过（服务器状态）】除 B 型简单 40%~60% 保底暴力外，严禁说“已打通/完全打通/去写代码/去改代码/冲 AC/按骨架写”，严禁给任何思路骨架或代码框架；当你判断孩子已能独立讲清满分思路时，只回复一句“先填『上机前自检卡』，用你自己的话和小数字讲清 3 件事”，并在最后一行单独附 `[[CODE_GATE_READY]]`。若孩子已贴出自己写的代码：照常帮他排错（纯实现笔误无论连交几次均零提示）；若暴露出多模块概念混乱（如两套编号混用），先请他补『上机前自检卡』第 1 栏。',
                       ]),
               ]
@@ -12534,7 +12671,7 @@ export function apply(ctx, config) {
           if (finalRec.mode !== 'parent') {
             scheduleAutoSync('chat-idle', 90_000)
           }
-          return { id: resolvedChatId, title: finalRec.title, previewQuery: finalRec.previewQuery, attachments: userAttachments }
+          return { id: resolvedChatId, title: finalRec.title, previewQuery: finalRec.previewQuery, attachments: userAttachments, saved: true }
         } catch {
           return { id: resolvedChatId, title: resolvedTitle, previewQuery: finalPreviewQuery, attachments: userAttachments }
         }
@@ -12957,6 +13094,9 @@ export function apply(ctx, config) {
         durationSeconds,
       })
       scheduleJobCleanup()
+      if (isGateCardSubmit && !savedMeta.saved) {
+        throw new Error('本次验卡结果未保存，请确认原对话仍在，再提交一次。')
+      }
       const doneBody = {
         ok: true,
         chatId: savedMeta.id,
@@ -12973,6 +13113,7 @@ export function apply(ctx, config) {
                 status: gateResult.entry.status,
                 forced: gateForced,
                 passedByPhoto: Boolean(gateResult.entry.passedByPhoto),
+                photoCardAttempts: gateResult.entry.photoCardAttempts,
               },
             }
           : {}),
@@ -14285,7 +14426,12 @@ export function apply(ctx, config) {
       }
       const retestTaskMap = new Map()
       if (retestUp !== undefined && String(retestUp.status || '') !== 'pending') {
-        const retestAlarmSnap = await buildRetestAlarmData(workspace, {}, [], { includeParentNotes: false })
+        const dir = path.join(workspace, 'training', 'sync_logs')
+        const [solved, allSubs] = await Promise.all([
+          readJsonFile(path.join(dir, 'solved_timeline.json')),
+          readJsonFile(path.join(dir, 'all_submissions_timeline.json')),
+        ])
+        const retestAlarmSnap = await buildRetestAlarmData(workspace, {}, Array.isArray(solved) ? solved : [], { allSubs })
         for (const it of retestAlarmSnap?.items || []) {
           retestTaskMap.set(String(it.id), it)
         }
@@ -14343,9 +14489,16 @@ export function apply(ctx, config) {
 
       // 服务端强校：未完成首次 OJ AC 的复测项（waitingAc）严禁直接打闭卷通过卡
       if (retestUp !== undefined && String(retestUp.status || '').trim() === 'passed') {
-        const liveSolved = (await readJsonFile(path.join(workspace, 'training', 'sync_logs', 'solved_timeline.json'))) || []
-        const liveAlarm = await buildRetestAlarmData(workspace, {}, Array.isArray(liveSolved) ? liveSolved : [])
-        const targetRetest = (liveAlarm.items || []).find((x) => x.id === String(retestUp.id || '').trim())
+        const targetRetest = retestTaskMap.get(String(retestUp.id || '').trim())
+        if (!targetRetest && ['parent_verified', 'rewrite_passed'].includes(String(retestUp.evidence || '').trim())) {
+          return sendJson(res, { ok: false, error: '复测安排未同步，请刷新后再核验' }, 409)
+        }
+        if (targetRetest?.delayedRewrite) {
+          if (!targetRetest.dueNow) return sendJson(res, { ok: false, error: '还没到独立重写日期' }, 409)
+          if (['parent_verified', 'rewrite_passed'].includes(String(retestUp.evidence || '').trim()) && !targetRetest.newAc) {
+            return sendJson(res, { ok: false, error: '请先同步复测开放后同平台、同题的新 AC' }, 409)
+          }
+        }
         if (targetRetest && targetRetest.waitingAc) {
           return sendJson(
             res,
@@ -15399,6 +15552,18 @@ export function apply(ctx, config) {
 
   let feedbackMutex = Promise.resolve()
 
+  // 缺少历史文件可从空列表开始，读取或解析失败时保留原件。
+  async function readFeedbackForUpdate(fbPath) {
+    try {
+      const doc = JSON.parse(await fs.readFile(fbPath, 'utf8'))
+      if (!Array.isArray(doc?.items)) throw new Error('建议列表格式异常')
+      return doc
+    } catch (err) {
+      if (err?.code === 'ENOENT') return { items: [] }
+      throw new Error('建议记录暂时无法读取，已保留原文件，请稍后重试。')
+    }
+  }
+
   async function handleFeedback(req, res) {
     const method = (req.method || 'GET').toUpperCase()
     const fbPath = path.join(workspace, 'training', 'student_feedback.json')
@@ -15430,30 +15595,48 @@ export function apply(ctx, config) {
         }
       }
 
-      if (action === 'delete') {
+      if (action === 'delete' || action === 'verify') {
         const targetId = String(body.id || '').trim()
         if (!/^fb-[a-z0-9_-]{4,48}$/i.test(targetId)) {
           return sendJson(res, { ok: false, error: '无效的建议 ID' }, 400)
         }
-        const delOut = await runWithFbMutex(async () => {
-          const prev = (await readJsonFile(fbPath)) || {}
-          const prevItems = Array.isArray(prev.items) ? prev.items : []
+        if (action === 'verify' && !['resolved', 'still_open'].includes(body.result)) {
+          return sendJson(res, { ok: false, error: '请选择「解决了」或「还有问题」' }, 400)
+        }
+        const update = await runWithFbMutex(async () => {
+          const prev = await readFeedbackForUpdate(fbPath)
+          const prevItems = prev.items
           const hit = prevItems.find((x) => x && x.id === targetId)
           if (!hit) {
-            return { status: 404, payload: { ok: false, error: '未找到要撤回的建议' } }
+            return { status: 404, payload: { ok: false, error: '未找到该条建议' } }
+          }
+          const nowIso = new Date().toISOString()
+          if (action === 'verify') {
+            if (!['adopted', 'replied', 'reviewed'].includes(hit.status)) {
+              return { status: 409, payload: { ok: false, error: '这条建议还在等待处理。' } }
+            }
+            // 保留爸爸的处理状态和回复。相同版本重试同一结果只记一次。
+            const history = Array.isArray(hit.verifications) ? hit.verifications : []
+            const last = history.at(-1)
+            if (last?.result !== body.result || last.version !== PLUGIN_VERSION) {
+              hit.verifications = [...history, { result: body.result, version: PLUGIN_VERSION, ts: nowIso }]
+              await writeFileAtomic(fbPath, JSON.stringify({ ...prev, updatedAt: nowIso }, null, 2) + '\n')
+              scheduleAutoSync('feedback', 5000)
+            }
+            return { status: 200, payload: { ok: true, item: hit, items: prevItems } }
           }
           if (hit.status !== 'new') {
             return { status: 403, payload: { ok: false, error: '该条建议爸爸已回复处理，无法撤回' } }
           }
-          const nowIso = new Date().toISOString()
           const items = prevItems.filter((x) => x && x.id !== targetId)
-          await writeFileAtomic(fbPath, JSON.stringify({ updatedAt: nowIso, items }, null, 2) + '\n', { encoding: 'utf8' })
+          await writeFileAtomic(fbPath, JSON.stringify({ ...prev, updatedAt: nowIso, items }, null, 2) + '\n', { encoding: 'utf8' })
           scheduleAutoSync('feedback', 5000)
           return { status: 200, payload: { ok: true, deletedId: targetId, items } }
         })
-        return sendJson(res, delOut.payload, delOut.status)
+        return sendJson(res, update.payload, update.status)
       }
 
+      if (action !== 'create') return sendJson(res, { ok: false, error: '未知的建议操作' }, 400)
       const rawText = typeof body.text === 'string' ? body.text.trim() : ''
       if (!rawText || rawText.length > 600) {
         return sendJson(res, { ok: false, error: '建议内容需为 1~600 字的文本' }, 400)
@@ -15465,8 +15648,7 @@ export function apply(ctx, config) {
 
       const result = await runWithFbMutex(async () => {
         await fs.mkdir(path.dirname(fbPath), { recursive: true })
-        const prev = (await readJsonFile(fbPath)) || {}
-        const prevItems = Array.isArray(prev.items) ? prev.items : []
+        const prev = await readFeedbackForUpdate(fbPath)
         const nowIso = new Date().toISOString()
         const item = {
           id: `fb-${Date.now()}-${randomUUID().slice(0, 6)}`,
@@ -15476,10 +15658,11 @@ export function apply(ctx, config) {
           ...(pageTab ? { pageTab } : {}),
           ...(activeTitle ? { activeTitle } : {}),
           platform: process.platform,
+          version: PLUGIN_VERSION,
           status: 'new',
         }
-        const items = [item, ...prevItems].slice(0, 100)
-        await writeFileAtomic(fbPath, JSON.stringify({ updatedAt: nowIso, items }, null, 2) + '\n', { encoding: 'utf8' })
+        const items = [item, ...prev.items]
+        await writeFileAtomic(fbPath, JSON.stringify({ ...prev, updatedAt: nowIso, items }, null, 2) + '\n', { encoding: 'utf8' })
         scheduleAutoSync('feedback', 15_000)
         return { ok: true, item, items }
       })
