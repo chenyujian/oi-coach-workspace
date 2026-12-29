@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T12:05:11.921Z",
+  "updatedAt": "2026-12-29T13:39:50.659Z",
   "gesp8Answers": {
     "oop-1": 1,
     "oop-2": 0,
@@ -747,6 +747,11 @@
       "status": "passed",
       "date": "2026-12-15",
       "ts": "2026-12-15T13:25:05.983Z"
+    },
+    "dm-w5": {
+      "status": "passed",
+      "date": "2026-12-29",
+      "ts": "2026-12-29T13:39:50.659Z"
     }
   },
   "combinatorics": {
@@ -1165,12 +1170,11 @@
       },
       "gq-r1-c2": {
         "attempts": 1,
-        "askedCoachBeforeFirst": false,
-        "passed": true,
         "firstRaw": "7",
         "firstCorrect": true,
         "firstIndependent": true,
-        "lastErrorType": "",
+        "askedCoachBeforeFirst": false,
+        "passed": true,
         "passedAt": "2026-12-28T12:05:11.921Z",
         "draft": {
           "points": [
