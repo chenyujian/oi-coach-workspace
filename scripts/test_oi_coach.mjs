@@ -2319,8 +2319,8 @@ await test('client.js renders all 4 rooms, sub-tabs, rich math, preview drawer &
   assert.ok(flattenText(tree).includes('云端无感自动同步中心') && flattenText(tree).includes('立即双向同步'), 'SyncStatusModal did not open')
   findButtons(tree).find((b) => flattenText(b).includes('关闭')).props.onClick()
   tree = slots.main()
-  const fbBtn = findButtons(tree).find((b) => /提建议|新建议/.test(flattenText(b)))
-  assert.ok(fbBtn, 'Topbar missing 💡 提建议 / 新建议 button')
+  const fbBtn = findButtons(tree).find((b) => /提建议|新建议|仍有问题/.test(flattenText(b)))
+  assert.ok(fbBtn, 'Topbar missing 💡 提建议 / 新建议 / 仍有问题 button')
   fbBtn.props.onClick()
   tree = slots.main()
   assert.ok(flattenText(tree).includes('给爸爸和教练提建议'), 'FeedbackModal did not open')
@@ -4071,9 +4071,9 @@ if (process.platform !== 'win32') {
         'index.js must preserve ?tid= for Hydro URLs and implement loginHydroSession + handleOjCredentials',
       )
 
-      // 5. Version 1.8.3, stale wording cleanup & v1.8.3..v1.6.19 assertions
+      // 5. Version 1.8.4, stale wording cleanup & v1.8.4..v1.6.19 assertions
       const pkgJson = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'package.json'), 'utf8'))
-      assert.equal(pkgJson.version, '1.8.3', 'package.json version must be 1.8.3')
+      assert.equal(pkgJson.version, '1.8.4', 'package.json version must be 1.8.4')
       assert.ok(
         Array.isArray(pkgJson.files) &&
           pkgJson.files.includes('gesp8_objective_meta.json') &&
@@ -4087,7 +4087,7 @@ if (process.platform !== 'win32') {
         `package.json description still contains stale wording: ${pkgJson.description}`,
       )
       const readmeText = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'README.md'), 'utf8')
-      assert.ok(readmeText.includes('1.8.3') && !readmeText.includes('四空间'), 'README.md must reflect v1.8.3 without stale 四空间 description')
+      assert.ok(readmeText.includes('1.8.4') && !readmeText.includes('四空间'), 'README.md must reflect v1.8.4 without stale 四空间 description')
       assert.ok(
         !idxSrc.includes('fs.utimes(cordisYml'),
         'index.js must NOT touch cordis.yml during background sync (prevents kicking child out of OI Coach board)',
@@ -4122,7 +4122,7 @@ if (process.platform !== 'win32') {
       const clientSrc = await fs.readFile(path.join(REPO_ROOT, 'plugins', 'dsh-oi-coach', 'client.js'), 'utf8')
       assert.ok(!clientSrc.includes('带我看穿建图或起点机关'), 'client.js A-type prompt must NOT tell AI to reveal graph/origin trick')
       for (const token of [
-        "APP_VERSION = '1.8.3'",
+        "APP_VERSION = '1.8.4'",
         '八级客观卷全量错题诊断',
         '✅ 这步听懂了，继续',
         'apply_plan',
@@ -5694,15 +5694,15 @@ if (process.platform !== 'win32') {
           await findButtons(cTree).find((b) => flattenText(b).includes('刷新')).props.onClick()
           cTree = cSlots.main()
 
-          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.8.3
-          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.8.3'))
-          assert.ok(verBtn, 'Topbar missing clickable v1.8.3 changelog pill')
+          // 1. Changelog modal opens from topbar version pill & lists complete history v1.0.0 -> v1.8.4
+          const verBtn = findButtons(cTree).find((b) => flattenText(b).includes('v1.8.4'))
+          assert.ok(verBtn, 'Topbar missing clickable v1.8.4 changelog pill')
           verBtn.props.onClick()
           cTree = cSlots.main()
           const clText = flattenText(cTree)
           assert.ok(
-            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.8.3'),
-            'ChangelogModal did not open or missing full v1.0.0 -> v1.8.3 history',
+            clText.includes('麒麒 OI 学习台更新日志') && clText.includes('v1.0.0') && clText.includes('v1.8.4'),
+            'ChangelogModal did not open or missing full v1.0.0 -> v1.8.4 history',
           )
           findButtons(cTree).find((b) => flattenText(b) === '关闭').props.onClick()
           cTree = cSlots.main()
@@ -15015,13 +15015,15 @@ await test('v1.8.0 post-GESP8 transition (4-tab UI, archive, daily plan, calm co
       `Post-GESP8 Coach welcome must NOT show stale GESP8 objective/sprint suggestions: ${coachTxt.slice(0, 300)}`,
     )
 
-    // v1.8.1 regression: preview card CSS & daily-modeling code line numbering prevent horizontal/vertical code clipping
+    // v1.8.4 regression: daily-modeling uses left/right split pane (non-blocking) + explicit per-line numbered code renderer
     assert.ok(
       clientCode.includes('.oi-preview-card .oi-code-block') &&
-        clientCode.includes('white-space: pre-wrap') &&
+        clientCode.includes('.oi-code-numbered') &&
+        clientCode.includes('.oi-code-line') &&
         clientCode.includes('numberFencedCodeLines') &&
-        clientCode.includes("chat.subMode === 'daily-modeling' ? 'min(56vh, 520px)'"),
-      'client.js must include v1.8.1 preview-card anti-clipping CSS, flexShrink:0 height budget & numbered code lines',
+        clientCode.includes('isDailyModelingPreview') &&
+        clientCode.includes('Boolean((hasObjWrong || isDailyModelingPreview) && st.showProblemPreview)'),
+      'client.js must render daily-modeling in left/right split pane with explicit numbered per-line code blocks',
     )
 
     // v1.8.2 regression: programming oj_ac items expose checkPid/checkPlatform & UI provides score-fetch buttons across DailyPlanTab + ProblemsTab
@@ -15362,7 +15364,7 @@ print("PY_V183_OK")
     )
     assert.equal(oFbNew.status, 200)
     assert.equal(jFbNew().items.length, 106, 'Feedback list must NOT truncate at 100 items')
-    assert.equal(jFbNew().item.version, '1.8.3', 'New feedback item must stamp current plugin version 1.8.3')
+    assert.equal(jFbNew().item.version, '1.8.4', 'New feedback item must stamp current plugin version 1.8.4')
 
     const { res: rVer409, out: oVer409 } = makeRes()
     await tmpRoutes.get('/dsh-oi-coach/api/feedback')(
@@ -15380,7 +15382,7 @@ print("PY_V183_OK")
     assert.equal(jVer1().item.status, 'adopted', 'Verify must preserve parent status')
     assert.equal(jVer1().item.reply, '已修复', 'Verify must preserve parent reply')
     assert.equal(jVer1().item.verifications.length, 1)
-    assert.equal(jVer1().item.verifications[0].version, '1.8.3')
+    assert.equal(jVer1().item.verifications[0].version, '1.8.4')
 
     // Same version + same result is idempotent
     const { res: rVerDup, json: jVerDup } = makeRes()

@@ -1,8 +1,8 @@
 {
   "name": "dsh-oi-coach",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "private": true,
-  "description": "麒麒 OI 学习台 v1.8.3：打通到期独立重写提醒与双轨核验、修正听课/同日辅导独立度判定、补齐演草纸原卡补拍与建议复验闭环、接入过题后高频编码习惯回顾，并修复好吧旧课 403 阻断同步问题。",
+  "description": "麒麒 OI 学习台 v1.8.4：「毒代码找茬 / 5 分钟建模」升级左右分栏（左栏全高独立展示带行号代码、右栏专注对话互不遮挡）并改用逐行显式代码块渲染。",
   "type": "module",
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",

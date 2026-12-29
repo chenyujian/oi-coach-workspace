@@ -5,8 +5,16 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const API = '/dsh-oi-coach/api'
-    const APP_VERSION = '1.8.3'
+    const APP_VERSION = '1.8.4'
     const CHANGELOG_ENTRIES = [
+      {
+        version: 'v1.8.4',
+        date: '2026-12-29',
+        items: [
+          '「毒代码找茬 / 5 分钟建模」升级为左右分栏：左栏独立全高展示题面与带行号代码，右栏专注对话，彻底不遮挡教练提问与输入框。',
+          '带行号代码块改用独立逐行排版与显式前景色，自动收起历史栏腾出整屏视野，避免代码显示不全或被宿主样式压切。',
+        ],
+      },
       {
         version: 'v1.8.3',
         date: '2026-12-29',
@@ -973,9 +981,9 @@ window.__ModuleLoader__.load({
         overflow: hidden;
       }
       .oi-obj-side-pane {
-        width: 44%;
+        width: 45%;
         min-width: 340px;
-        max-width: 520px;
+        max-width: 580px;
         flex-shrink: 0;
         border-right: 1px solid var(--dsw-alias-border-l1);
         background: var(--dsw-alias-bg-layer-1);
@@ -1258,8 +1266,9 @@ window.__ModuleLoader__.load({
         padding: 10px 14px;
         border-radius: 8px;
         background: var(--dsw-alias-bg-base);
+        color: var(--dsw-alias-label-primary);
         border: 1px solid var(--dsw-alias-border-l1);
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 13px;
         line-height: 1.55;
         max-width: 100%;
@@ -1268,6 +1277,36 @@ window.__ModuleLoader__.load({
         white-space: pre;
       }
       .oi-preview-card .oi-code-block {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      .oi-code-numbered {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 10px 12px;
+        white-space: normal;
+      }
+      .oi-code-line {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        min-width: 0;
+      }
+      .oi-code-ln {
+        flex-shrink: 0;
+        min-width: 22px;
+        text-align: right;
+        color: var(--dsw-alias-label-secondary);
+        user-select: none;
+        padding-right: 8px;
+        border-right: 1px solid var(--dsw-alias-border-l1);
+      }
+      .oi-code-src {
+        flex: 1;
+        min-width: 0;
+        color: var(--dsw-alias-label-primary);
         white-space: pre-wrap;
         overflow-wrap: anywhere;
         word-break: break-word;
@@ -2905,7 +2944,7 @@ window.__ModuleLoader__.load({
           ...(switchedGate
             ? { replyImages: [], replyFiles: [], replyVideos: [], codeGateOpen: false, codeGateCollapsed: false, codeGateDraft: { a1: '', a2: '', a3: '' }, codeGatePhotos: [], codeGatePhotoNote: '' }
             : {}),
-          ...(rec.subMode === 'gesp8-obj-review' ? { showHistoryRail: false } : {}),
+          ...(rec.subMode === 'gesp8-obj-review' || rec.subMode === 'daily-modeling' ? { showHistoryRail: false } : {}),
           agyChat: {
             open: true,
             chatId: rec.id,
@@ -3397,7 +3436,7 @@ window.__ModuleLoader__.load({
               showSymbolBoard: false,
               showCoachToolbox: false,
               confirmObjClearQid: null,
-              ...(subMode === 'gesp8-obj-review' ? { showHistoryRail: false } : {}),
+              ...(subMode === 'gesp8-obj-review' || subMode === 'daily-modeling' ? { showHistoryRail: false } : {}),
             }
           : {}),
         agyChat: {
@@ -7766,6 +7805,32 @@ window.__ModuleLoader__.load({
       const elements = []
       blocks.forEach((blk, bIdx) => {
         if (blk.type === 'code') {
+          const codeLines = blk.text.split('\n')
+          const hasLineNums = codeLines.length > 0 && codeLines.every((ln) => /^\s*\d+\s\|\s?/.test(ln))
+          if (hasLineNums) {
+            elements.push(
+              h(
+                'div',
+                {
+                  key: `${keyBase}-cb-${bIdx}`,
+                  className: 'oi-code-block oi-code-numbered',
+                  ...(blk.lang ? { 'data-lang': blk.lang } : {}),
+                },
+                ...codeLines.map((ln, li) => {
+                  const mLn = /^\s*(\d+)\s\|\s?(.*)$/.exec(ln)
+                  const num = mLn ? mLn[1] : String(li + 1)
+                  const body = mLn ? mLn[2] : ln
+                  return h(
+                    'div',
+                    { key: `${keyBase}-cb-${bIdx}-l-${li}`, className: 'oi-code-line' },
+                    h('span', { className: 'oi-code-ln', 'aria-hidden': 'true' }, num),
+                    h('span', { className: 'oi-code-src' }, body || ' '),
+                  )
+                }),
+              ),
+            )
+            return
+          }
           elements.push(
             h(
               'pre',
@@ -8566,10 +8631,7 @@ window.__ModuleLoader__.load({
           formattedPrompt,
           '',
           '---',
-          '**打卡规则（双关验真 · 只用纸笔，不写代码）**：',
-          '1. 在演草纸上算 2~3 分钟，直接报出你的**具体数值/算式 + 1 句理由**（光说“能/不能”不算过关）；',
-          '2. 答对第 1 关后，教练会追问 **1 个防蒙陷阱数**，两关全过自动亮星打卡 ⭐；',
-          '3. **满 5 分钟还卡住**：先点上方「⏸️ 满 5 分钟先留白」，明天花 2 分钟回看！',
+          '💡 **纸笔双关验真**：演草纸算完直接报出**具体数值/算式 + 1 句理由**，再答对 **1 个防蒙陷阱数**自动亮星 ⭐（满 5 分钟卡住点上方「⏸️ 满 5 分钟先留白」）。',
         ].join('\n'),
       }
     }
@@ -11681,7 +11743,8 @@ window.__ModuleLoader__.load({
         const placardScopeKey = isRetestMode ? 'exam-' + chat.chatId : String(pv?.pid || chat.previewQuery || chat.chatId || chat.title || '_default').toLowerCase()
         const placardList = Array.isArray(st.symbolPlacards?.[placardScopeKey]) ? st.symbolPlacards[placardScopeKey] : []
         const hasObjWrong = Boolean(pv && pv.statement && pv.isObjective && Array.isArray(pv.wrongQuestions) && pv.wrongQuestions.length > 0)
-        const isObjSplitLayout = Boolean(hasObjWrong && st.showProblemPreview)
+        const isDailyModelingPreview = Boolean(chat.subMode === 'daily-modeling' && pv && pv.statement)
+        const isObjSplitLayout = Boolean((hasObjWrong || isDailyModelingPreview) && st.showProblemPreview)
         const problemPreviewCard =
           pv && pv.statement && st.showProblemPreview
             ? (() => {
@@ -12073,6 +12136,34 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'oi-chat-stream' },
+            isDailyModelingPreview && !st.showProblemPreview
+              ? h(
+                  'div',
+                  {
+                    style: {
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      border: `1px dashed ${C.accent}`,
+                      background: C.layer,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      fontSize: 12.5,
+                    },
+                  },
+                  h('span', { style: { color: C.sub } }, '📄 左侧题目与代码栏已收起'),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'oi-chip oi-chip-active',
+                      onClick: () => setState({ showProblemPreview: true }),
+                    },
+                    '📄 展开左侧题面与代码',
+                  ),
+                )
+              : null,
             ...chat.messages.map((m, idx) =>
               m.role === 'user'
                 ? h(
@@ -12523,7 +12614,17 @@ window.__ModuleLoader__.load({
                         className: `oi-chip ${st.showProblemPreview ? 'oi-chip-active' : ''}`,
                         onClick: () => setState({ showProblemPreview: !st.showProblemPreview }),
                       },
-                      st.showProblemPreview ? (hasObjWrong ? '📄 收起客观栏' : '📄 收起原题') : hasObjWrong ? '📄 展开客观栏' : '📄 看原题',
+                      st.showProblemPreview
+                        ? hasObjWrong
+                          ? '📄 收起客观栏'
+                          : isDailyModelingPreview
+                            ? '📄 收起题面栏'
+                            : '📄 收起原题'
+                        : hasObjWrong
+                          ? '📄 展开客观栏'
+                          : isDailyModelingPreview
+                            ? '📄 展开题面栏'
+                            : '📄 看原题',
                     )
                   : null,
                 chat.mode !== 'parent'
