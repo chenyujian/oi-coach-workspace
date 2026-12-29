@@ -317,7 +317,7 @@ oi-coach-workspace/
 | `actionId` | 含义 | 允许阶段与约束 |
 | :--- | :--- | :--- |
 | `KEEP_CURRENT_EXAMPLE` | 暂不更换当前正在手算的小例子 | S1/S2 且已有例子 |
-| `REDUCE_SYMBOL_DENSITY` | 减少纯字母/下标密度，多用小数字与中文名 | 不暗示新数学目标 |
+| `REDUCE_SYMBOL_DENSITY` | 禁成人黑话与原始 LaTeX；具体数字仅作起手破冰，算通后引导孩子改写成常规字母与下标 | 不暗示新数学目标，不长期回避抽象符号 |
 | `ACCEPT_PHOTO_INPUT` | 提醒可拍照代替长篇打字 | 不降低三栏验卡标准 |
 | `WAIT_FOR_STUDENT` | 给孩子独立推导空间，少连发提示 | 通用 |
 | `CHECK_EXISTING_LABELS` | 仅核对孩子自己已提出的变量与单位 | 不替孩子新增关键变量 |

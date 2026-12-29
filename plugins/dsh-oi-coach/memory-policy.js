@@ -28,7 +28,7 @@ export const SAFE_MEMORY_ACTIONS = Object.freeze({
     id: 'REDUCE_SYMBOL_DENSITY',
     allowedStages: Object.freeze(['S1', 'S2', 'S3', 'S4']),
     generalPref: true,
-    template: '少用抽象字母和嵌套下标，多用小数字和中文词。',
+    template: '禁成人黑话与原始LaTeX；具体数仅作起手破冰，算通后引导孩子亲手改写成常规字母与下标。',
   }),
   ACCEPT_PHOTO_INPUT: Object.freeze({
     id: 'ACCEPT_PHOTO_INPUT',

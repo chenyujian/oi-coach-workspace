@@ -83,6 +83,7 @@ export async function testMemoryPolicy({ pluginMod, REPO_ROOT = DEFAULT_REPO_ROO
       'C1 S1 only allows generalPref actions',
     )
     assert.ok(!/解法|答案|二分|倒推|状态压缩/.test(sel.text), 'C1 zero solution words')
+    assert.ok(!/少用抽象/.test(sel.text) && /字母与下标/.test(sel.text), 'C1 REDUCE_SYMBOL_DENSITY must ban jargon/raw-LaTeX while actively bridging concrete numbers to letters/subscripts')
     checks.push('C1')
   }
 
