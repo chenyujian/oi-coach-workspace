@@ -1,0 +1,23 @@
+{
+  "id": "2026-12-29-5883a89d",
+  "title": "5 分钟建模 · Day 17 毒代码找茬 ①：站牌建表 7 行查错",
+  "mode": "coach",
+  "subMode": "daily-modeling",
+  "dailyModelingId": "dm-w5",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": true,
+  "pending": true,
+  "createdAt": "2026-12-29T13:07:43.770Z",
+  "updatedAt": "2026-12-29T13:07:43.770Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "开始 5 分钟无代码建模打卡【Day 17 · 毒代码找茬 ①：站牌建表 7 行查错】：请直接把这道纸笔题摊开，我用演草纸算完报出算式和理由（不写代码）！",
+      "ts": "2026-12-29T13:07:43.770Z"
+    }
+  ]
+}
