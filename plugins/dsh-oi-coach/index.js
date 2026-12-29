@@ -4344,8 +4344,10 @@ function mergeDelayedRewrites(parsed, snapshot, solved, submissions, records, to
 
 function dailyRewrite(data, today, progress, isChild) {
   const rc = data.reviewCenter
+  const gq = data.geoQuad
+  const geoRetestPending = Boolean(gq?.retestDueNow && Array.isArray(gq.retestCards) && gq.retestCards.some((c) => !c?.passed))
   if (!rc || rc.blocked || rc.unavailable || rc.mainId || rc.raceId || rc.served || rc.writes ||
-      data.geoQuad?.retestDueNow || data.geoQuad?.retestCards?.some(c => toCstYmd(c?.passedAt) === today)) return null
+      geoRetestPending || gq?.retestCards?.some((c) => toCstYmd(c?.passedAt) === today)) return null
   const managed = new Set((rc.items || []).map(i => i.pid))
   const items = (data.retestAlarm?.items || []).filter(i => i.delayedRewrite && i.dueNow &&
     !i.verifiedPassed && !managed.has(i.pid))

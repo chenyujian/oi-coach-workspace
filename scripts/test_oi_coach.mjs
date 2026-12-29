@@ -15261,6 +15261,42 @@ print("PY_V183_OK")
     assert.ok(item5383 && item5383.delayedRewrite === true && item5383.dueNow === true && item5383.newAc === false, `Expected haoba-5383-coding delayedRewrite dueNow=true newAc=false, got ${JSON.stringify(item5383)}`)
     assert.equal(ov.dailyPlan?.dueCodingRetest?.id, 'haoba-5383-coding', 'Post-GESP8 dailyPlan must surface dueCodingRetest')
 
+    // Regression: completed GeoQuad retest from a prior day (retestDueNow=true, all cards passed yesterday) must NOT block dueCodingRetest
+    const evalBase = { todayStr: '2026-12-29', solved: [], allSubs: [], quizProgress: {}, isChildPlatform: true }
+    const geoClearedYesterday = pluginMod.evaluateDailyPlanData({ plans: [] }, {
+      ...evalBase,
+      data: {
+        ...ov,
+        geoQuad: {
+          retestDueNow: true,
+          retestCards: [{ id: 'gq-r1-c1', passed: true, passedAt: '2026-12-28T12:00:00Z' }],
+        },
+      },
+    })
+    assert.equal(geoClearedYesterday.dueCodingRetest?.id, 'haoba-5383-coding', 'Prior-day cleared GeoQuad retest must NOT suppress dueCodingRetest')
+    const geoStillPending = pluginMod.evaluateDailyPlanData({ plans: [] }, {
+      ...evalBase,
+      data: {
+        ...ov,
+        geoQuad: {
+          retestDueNow: true,
+          retestCards: [{ id: 'gq-r1-c1', passed: false }],
+        },
+      },
+    })
+    assert.equal(geoStillPending.dueCodingRetest, null, 'Unfinished due GeoQuad retest must still suppress dueCodingRetest')
+    const geoClearedToday = pluginMod.evaluateDailyPlanData({ plans: [] }, {
+      ...evalBase,
+      data: {
+        ...ov,
+        geoQuad: {
+          retestDueNow: true,
+          retestCards: [{ id: 'gq-r1-c1', passed: true, passedAt: '2026-12-29T10:00:00+08:00' }],
+        },
+      },
+    })
+    assert.equal(geoClearedToday.dueCodingRetest, null, 'Same-day cleared GeoQuad retest must still suppress dueCodingRetest')
+
     // Reject parent_verified without new AC
     const { res: rNoAc, out: oNoAc, json: jNoAc } = makeRes()
     await tmpRoutes.get('/dsh-oi-coach/api/quiz-progress')(
