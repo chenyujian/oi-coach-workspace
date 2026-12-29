@@ -1,6 +1,17 @@
 {
-  "updatedAt": "2026-12-29T13:17:30.259Z",
+  "updatedAt": "2026-12-29T13:29:29.974Z",
   "items": [
+    {
+      "id": "fb-1798550969974-c59c5f",
+      "ts": "2026-12-29T13:29:29.974Z",
+      "category": "feature",
+      "text": "读代码找茬也会是新开的对话。",
+      "pageTab": "daily",
+      "activeTitle": "26秋PJ第16次模拟 T1 · 5421 区间 AC 计数",
+      "platform": "win32",
+      "version": "1.8.4",
+      "status": "new"
+    },
     {
       "id": "fb-1798550250259-4d9da1",
       "ts": "2026-12-29T13:17:30.259Z",
