@@ -4,15 +4,15 @@
   "mode": "coach",
   "subMode": "daily-modeling",
   "dailyModelingId": "dm-w5",
-  "model": "gemini-helium-high",
+  "model": "gemini-helium-medium",
   "conversationId": "bb2b370a-04f8-45d4-b320-f52d0370eba2",
   "previewQuery": "",
   "activeProbKey": "",
   "noteFullInjectedFor": {},
   "skipProblemContext": true,
-  "pending": false,
+  "pending": true,
   "createdAt": "2026-12-29T13:29:32.416Z",
-  "updatedAt": "2026-12-29T13:29:47.668Z",
+  "updatedAt": "2026-12-29T13:30:18.466Z",
   "messages": [
     {
       "role": "user",
@@ -25,6 +25,11 @@
       "model": "gemini-helium-high",
       "duration": 10,
       "ts": "2026-12-29T13:29:47.668Z"
+    },
+    {
+      "role": "user",
+      "text": "应该是Max dist UV1。",
+      "ts": "2026-12-29T13:30:18.466Z"
     }
   ]
 }
