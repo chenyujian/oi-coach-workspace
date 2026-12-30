@@ -5770,5 +5770,79 @@
         "verdicts": []
       }
     ]
+  },
+  {
+    "domain": "cpptrain",
+    "tid": "6b3224789d5106faab1953bb",
+    "kind": "course",
+    "rule": "course",
+    "title": "26秋PJ第17次模拟",
+    "beginAt": "2026-12-27T16:00:00.000Z",
+    "endAt": "2027-02-01T15:59:00.000Z",
+    "startAt": "2026-12-30T11:31:17.277Z",
+    "progress": 33,
+    "dateSort": "2026-12-30T12:00:25.990Z",
+    "problems": [
+      {
+        "pid": "5443",
+        "title": "买饮料",
+        "tags": [],
+        "submissions": 2,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "AC"
+        ]
+      },
+      {
+        "pid": "5444",
+        "title": "购买整数",
+        "tags": [],
+        "submissions": 2,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "WA",
+          "AC"
+        ]
+      },
+      {
+        "pid": "5445",
+        "title": "淬毒匕首",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5446",
+        "title": "最小窗口宽度",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5447",
+        "title": "乘法表第 K 小",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5448",
+        "title": "池塘最小中位数",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      }
+    ]
   }
 ]
