@@ -5780,8 +5780,8 @@
     "beginAt": "2026-12-27T16:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-12-30T11:31:17.277Z",
-    "progress": 33,
-    "dateSort": "2026-12-30T12:00:25.990Z",
+    "progress": 50,
+    "dateSort": "2026-12-30T12:57:22.433Z",
     "problems": [
       {
         "pid": "5443",
@@ -5811,10 +5811,12 @@
         "pid": "5445",
         "title": "淬毒匕首",
         "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "5446",
