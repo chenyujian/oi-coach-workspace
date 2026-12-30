@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "asOfDate": "2026-12-29",
-  "updatedAt": "2026-12-29T21:30:56",
+  "asOfDate": "2026-12-30",
+  "updatedAt": "2026-12-30T16:11:34",
   "totals": {
     "totalSubmissions": 2895,
     "solvedEntries": 825,
@@ -16,41 +16,41 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-23",
-    "endDate": "2026-12-29",
-    "progSubmissions": 24,
-    "progAttempted": 9,
-    "activeAttempted": 9,
-    "progFirstAcCount": 8,
-    "firstTryAcCount": 5,
-    "firstTryAcRate": 62,
-    "runawayProbs": 3,
-    "runawayRate": 33,
+    "startDate": "2026-12-24",
+    "endDate": "2026-12-30",
+    "progSubmissions": 15,
+    "progAttempted": 7,
+    "activeAttempted": 7,
+    "progFirstAcCount": 6,
+    "firstTryAcCount": 4,
+    "firstTryAcRate": 67,
+    "runawayProbs": 2,
+    "runawayRate": 29,
     "ceCount": 1,
     "tleCount": 5,
-    "reCount": 3
+    "reCount": 0
   },
   "window30d": {
-    "startDate": "2026-11-30",
-    "endDate": "2026-12-29",
-    "progSubmissions": 128,
-    "progAttempted": 41,
-    "activeAttempted": 41,
-    "progFirstAcCount": 40,
+    "startDate": "2026-12-01",
+    "endDate": "2026-12-30",
+    "progSubmissions": 123,
+    "progAttempted": 40,
+    "activeAttempted": 40,
+    "progFirstAcCount": 39,
     "firstTryAcCount": 18,
-    "firstTryAcRate": 45,
-    "runawayProbs": 15,
-    "runawayRate": 37,
+    "firstTryAcRate": 46,
+    "runawayProbs": 14,
+    "runawayRate": 35,
     "ceCount": 4,
     "tleCount": 7,
     "reCount": 26
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-16",
-    "endDate": "2026-12-29",
+    "startDate": "2026-12-17",
+    "endDate": "2026-12-30",
     "counts": {
       "confirmed_independent": 0,
-      "unverified": 10,
+      "unverified": 9,
       "light_guided": 0,
       "light_guided_verified": 0,
       "light_guided_provisional": 0,
@@ -314,7 +314,7 @@
         "platform": "信奥李拜天",
         "platformKey": "oilibaitian",
         "pid": "2700",
-        "title": "[GESP202609 八级]末班车",
+        "title": "[GESP202609 八级] 末班车",
         "acDate": "2026-12-24",
         "firstAcAt": "2026-12-24T20:30:31.405000+08:00",
         "attemptsBeforeAc": 4,
@@ -408,7 +408,7 @@
         "platform": "信奥李拜天",
         "platformKey": "oilibaitian",
         "pid": "2699",
-        "title": "[GESP202609 八级]生成树计数",
+        "title": "[GESP202609 八级] 生成树计数",
         "acDate": "2026-12-23",
         "firstAcAt": "2026-12-23T17:14:14.138000+08:00",
         "attemptsBeforeAc": 1,
@@ -828,52 +828,6 @@
           "passedDate": null,
           "evidence": null
         }
-      },
-      {
-        "platform": "信奥李拜天",
-        "platformKey": "oilibaitian",
-        "pid": "792",
-        "title": "[GESP202406 八级] 最远点对",
-        "acDate": "2026-12-16",
-        "firstAcAt": "2026-12-16T17:52:15.443000+08:00",
-        "attemptsBeforeAc": 1,
-        "matchedUserTurns": 0,
-        "preAcUserTurns": 0,
-        "postAcReviewTurns": 0,
-        "matchedChatIds": [],
-        "postAcChatIds": [],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "unverified",
-        "evidenceLevel": "unverified",
-        "verified": false,
-        "auditKeyAmbiguous": false,
-        "label": "未匹配到辅导（独立性待核验）",
-        "retestRequiredInitially": false,
-        "needsDelayedRetest": false,
-        "subsequentRetest": {
-          "oral": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "variant": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRewrite": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRequired": false,
-          "codingCleared": false,
-          "passed": false,
-          "passedDate": null,
-          "evidence": null
-        }
       }
     ]
   },
@@ -916,7 +870,7 @@
     {
       "platformKey": "oilibaitian",
       "pid": "2700",
-      "title": "[GESP202609 八级]末班车",
+      "title": "[GESP202609 八级] 末班车",
       "acDate": "2026-12-24",
       "dueDate": "2026-12-27"
     },
@@ -1011,11 +965,11 @@
   "fourDimensions": {
     "coding": {
       "status": "steady",
-      "summary": "近30天编程提交 128 次，CE 4 次、TLE 7 次、RE 26 次；近7天1A率 62%（5/8）。"
+      "summary": "近30天编程提交 123 次，CE 4 次、TLE 7 次、RE 26 次；近7天1A率 67%（4/6）。"
     },
     "algorithm": {
       "status": "watch",
-      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 10 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）7 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 9 题）。"
+      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 9 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）7 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 9 题）。"
     },
     "math": {
       "status": "improving",
@@ -1023,8 +977,8 @@
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 37%（15/41）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 35%（14/40）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 8 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 10 题、辅导后AC 7 题、闭卷复测通过 0 题），近30天失控连交率 37%（CE 4 / TLE 7）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 6 题（1A 4 题；近14天已核验L1独立 0 题、未匹配辅导待核验 9 题、辅导后AC 7 题、闭卷复测通过 0 题），近30天失控连交率 35%（CE 4 / TLE 7）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
