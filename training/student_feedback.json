@@ -1,6 +1,17 @@
 {
-  "updatedAt": "2026-12-29T13:32:20.435Z",
+  "updatedAt": "2026-12-30T13:28:04.789Z",
   "items": [
+    {
+      "id": "fb-1798637284789-ffbddb",
+      "ts": "2026-12-30T13:28:04.789Z",
+      "category": "feature",
+      "text": "给我找一个草稿，就是写这个建模打卡的时候。",
+      "pageTab": "coach",
+      "activeTitle": "5 分钟建模 · Day 13 悬空木板抓有限出口（状态瘦身 ①）",
+      "platform": "win32",
+      "version": "1.8.4",
+      "status": "new"
+    },
     {
       "id": "fb-1798550969974-c59c5f",
       "ts": "2026-12-29T13:29:29.974Z",
