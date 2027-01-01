@@ -11509,5 +11509,23 @@
     "contest": "6b3224789d5106faab1953bb",
     "files": {},
     "_domain": "cpptrain"
+  },
+  {
+    "_id": "6b37a3ee39c8fe6c7adfe6ba",
+    "statusVersion": 15,
+    "status": 1,
+    "uid": 957,
+    "lang": "cc.cc11o2",
+    "pid": 5424,
+    "domainId": "cpptrain",
+    "score": 100,
+    "time": 186.947,
+    "memory": 24592,
+    "judger": 1,
+    "judgeAt": "2027-01-01T13:02:40.865Z",
+    "rejudged": false,
+    "contest": "6b28c7cc9d7fc683f21c754b",
+    "files": {},
+    "_domain": "cpptrain"
   }
 ]

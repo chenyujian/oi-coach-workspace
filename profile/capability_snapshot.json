@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "asOfDate": "2026-12-31",
-  "updatedAt": "2026-12-31T23:20:08",
+  "asOfDate": "2027-01-01",
+  "updatedAt": "2027-01-01T22:47:25",
   "totals": {
-    "totalSubmissions": 2900,
-    "solvedEntries": 828,
-    "deduplicatedAc": 789,
+    "totalSubmissions": 2901,
+    "solvedEntries": 829,
+    "deduplicatedAc": 790,
     "trueUnsolved": 97
   },
   "atcoder": {
@@ -16,53 +16,54 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-25",
-    "endDate": "2026-12-31",
-    "progSubmissions": 17,
-    "progAttempted": 9,
-    "activeAttempted": 9,
+    "startDate": "2026-12-26",
+    "endDate": "2027-01-01",
+    "progSubmissions": 10,
+    "progAttempted": 8,
+    "activeAttempted": 8,
     "progFirstAcCount": 8,
-    "firstTryAcCount": 5,
-    "firstTryAcRate": 62,
-    "runawayProbs": 1,
-    "runawayRate": 11,
-    "ceCount": 1,
-    "tleCount": 5,
+    "firstTryAcCount": 6,
+    "firstTryAcRate": 75,
+    "runawayProbs": 0,
+    "runawayRate": 0,
+    "ceCount": 0,
+    "tleCount": 0,
     "reCount": 0
   },
   "window30d": {
-    "startDate": "2026-12-02",
-    "endDate": "2026-12-31",
-    "progSubmissions": 128,
-    "progAttempted": 43,
-    "activeAttempted": 43,
-    "progFirstAcCount": 42,
+    "startDate": "2026-12-03",
+    "endDate": "2027-01-01",
+    "progSubmissions": 122,
+    "progAttempted": 40,
+    "activeAttempted": 40,
+    "progFirstAcCount": 39,
     "firstTryAcCount": 19,
-    "firstTryAcRate": 45,
-    "runawayProbs": 14,
-    "runawayRate": 33,
+    "firstTryAcRate": 49,
+    "runawayProbs": 13,
+    "runawayRate": 32,
     "ceCount": 4,
     "tleCount": 7,
-    "reCount": 26
+    "reCount": 25
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-18",
-    "endDate": "2026-12-31",
+    "startDate": "2026-12-19",
+    "endDate": "2027-01-01",
     "counts": {
       "confirmed_independent": 0,
       "unverified": 11,
       "light_guided": 0,
       "light_guided_verified": 0,
       "light_guided_provisional": 0,
-      "heavy_guided": 7,
+      "heavy_guided": 8,
       "heavy_guided_verified": 0,
-      "heavy_guided_provisional": 7,
+      "heavy_guided_provisional": 8,
       "oral_retest_passed": 0,
       "variant_retest_passed": 0,
       "coding_retest_passed": 0,
       "subsequent_retest_passed": 0
     },
     "retestIds": [
+      "5424",
       "5421",
       "arc076_b",
       "801",
@@ -73,6 +74,56 @@
       "1562"
     ],
     "items": [
+      {
+        "platform": "好吧(cpptrain)",
+        "platformKey": "haoba",
+        "pid": "5424",
+        "title": "定和连续子段",
+        "acDate": "2027-01-01",
+        "firstAcAt": "2027-01-01T21:02:40.865000+08:00",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 40,
+        "preAcUserTurns": 40,
+        "postAcReviewTurns": 2,
+        "matchedChatIds": [
+          "2027-01-01-342042e7"
+        ],
+        "postAcChatIds": [
+          "2027-01-01-342042e7"
+        ],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "heavy_guided",
+        "evidenceLevel": "L3_L4_provisional",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "多轮引导（待核验跃迁归属/待空白重写复测，暂定）",
+        "retestRequiredInitially": true,
+        "needsDelayedRetest": true,
+        "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": true,
+          "codingCleared": false,
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
+      },
       {
         "platform": "好吧(cpptrain)",
         "platformKey": "haoba",
@@ -985,14 +1036,21 @@
       "title": "区间 AC 计数",
       "acDate": "2026-12-29",
       "dueDate": "2027-01-01"
+    },
+    {
+      "platformKey": "haoba",
+      "pid": "5424",
+      "title": "定和连续子段",
+      "acDate": "2027-01-01",
+      "dueDate": "2027-01-04"
     }
   ],
   "habits14d": {
-    "modelingSessions": 9,
-    "objReviewSessions": 6,
-    "dailyModelingSessions": 8,
+    "modelingSessions": 10,
+    "objReviewSessions": 5,
+    "dailyModelingSessions": 9,
     "comboDrillSessions": 9,
-    "gateRequestedCount": 5,
+    "gateRequestedCount": 6,
     "gatePassedCount": 0,
     "photoGatePassedCount": 0,
     "highFrictionGateCount": 1,
@@ -1056,11 +1114,11 @@
   "fourDimensions": {
     "coding": {
       "status": "steady",
-      "summary": "近30天编程提交 128 次，CE 4 次、TLE 7 次、RE 26 次；近7天1A率 62%（5/8）。"
+      "summary": "近30天编程提交 122 次，CE 4 次、TLE 7 次、RE 25 次；近7天1A率 75%（6/8）。"
     },
     "algorithm": {
       "status": "watch",
-      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 11 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）7 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 8 题）。"
+      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 11 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）8 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 9 题）。"
     },
     "math": {
       "status": "improving",
@@ -1068,8 +1126,8 @@
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 33%（14/43）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 32%（13/40）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 8 题（1A 5 题；近14天已核验L1独立 0 题、未匹配辅导待核验 11 题、辅导后AC 7 题、闭卷复测通过 0 题），近30天失控连交率 33%（CE 4 / TLE 7）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 8 题（1A 6 题；近14天已核验L1独立 0 题、未匹配辅导待核验 11 题、辅导后AC 8 题、闭卷复测通过 0 题），近30天失控连交率 32%（CE 4 / TLE 7）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
