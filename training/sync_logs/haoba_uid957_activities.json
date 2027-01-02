@@ -82,7 +82,7 @@
     "beginAt": "2026-12-12T05:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-12-12T05:04:16.879Z",
-    "progress": 16,
+    "progress": 11,
     "dateSort": "2026-12-19T06:55:48.371Z",
     "problems": [
       {
@@ -189,8 +189,53 @@
         "verdicts": []
       },
       {
-        "pid": "3709",
-        "title": "[ABC294D][ABC-D]银行",
+        "pid": "5475",
+        "title": "反物质",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5476",
+        "title": "最大前缀和之和",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5477",
+        "title": "残缺的算式",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5478",
+        "title": "清雪分工",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5479",
+        "title": "团上的生成树",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "5480",
+        "title": "铺设管道",
         "tags": [],
         "submissions": 0,
         "bestScore": null,
