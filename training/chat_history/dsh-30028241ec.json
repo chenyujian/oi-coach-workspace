@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-14T12:04:49.075Z",
-  "updatedAt": "2027-01-02T12:12:09.961Z",
+  "updatedAt": "2027-01-02T12:15:49.746Z",
   "messages": [
     {
       "role": "user",
@@ -93,6 +93,17 @@
       "text": "## 题目翻译\n\n**题目描述**\n\n给定一个由数字字符组成的字符串 S 和一个正整数 B。这里，2 ≤ B ≤ 9，且 S 中的每个字符都是 0 到 B−1（含）之间的数字。\n\n请找出所有正整数，使得它们的十进制表示和 B 进制表示都能通过重新排列 S 中的字符得到，并按十进制表示从小到大输出这些正整数。两种表示都不能含有额外的前导零。\n\n**约束条件**\n\n- S 的长度在 2 到 8 之间（含）。\n- 2 ≤ B ≤ 9。\n- S 是由 0 到 B−1（含）之间的数字字符组成的字符串。\n- S 中至少有一个非 0 数字。\n- B 是整数。",
       "model": "deepseek-v4.1-flash",
       "ts": "2027-01-02T12:12:09.961Z"
+    },
+    {
+      "role": "user",
+      "text": "Find all positive integers whose decimal and base-\r\nB representations can both be obtained by rearranging the characters of \r\nS, and print their decimal representations in ascending order, separated by newlines.翻译",
+      "ts": "2027-01-02T12:15:48.489Z"
+    },
+    {
+      "role": "assistant",
+      "text": "找出所有正整数，使其十进制表示和 B 进制表示都能由 S 中的字符重新排列得到；再将这些正整数按十进制表示从小到大输出，每个占一行。",
+      "model": "deepseek-v4.1-flash",
+      "ts": "2027-01-02T12:15:49.746Z"
     }
   ]
 }
