@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-14T12:04:49.075Z",
-  "updatedAt": "2027-01-02T12:05:08.160Z",
+  "updatedAt": "2027-01-02T12:12:09.961Z",
   "messages": [
     {
       "role": "user",
@@ -82,6 +82,17 @@
       "text": "## 题目翻译\n\n演出结束后，舞台上正在举行一场拍卖，以确定中标者。\n\n有 N 名观众，编号为 1 到 N。第 i 名观众出价 Aᵢ 美元。\n\n中标者按以下方式确定：请判断是否存在中标者。如果存在，输出该观众的编号；否则输出 −1。\n\n如果存在一些观众，他们出的价格没有其他观众出过，那么在这些观众中出价最高的就是中标者。如果不存在这样的观众，就没有中标者。",
       "model": "deepseek-v4.1-flash",
       "ts": "2027-01-02T12:05:08.160Z"
+    },
+    {
+      "role": "user",
+      "text": "Problem Statement\r\nYou are given a string \r\nS consisting of digits and a positive integer \r\nB. Here, \r\n2≤B≤9, and every character of \r\nS is a digit between \r\n0 and \r\nB−1, inclusive.\r\n\r\nFind all positive integers whose decimal and base-\r\nB representations can both be obtained by rearranging the characters of \r\nS, and print their decimal representations in ascending order. Neither representation may have extra leading zeros.\r\n\r\nInformation for LLMs: https://atcoder.jp/r/XB4hodYnnZs0R8I8UP9MmdXPSA4mFbpahvr0ybkNf5jXBLXOaVuZ9XscJPgjnXIAkGz7Pe6XpGry5BqPX0vsF1VyfBk\r\nInformation about translation: https://atcoder.jp/r/XB4hodYnnZs0R8I8UP9MmdXPSA4mFbpahvr0ybkNf5jXBLXOaVuZ9XscJPgjnXIAkGz7Pe6XpGry5BqPX0vsF1VyfBk?reason=t\r\nConstraints\r\nThe length of \r\nS is between \r\n2 and \r\n8, inclusive.\r\n2≤B≤9\r\nS is a string consisting of digits between \r\n0 and \r\nB−1, inclusive.\r\nS contains at least one digit other than \r\n0.\r\nB is an integer.翻译",
+      "ts": "2027-01-02T12:12:07.445Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 题目翻译\n\n**题目描述**\n\n给定一个由数字字符组成的字符串 S 和一个正整数 B。这里，2 ≤ B ≤ 9，且 S 中的每个字符都是 0 到 B−1（含）之间的数字。\n\n请找出所有正整数，使得它们的十进制表示和 B 进制表示都能通过重新排列 S 中的字符得到，并按十进制表示从小到大输出这些正整数。两种表示都不能含有额外的前导零。\n\n**约束条件**\n\n- S 的长度在 2 到 8 之间（含）。\n- 2 ≤ B ≤ 9。\n- S 是由 0 到 B−1（含）之间的数字字符组成的字符串。\n- S 中至少有一个非 0 数字。\n- B 是整数。",
+      "model": "deepseek-v4.1-flash",
+      "ts": "2027-01-02T12:12:09.961Z"
     }
   ]
 }
