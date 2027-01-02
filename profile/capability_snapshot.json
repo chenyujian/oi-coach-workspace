@@ -1,31 +1,31 @@
 {
   "version": 1,
   "asOfDate": "2027-01-02",
-  "updatedAt": "2027-01-02T16:59:14",
+  "updatedAt": "2027-01-02T23:03:24",
   "totals": {
-    "totalSubmissions": 2902,
-    "solvedEntries": 830,
-    "deduplicatedAc": 791,
+    "totalSubmissions": 2908,
+    "solvedEntries": 833,
+    "deduplicatedAc": 794,
     "trueUnsolved": 97
   },
   "atcoder": {
-    "atcoderRating": 398,
+    "atcoderRating": 424,
     "atcoderPeakPerf": 1146,
     "atcoderPeakContest": "ABC470",
-    "atcoderLatestContest": "ABC488",
-    "atcoderRatedCount": 23
+    "atcoderLatestContest": "ABC491",
+    "atcoderRatedCount": 24
   },
   "window7d": {
     "startDate": "2026-12-27",
     "endDate": "2027-01-02",
-    "progSubmissions": 11,
-    "progAttempted": 9,
-    "activeAttempted": 9,
-    "progFirstAcCount": 9,
-    "firstTryAcCount": 7,
-    "firstTryAcRate": 78,
-    "runawayProbs": 0,
-    "runawayRate": 0,
+    "progSubmissions": 17,
+    "progAttempted": 12,
+    "activeAttempted": 12,
+    "progFirstAcCount": 12,
+    "firstTryAcCount": 9,
+    "firstTryAcRate": 75,
+    "runawayProbs": 1,
+    "runawayRate": 8,
     "ceCount": 0,
     "tleCount": 0,
     "reCount": 0
@@ -33,13 +33,13 @@
   "window30d": {
     "startDate": "2026-12-04",
     "endDate": "2027-01-02",
-    "progSubmissions": 108,
-    "progAttempted": 39,
-    "activeAttempted": 39,
-    "progFirstAcCount": 38,
-    "firstTryAcCount": 19,
-    "firstTryAcRate": 50,
-    "runawayProbs": 12,
+    "progSubmissions": 114,
+    "progAttempted": 42,
+    "activeAttempted": 42,
+    "progFirstAcCount": 41,
+    "firstTryAcCount": 21,
+    "firstTryAcRate": 51,
+    "runawayProbs": 13,
     "runawayRate": 31,
     "ceCount": 3,
     "tleCount": 7,
@@ -50,7 +50,7 @@
     "endDate": "2027-01-02",
     "counts": {
       "confirmed_independent": 0,
-      "unverified": 8,
+      "unverified": 11,
       "light_guided": 0,
       "light_guided_verified": 0,
       "light_guided_provisional": 0,
@@ -74,6 +74,144 @@
     ],
     "items": [
       {
+        "platform": "AtCoder",
+        "platformKey": "atcoder",
+        "pid": "abc491_c",
+        "title": "abc491_c",
+        "acDate": "2027-01-02",
+        "firstAcAt": "2027-01-02T22:11:46+08:00",
+        "attemptsBeforeAc": 4,
+        "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
+        "matchedChatIds": [],
+        "postAcChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
+      },
+      {
+        "platform": "AtCoder",
+        "platformKey": "atcoder",
+        "pid": "abc491_b",
+        "title": "abc491_b",
+        "acDate": "2027-01-02",
+        "firstAcAt": "2027-01-02T20:09:49+08:00",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
+        "matchedChatIds": [],
+        "postAcChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
+      },
+      {
+        "platform": "AtCoder",
+        "platformKey": "atcoder",
+        "pid": "abc491_a",
+        "title": "abc491_a",
+        "acDate": "2027-01-02",
+        "firstAcAt": "2027-01-02T20:03:11+08:00",
+        "attemptsBeforeAc": 1,
+        "matchedUserTurns": 0,
+        "preAcUserTurns": 0,
+        "postAcReviewTurns": 0,
+        "matchedChatIds": [],
+        "postAcChatIds": [],
+        "maxCardAttempts": 0,
+        "forcedCount": 0,
+        "passedByPhoto": false,
+        "classification": "unverified",
+        "evidenceLevel": "unverified",
+        "verified": false,
+        "auditKeyAmbiguous": false,
+        "label": "未匹配到辅导（独立性待核验）",
+        "retestRequiredInitially": false,
+        "needsDelayedRetest": false,
+        "subsequentRetest": {
+          "oral": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "variant": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRewrite": {
+            "passed": false,
+            "passedDate": null,
+            "evidence": null
+          },
+          "codingRequired": false,
+          "codingCleared": false,
+          "passed": false,
+          "passedDate": null,
+          "evidence": null
+        }
+      },
+      {
         "platform": "好吧(cpptrain)",
         "platformKey": "haoba",
         "pid": "5475",
@@ -81,8 +219,8 @@
         "acDate": "2027-01-02",
         "firstAcAt": "2027-01-02T16:28:51.353000+08:00",
         "attemptsBeforeAc": 1,
-        "matchedUserTurns": 31,
-        "preAcUserTurns": 31,
+        "matchedUserTurns": 72,
+        "preAcUserTurns": 72,
         "postAcReviewTurns": 0,
         "matchedChatIds": [
           "2027-01-02-2b5226f0"
@@ -932,11 +1070,11 @@
   "fourDimensions": {
     "coding": {
       "status": "steady",
-      "summary": "近30天编程提交 108 次，CE 3 次、TLE 7 次、RE 14 次；近7天1A率 78%（7/9）。"
+      "summary": "近30天编程提交 114 次，CE 3 次、TLE 7 次、RE 14 次；近7天1A率 75%（9/12）。"
     },
     "algorithm": {
       "status": "watch",
-      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 8 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）7 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 8 题）。"
+      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 11 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）7 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 8 题）。"
     },
     "math": {
       "status": "improving",
@@ -944,8 +1082,8 @@
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 31%（12/39）；近14天拍照过卡 0 次、高摩擦卡壳 0 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 31%（13/42）；近14天拍照过卡 0 次、高摩擦卡壳 0 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 9 题（1A 7 题；近14天已核验L1独立 0 题、未匹配辅导待核验 8 题、辅导后AC 7 题、闭卷复测通过 0 题），近30天失控连交率 31%（CE 3 / TLE 7）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 12 题（1A 9 题；近14天已核验L1独立 0 题、未匹配辅导待核验 11 题、辅导后AC 7 题、闭卷复测通过 0 题），近30天失控连交率 31%（CE 3 / TLE 7）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }
