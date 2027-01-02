@@ -1,0 +1,56 @@
+{
+  "id": "2027-01-02-bb7db34e",
+  "title": "探索建模 · ## 题目描述 用 $n$ 个 $",
+  "mode": "coach",
+  "subMode": "",
+  "model": "gpt-6.3-astra",
+  "conversationId": null,
+  "previewQuery": "## 题目描述\n\n用 $n$ 个 $1$ 和 $m$ 个 $−1$ 排成一个序列 $a$。相同的数互换位置不会产生新序列。\n\n记 $s_0=0$，$s_i=∑_{j=1}^ia_j$。序列 $a$ 的最大前缀和定义为\n\n$$\nf(a)=max⁡s_i.\n$$\n\n求所有不同序列的 $f(a)$ 之和。空序列只有一种，它的最大前缀和为 $0$。\n\n## 输入格式\n\n一行两个整数 $n,m$。\n\n## 输出格式\n\n输出一个整数，表示所求的和对 $998244853$ 取模的结果。",
+  "activeProbKey": "",
+  "noteFullInjectedFor": {},
+  "skipProblemContext": false,
+  "pending": false,
+  "createdAt": "2027-01-02T05:55:30.704Z",
+  "updatedAt": "2027-01-02T05:55:58.887Z",
+  "messages": [
+    {
+      "role": "user",
+      "text": "## 题目描述\n\n用 $n$ 个 $1$ 和 $m$ 个 $−1$ 排成一个序列 $a$。相同的数互换位置不会产生新序列。\n\n记 $s_0=0$，$s_i=∑_{j=1}^ia_j$。序列 $a$ 的最大前缀和定义为\n\n$$\nf(a)=max⁡s_i.\n$$\n\n求所有不同序列的 $f(a)$ 之和。空序列只有一种，它的最大前缀和为 $0$。\n\n## 输入格式\n\n一行两个整数 $n,m$。\n\n## 输出格式\n\n输出一个整数，表示所求的和对 $998244853$ 取模的结果。",
+      "ts": "2027-01-02T05:55:30.704Z"
+    },
+    {
+      "role": "assistant",
+      "text": "**第 1 步：手算破冰，先抓题眼。**\n\n用 1 个 1 和 2 个 −1，先看这一种排列：`−1，−1，1`。\n从 0 出发，每读一个数就加上它。\n注意：题目特意规定了还没读任何数时，累计和是 0。\n\n你在草纸上写出包括起点在内的 4 个累计和，这个排列的最大前缀和是多少？",
+      "model": "gpt-6.3-astra",
+      "duration": 28,
+      "ts": "2027-01-02T05:55:58.887Z"
+    }
+  ],
+  "codexThreadId": "01a2d4f7-acf8-7a32-8f86-862c04a63ecb",
+  "codexThreadHostTag": "8c6976e5",
+  "codexThreadMsgCount": 2,
+  "codexThreadScope": {
+    "mode": "coach",
+    "subMode": "",
+    "problemKey": "",
+    "attemptId": "",
+    "policyVersion": 1,
+    "contextScope": "coach",
+    "memoryGenerationId": ""
+  },
+  "codeGate": {
+    "_chat": {
+      "status": "locked",
+      "requestedAt": null,
+      "passedAt": null,
+      "cardAttempts": 0,
+      "photoCardAttempts": 0,
+      "passedByPhoto": false,
+      "forcedCount": 0,
+      "codeBeforePass": false
+    }
+  },
+  "coachBrake": {
+    "turnsLeft": 0
+  }
+}
