@@ -82,8 +82,8 @@
     "beginAt": "2026-12-12T05:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-12-12T05:04:16.879Z",
-    "progress": 11,
-    "dateSort": "2026-12-19T06:55:48.371Z",
+    "progress": 17,
+    "dateSort": "2027-01-02T08:28:51.353Z",
     "problems": [
       {
         "pid": "5379",
@@ -192,10 +192,12 @@
         "pid": "5475",
         "title": "反物质",
         "tags": [],
-        "submissions": 0,
-        "bestScore": null,
-        "bestStatus": null,
-        "verdicts": []
+        "submissions": 1,
+        "bestScore": 100,
+        "bestStatus": "AC",
+        "verdicts": [
+          "AC"
+        ]
       },
       {
         "pid": "5476",
