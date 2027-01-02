@@ -10,7 +10,7 @@
   "previewQuery": "",
   "skipProblemContext": false,
   "createdAt": "2026-11-14T12:04:49.075Z",
-  "updatedAt": "2027-01-02T13:45:15.166Z",
+  "updatedAt": "2027-01-02T14:02:57.384Z",
   "messages": [
     {
       "role": "user",
@@ -137,6 +137,17 @@
       "text": "对，就是这个意思。“去掉前导零”在这里不允许，必须把 S 的所有字符都用上，一个都不能少，并且排好后第一个字符不能是 0。所以 S = \"2027\" 时，\"0227\" 不是合法的十进制表示，也不能把它当成 227；而 \"227\" 本身也没有用上 S 的全部字符，同样不符合要求。",
       "model": "deepseek-v4.1-flash",
       "ts": "2027-01-02T13:45:15.166Z"
+    },
+    {
+      "role": "user",
+      "text": "There are \r\nN participants. Initially, the \r\ni-th participant has \r\nA \r\ni\r\n\r\n  zabuton (floor cushions).\r\n\r\nWhen Takahashi, the host, announces an integer \r\nx, the number of zabuton each participant has changes as follows.\r\n\r\nA participant who has \r\na zabuton will now have \r\nmax(a+x, 0) zabuton.\r\nThe integers Takahashi announces may be negative.\r\n\r\nTakahashi will now make \r\nQ announcements. The \r\nj-th integer he announces is \r\nX \r\nj\r\n\r\n .\r\n\r\nFor each \r\nj=1,…,Q, find the total number of zabuton the \r\nN participants have immediately after the \r\nj-th announcement.\r\n\r\nConstraints\r\n1≤N≤2×10 \r\n5\r\n \r\n1≤A \r\ni\r\n\r\n ≤10 \r\n6\r\n \r\n1≤Q≤2×10 \r\n5\r\n \r\n−10 \r\n6\r\n ≤X \r\nj\r\n\r\n ≤10 \r\n6\r\n \r\nAll input values are integers.翻译",
+      "ts": "2027-01-02T14:02:54.864Z"
+    },
+    {
+      "role": "assistant",
+      "text": "## 题目翻译\n\n**题目描述**\n\n有 N 名参加者。最初，第 i 名参加者有 Aᵢ 个坐垫（zabuton，日式地板坐垫）。\n\n主持人高桥宣布一个整数 x 后，每名参加者拥有的坐垫数量会按以下方式变化：\n\n原来有 a 个坐垫的参加者，现在有 max(a+x, 0) 个坐垫。\n\n高桥宣布的整数可以为负数。\n\n现在高桥要进行 Q 次宣布，第 j 次宣布的整数是 Xⱼ。\n\n请对每个 j=1,…,Q，求出第 j 次宣布刚刚结束时，N 名参加者一共拥有的坐垫数量。\n\n**约束条件**\n\n- 1 ≤ N ≤ 2×10⁵\n- 1 ≤ Aᵢ ≤ 10⁶\n- 1 ≤ Q ≤ 2×10⁵\n- −10⁶ ≤ Xⱼ ≤ 10⁶\n- 所有输入值均为整数。",
+      "model": "deepseek-v4.1-flash",
+      "ts": "2027-01-02T14:02:57.384Z"
     }
   ]
 }
