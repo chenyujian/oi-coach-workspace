@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "asOfDate": "2027-01-01",
-  "updatedAt": "2027-01-01T22:47:25",
+  "asOfDate": "2027-01-02",
+  "updatedAt": "2027-01-02T10:54:28",
   "totals": {
     "totalSubmissions": 2901,
     "solvedEntries": 829,
@@ -16,8 +16,8 @@
     "atcoderRatedCount": 23
   },
   "window7d": {
-    "startDate": "2026-12-26",
-    "endDate": "2027-01-01",
+    "startDate": "2026-12-27",
+    "endDate": "2027-01-02",
     "progSubmissions": 10,
     "progAttempted": 8,
     "activeAttempted": 8,
@@ -31,32 +31,32 @@
     "reCount": 0
   },
   "window30d": {
-    "startDate": "2026-12-03",
-    "endDate": "2027-01-01",
-    "progSubmissions": 122,
-    "progAttempted": 40,
-    "activeAttempted": 40,
-    "progFirstAcCount": 39,
-    "firstTryAcCount": 19,
+    "startDate": "2026-12-04",
+    "endDate": "2027-01-02",
+    "progSubmissions": 107,
+    "progAttempted": 38,
+    "activeAttempted": 38,
+    "progFirstAcCount": 37,
+    "firstTryAcCount": 18,
     "firstTryAcRate": 49,
-    "runawayProbs": 13,
+    "runawayProbs": 12,
     "runawayRate": 32,
-    "ceCount": 4,
+    "ceCount": 3,
     "tleCount": 7,
-    "reCount": 25
+    "reCount": 14
   },
   "recent14dAcBreakdown": {
-    "startDate": "2026-12-19",
-    "endDate": "2027-01-01",
+    "startDate": "2026-12-20",
+    "endDate": "2027-01-02",
     "counts": {
       "confirmed_independent": 0,
-      "unverified": 11,
+      "unverified": 8,
       "light_guided": 0,
       "light_guided_verified": 0,
       "light_guided_provisional": 0,
-      "heavy_guided": 8,
+      "heavy_guided": 6,
       "heavy_guided_verified": 0,
-      "heavy_guided_provisional": 8,
+      "heavy_guided_provisional": 6,
       "oral_retest_passed": 0,
       "variant_retest_passed": 0,
       "coding_retest_passed": 0,
@@ -69,9 +69,7 @@
       "801",
       "2700",
       "1565",
-      "1800",
-      "5383",
-      "1562"
+      "1800"
     ],
     "items": [
       {
@@ -734,242 +732,6 @@
           "passedDate": null,
           "evidence": null
         }
-      },
-      {
-        "platform": "好吧(cpptrain)",
-        "platformKey": "haoba",
-        "pid": "5403",
-        "title": "最长连续 X",
-        "acDate": "2026-12-19",
-        "firstAcAt": "2026-12-19T20:48:43.582000+08:00",
-        "attemptsBeforeAc": 1,
-        "matchedUserTurns": 0,
-        "preAcUserTurns": 0,
-        "postAcReviewTurns": 0,
-        "matchedChatIds": [],
-        "postAcChatIds": [],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "unverified",
-        "evidenceLevel": "unverified",
-        "verified": false,
-        "auditKeyAmbiguous": false,
-        "label": "未匹配到辅导（独立性待核验）",
-        "retestRequiredInitially": false,
-        "needsDelayedRetest": false,
-        "subsequentRetest": {
-          "oral": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "variant": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRewrite": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRequired": false,
-          "codingCleared": false,
-          "passed": false,
-          "passedDate": null,
-          "evidence": null
-        }
-      },
-      {
-        "platform": "好吧(cpptrain)",
-        "platformKey": "haoba",
-        "pid": "5402",
-        "title": "第 K 个排列",
-        "acDate": "2026-12-19",
-        "firstAcAt": "2026-12-19T20:00:31.237000+08:00",
-        "attemptsBeforeAc": 1,
-        "matchedUserTurns": 0,
-        "preAcUserTurns": 0,
-        "postAcReviewTurns": 0,
-        "matchedChatIds": [],
-        "postAcChatIds": [],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "unverified",
-        "evidenceLevel": "unverified",
-        "verified": false,
-        "auditKeyAmbiguous": false,
-        "label": "未匹配到辅导（独立性待核验）",
-        "retestRequiredInitially": false,
-        "needsDelayedRetest": false,
-        "subsequentRetest": {
-          "oral": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "variant": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRewrite": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRequired": false,
-          "codingCleared": false,
-          "passed": false,
-          "passedDate": null,
-          "evidence": null
-        }
-      },
-      {
-        "platform": "好吧(cpptrain)",
-        "platformKey": "haoba",
-        "pid": "5401",
-        "title": "国际象棋的初始摆法",
-        "acDate": "2026-12-19",
-        "firstAcAt": "2026-12-19T19:57:08.509000+08:00",
-        "attemptsBeforeAc": 1,
-        "matchedUserTurns": 0,
-        "preAcUserTurns": 0,
-        "postAcReviewTurns": 0,
-        "matchedChatIds": [],
-        "postAcChatIds": [],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "unverified",
-        "evidenceLevel": "unverified",
-        "verified": false,
-        "auditKeyAmbiguous": false,
-        "label": "未匹配到辅导（独立性待核验）",
-        "retestRequiredInitially": false,
-        "needsDelayedRetest": false,
-        "subsequentRetest": {
-          "oral": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "variant": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRewrite": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRequired": false,
-          "codingCleared": false,
-          "passed": false,
-          "passedDate": null,
-          "evidence": null
-        }
-      },
-      {
-        "platform": "好吧(cpptrain)",
-        "platformKey": "haoba",
-        "pid": "5383",
-        "title": "消除",
-        "acDate": "2026-12-19",
-        "firstAcAt": "2026-12-19T14:55:48.371000+08:00",
-        "attemptsBeforeAc": 1,
-        "matchedUserTurns": 25,
-        "preAcUserTurns": 25,
-        "postAcReviewTurns": 0,
-        "matchedChatIds": [
-          "2026-12-19-cc00de8f"
-        ],
-        "postAcChatIds": [],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "heavy_guided",
-        "evidenceLevel": "L3_L4_provisional",
-        "verified": false,
-        "auditKeyAmbiguous": false,
-        "label": "多轮引导（待核验跃迁归属/待空白重写复测，暂定）",
-        "retestRequiredInitially": true,
-        "needsDelayedRetest": true,
-        "subsequentRetest": {
-          "oral": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "variant": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRewrite": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRequired": true,
-          "codingCleared": false,
-          "passed": false,
-          "passedDate": null,
-          "evidence": null
-        }
-      },
-      {
-        "platform": "信奥李拜天",
-        "platformKey": "oilibaitian",
-        "pid": "1562",
-        "title": "[ABC375F] Road Blocked",
-        "acDate": "2026-12-19",
-        "firstAcAt": "2026-12-19T11:35:21.684000+08:00",
-        "attemptsBeforeAc": 3,
-        "matchedUserTurns": 34,
-        "preAcUserTurns": 34,
-        "postAcReviewTurns": 1,
-        "matchedChatIds": [
-          "2026-12-14-d12df337"
-        ],
-        "postAcChatIds": [
-          "2026-12-14-d12df337"
-        ],
-        "maxCardAttempts": 0,
-        "forcedCount": 0,
-        "passedByPhoto": false,
-        "classification": "heavy_guided",
-        "evidenceLevel": "L3_L4_provisional",
-        "verified": false,
-        "auditKeyAmbiguous": false,
-        "label": "多轮引导（待核验跃迁归属/待空白重写复测，暂定）",
-        "retestRequiredInitially": true,
-        "needsDelayedRetest": true,
-        "subsequentRetest": {
-          "oral": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "variant": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRewrite": {
-            "passed": false,
-            "passedDate": null,
-            "evidence": null
-          },
-          "codingRequired": true,
-          "codingCleared": false,
-          "passed": false,
-          "passedDate": null,
-          "evidence": null
-        }
       }
     ]
   },
@@ -1046,14 +808,14 @@
     }
   ],
   "habits14d": {
-    "modelingSessions": 10,
-    "objReviewSessions": 5,
+    "modelingSessions": 6,
+    "objReviewSessions": 2,
     "dailyModelingSessions": 9,
     "comboDrillSessions": 9,
-    "gateRequestedCount": 6,
+    "gateRequestedCount": 5,
     "gatePassedCount": 0,
     "photoGatePassedCount": 0,
-    "highFrictionGateCount": 1,
+    "highFrictionGateCount": 0,
     "paperDrillsDone": 0,
     "mistakeCardsTotal": 6,
     "mistakeCards14d": 0
@@ -1114,11 +876,11 @@
   "fourDimensions": {
     "coding": {
       "status": "steady",
-      "summary": "近30天编程提交 122 次，CE 4 次、TLE 7 次、RE 25 次；近7天1A率 75%（6/8）。"
+      "summary": "近30天编程提交 107 次，CE 3 次、TLE 7 次、RE 14 次；近7天1A率 75%（6/8）。"
     },
     "algorithm": {
       "status": "watch",
-      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 11 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）8 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 9 题）。"
+      "summary": "近14天新过编程题：已核验 L1 独立 0 题、未匹配辅导待核验 8 题、少量辅导（暂定/核验）0 题、多轮引导（暂定/核验）6 题（空白重写复测通过 0 题、仅口述通过 0 题，仍待编程复测 7 题）。"
     },
     "math": {
       "status": "improving",
@@ -1126,8 +888,8 @@
     },
     "habit": {
       "status": "watch",
-      "summary": "近30天失控连交率 32%（13/40）；近14天拍照过卡 0 次、高摩擦卡壳 1 次、演草训练 0 次。"
+      "summary": "近30天失控连交率 32%（12/38）；近14天拍照过卡 0 次、高摩擦卡壳 0 次、演草训练 0 次。"
     }
   },
-  "coachBrief": "近7天编程新过 8 题（1A 6 题；近14天已核验L1独立 0 题、未匹配辅导待核验 11 题、辅导后AC 8 题、闭卷复测通过 0 题），近30天失控连交率 32%（CE 4 / TLE 7）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
+  "coachBrief": "近7天编程新过 8 题（1A 6 题；近14天已核验L1独立 0 题、未匹配辅导待核验 8 题、辅导后AC 6 题、闭卷复测通过 0 题），近30天失控连交率 32%（CE 3 / TLE 7）；八级普通客观卷近3套最新均分 42.0/50，排列组合 24/24，几何复测 3/3；拍照过卡 0 次——辅导时先画小图立标牌、不把无聊天记录当独立掌握，多轮引导或≥6交题需隔3~5天闭卷复测。"
 }

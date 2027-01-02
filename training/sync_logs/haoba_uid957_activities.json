@@ -82,7 +82,7 @@
     "beginAt": "2026-12-12T05:00:00.000Z",
     "endAt": "2027-02-01T15:59:00.000Z",
     "startAt": "2026-12-12T05:04:16.879Z",
-    "progress": 18,
+    "progress": 16,
     "dateSort": "2026-12-19T06:55:48.371Z",
     "problems": [
       {
@@ -182,6 +182,15 @@
       {
         "pid": "4832",
         "title": "魔法气泡",
+        "tags": [],
+        "submissions": 0,
+        "bestScore": null,
+        "bestStatus": null,
+        "verdicts": []
+      },
+      {
+        "pid": "3709",
+        "title": "[ABC294D][ABC-D]银行",
         "tags": [],
         "submissions": 0,
         "bestScore": null,
